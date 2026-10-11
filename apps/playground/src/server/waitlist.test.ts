@@ -1,0 +1,116 @@
+import { eq } from 'drizzle-orm'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { createDb, schema, type Db } from '../db'
+import { createApp } from './app'
+import { createAuth } from './auth'
+
+const ORIGIN = 'http://localhost:3000'
+const PASSWORD = 'correct-horse-battery'
+
+type App = ReturnType<typeof createApp>
+
+const call = (app: App, method: 'GET' | 'POST', path: string, body?: unknown, cookie?: string) =>
+  app.request(`${ORIGIN}/api/auth${path}`, {
+    method,
+    headers: {
+      origin: ORIGIN,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+
+const cookieOf = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
+
+// The whole product loop through the playground's HTTP API, the same routes
+// the panel and a landing-page form use.
+describe('playground waitlist, end to end', () => {
+  let app: App
+  let db: Db
+  let adminCookie: string
+
+  beforeAll(async () => {
+    db = await createDb('file::memory:')
+    app = createApp(
+      createAuth(db, { baseURL: ORIGIN, secret: 'test-secret-test-secret-test-secret' }),
+    )
+    const res = await call(app, 'POST', '/sign-up/email', {
+      name: 'Boss',
+      email: 'boss@example.com',
+      password: PASSWORD,
+    })
+    adminCookie = cookieOf(res)
+    await db
+      .update(schema.user)
+      .set({ role: 'admin' })
+      .where(eq(schema.user.email, 'boss@example.com'))
+  })
+
+  it('takes a person from join to completed', async () => {
+    const join = await call(app, 'POST', '/waitlist/join', {
+      email: 'Ada@Example.com',
+      source: 'landing',
+      company: 'Analytical Engines',
+    })
+    expect(await join.json()).toEqual({ status: 'pending', position: 1, alreadyJoined: false })
+
+    const again = await call(app, 'POST', '/waitlist/join', { email: 'ada@example.com' })
+    expect(await again.json()).toMatchObject({ alreadyJoined: true })
+
+    const status = await call(app, 'GET', '/waitlist/status?email=ada@example.com')
+    expect(await status.json()).toEqual({ status: 'pending', position: 1 })
+
+    // The list is admin-only.
+    expect((await call(app, 'GET', '/waitlist/list')).status).toBe(401)
+
+    const list = await call(app, 'GET', '/waitlist/list', undefined, adminCookie)
+    const { entries } = (await list.json()) as { entries: { id: string; company: string }[] }
+    expect(entries).toHaveLength(1)
+    expect(entries[0]!.company).toBe('Analytical Engines')
+
+    const approve = await call(
+      app,
+      'POST',
+      '/waitlist/approve',
+      { id: entries[0]!.id },
+      adminCookie,
+    )
+    expect(approve.status).toBe(200)
+
+    const run = await call(
+      app,
+      'POST',
+      '/waitlist/run-action',
+      { actionId: 'log-contact', ids: [entries[0]!.id] },
+      adminCookie,
+    )
+    expect(await run.json()).toEqual({ results: [{ id: entries[0]!.id, ok: true }] })
+
+    // Signing up with the same email completes the entry and links the user.
+    await call(app, 'POST', '/sign-up/email', {
+      name: 'Ada',
+      email: 'ada@example.com',
+      password: PASSWORD,
+    })
+
+    const stats = await call(app, 'GET', '/waitlist/stats', undefined, adminCookie)
+    expect(await stats.json()).toEqual({
+      total: 1,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      completed: 1,
+    })
+
+    const [row] = await db.select().from(schema.waitlistEntry)
+    const [ada] = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, 'ada@example.com'))
+    expect(row).toMatchObject({ status: 'completed', userId: ada!.id })
+  })
+})

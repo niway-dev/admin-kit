@@ -57,3 +57,19 @@ export const verification = sqliteTable('verification', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
 })
+
+// The kit's waitlist model, as `auth generate` writes it for this host. Column
+// names here are the defaults; `waitlist({ schema })` renames them in step with
+// this file. `company` is the playground's one `additionalFields` entry.
+export const waitlistEntry = sqliteTable('waitlistEntry', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  source: text('source'),
+  locale: text('locale'),
+  status: text('status').notNull().default('pending'),
+  position: integer('position').notNull(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  company: text('company'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+})
