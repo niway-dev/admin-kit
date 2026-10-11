@@ -1,0 +1,29 @@
+# Admin Kit: agent rules
+
+`@niway/admin-kit` is a **private** package: opinionated product subsystems (waitlist, early access) shipped as an admin web panel, migrations and backend logic. Better Auth is the first host, behind a host adapter. Specs live in `docs/specs/`; the approved spec for a ticket is the contract.
+
+## Layout
+
+- `packages/core`, `waitlist`, `early-access`, `ui`, `admin`, `cli`: **private** workspace packages (`@admin-kit/*`). Their `exports` point at `src`.
+- `packages/admin-kit`: the **only published package**, `@niway/admin-kit`. tsdown bundles the private packages into it. Its `src/*.ts` files are one-line re-exports; each is a tsdown entry and a subpath export.
+- `packages/config`: shared `tsconfig.base.json`.
+- `apps/documentation`: Astro Starlight docs. `apps/playground`: TanStack Start + Hono + Drizzle (SQLite) + Better Auth.
+
+## Rules
+
+- **Build every package with tsdown.** No tsc emit, no other bundler for the kit's packages.
+- **Never publish to public npm.** The package publishes to GitHub Packages only (`publishConfig.registry`), from `.github/workflows/release.yml` on a release tag. `exports.test.ts` fails if a workflow targets public npm.
+- Workspace packages stay `"private": true`. Only `packages/admin-kit` is not.
+- Add a subpath export by adding a `src/<name>.ts` file, a tsdown entry, an `exports` entry and a row in the package README, in the same change.
+- React and Better Auth are **peer** dependencies of the published package; never bundle them.
+- Conventional Commits drive release-please. `docs:` and `chore:` cut no release; a change that must ship needs `fix:` or `feat:`.
+- Merging the rolling release PR **is** releasing. Never merge it, never publish from a laptop.
+- `packages/admin-kit`'s build sets a 4 GB Node heap (`NODE_OPTIONS` in its `build` script): bundling the type declarations loads Better Auth's types and peaks near 3.5 GB. Without it CI dies with an out-of-memory abort. Keep `dts.eager`: without it the private packages emit empty `.d.ts` files.
+- Code, comments, docs and commit messages are in English.
+
+## Commands
+
+- `bun install --ignore-scripts` in an agent worktree: the `prepare` script runs `lefthook install`, which writes hooks into the shared `.git`.
+- `bun run dev` boots the playground on http://localhost:3000. `bun run docs` runs the docs.
+- `bun run verify` is the gate and mirrors CI: lint + format check, build, types, tests. Run it before any PR.
+- `bun run check` fixes lint and formatting.
