@@ -52,6 +52,7 @@ approved -> completed
 | ----------------------------- | ------ | ---------------------------------------------------------- |
 | `POST /waitlist/join`         | public | Idempotent per normalized email. Returns status + position |
 | `GET /waitlist/status?email=` | public | Status and position, or `404` if not on the list           |
+| `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form  |
 | `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                 |
 | `GET /waitlist/list`          | admin  | Filter, search, sort and paginate                          |
 | `GET /waitlist/stats`         | admin  | Totals per status                                          |

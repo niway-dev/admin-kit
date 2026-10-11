@@ -5,11 +5,17 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react.ts",
+    "./react": "./src/react.tsx",
     "./package.json": "./package.json"
   },
   "scripts": {
     "check-types": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@admin-kit/core": "workspace:*",
+    "@admin-kit/waitlist": "workspace:*",
+    "@base-ui/react": "^1.9.0",
+    "@stylexjs/stylex": "^0.19.1"
   },
   "devDependencies": {
     "@types/react": "catalog:",

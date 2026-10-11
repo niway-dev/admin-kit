@@ -21,6 +21,7 @@ export const waitlistClient = () =>
     $InferServerPlugin: {} as ReturnType<typeof waitlist>,
     pathMethods: {
       '/waitlist/status': 'GET',
+      '/waitlist/fields': 'GET',
       '/waitlist/config': 'GET',
       '/waitlist/list': 'GET',
       '/waitlist/stats': 'GET',
@@ -34,7 +35,12 @@ export type WaitlistConfig = {
   actions: ActionDescriptor[]
 }
 
+/** What a join form needs to render itself: the inputs and the hidden bot trap. */
+export type WaitlistFields = { fields: FieldDescriptor[]; honeypotField: string }
+
 export type WaitlistStats = { total: number } & Record<WaitlistEntry['status'], number>
+
+export type WaitlistApi<E = WaitlistEntry> = ReturnType<typeof createWaitlistApi<E>>
 
 /**
  * Typed calls for the framework-agnostic client (the admin panel uses this
@@ -45,6 +51,7 @@ export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
     join: (body: { email: string; source?: string; locale?: string } & Record<string, unknown>) =>
       http.post<PublicStatus & { alreadyJoined: boolean }>('/waitlist/join', body),
     status: (email: string) => http.get<PublicStatus>('/waitlist/status', { email }),
+    fields: () => http.get<WaitlistFields>('/waitlist/fields'),
     config: () => http.get<WaitlistConfig>('/waitlist/config'),
     list: (query: ListQuery = {}) =>
       http.get<{ entries: E[]; total: number; limit: number; offset: number }>(

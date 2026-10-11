@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
+import { stylexPlugin } from './build/stylex-plugin.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
@@ -26,15 +27,13 @@ export default defineConfig({
   // published is ONE package, not seven. Real dependencies (better-auth,
   // react) stay external as peers and are installed by the consumer.
   noExternal: [/^@admin-kit\//],
+  // StyleX is compiled here, once. The JS keeps hashed class names and the
+  // matching rules are written to `dist/admin.css`, so a consumer imports a
+  // plain stylesheet and needs no StyleX, Babel or PostCSS setup of its own.
+  plugins: [stylexPlugin({ rootDir: root })],
   hooks: {
     'build:done': () => {
       mkdirSync(join(here, 'dist'), { recursive: true })
-      // The panel stylesheet is a plain file; it ships next to the JS so that
-      // `@niway/admin-kit/admin.css` resolves without any bundler setup.
-      copyFileSync(
-        join(root, 'packages', 'admin', 'src', 'admin.css'),
-        join(here, 'dist', 'admin.css'),
-      )
       // AGPL requires the licence text in every copy of the software.
       copyFileSync(join(root, 'LICENSE'), join(here, 'LICENSE'))
     },

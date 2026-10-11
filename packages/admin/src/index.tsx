@@ -1,6 +1,3 @@
-// The static admin panel lands here (NIW2-249).
-export const adminScaffold = { package: '@admin-kit/admin', status: 'scaffold' } as const
-
-export function AdminPanel() {
-  return <div data-admin-kit="panel">admin-kit</div>
-}
+export { AdminPanel, type AdminPanelProps, type Branding } from './panel'
+export { createAdminKitClient } from './client'
+export type { AdminKitClient, EarlyAccessApi } from './client'
