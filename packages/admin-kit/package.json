@@ -54,6 +54,9 @@
     "build": "tsdown",
     "check-types": "tsc --noEmit -p ."
   },
+  "dependencies": {
+    "zod": "catalog:"
+  },
   "devDependencies": {
     "@admin-kit/admin": "workspace:*",
     "@admin-kit/cli": "workspace:*",
