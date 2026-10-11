@@ -18,7 +18,9 @@ const styles = stylex.create({
   neutral: { backgroundColor: color.surfaceMuted, color: color.textMuted },
   accent: {
     backgroundColor: `color-mix(in srgb, ${color.accent} 14%, transparent)`,
-    color: color.accent,
+    // Pulled toward the text color so it stays readable on both schemes,
+    // whatever accent the host brands the panel with.
+    color: `color-mix(in srgb, ${color.accent} 65%, ${color.text})`,
   },
   success: {
     backgroundColor: `color-mix(in srgb, ${color.success} 14%, transparent)`,

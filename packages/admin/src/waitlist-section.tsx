@@ -245,7 +245,7 @@ export function WaitlistSection({ api: baseApi, config }: WaitlistSectionProps) 
   }
 
   const rowButtons = (row: Row, size: 'sm' | 'md') => (
-    <Cluster gap="xs">
+    <>
       {row.status === 'pending' ? (
         <>
           <Button size={size} variant="primary" onClick={() => void approveOne(row.id)}>
@@ -271,7 +271,7 @@ export function WaitlistSection({ api: baseApi, config }: WaitlistSectionProps) 
           {action.label}
         </Button>
       ))}
-    </Cluster>
+    </>
   )
 
   const statusTabs = [

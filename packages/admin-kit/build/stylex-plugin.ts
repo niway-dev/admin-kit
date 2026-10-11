@@ -39,10 +39,7 @@ const STYLEX_IMPORT = /['"]@stylexjs\/stylex['"]/
  * the output depend on where the build was started. Here the same settings are
  * used for every module, so a class name in the JS always matches the CSS.
  */
-export function stylexPlugin({
-  rootDir,
-  emitCss = true,
-}: StylexPluginOptions): Rolldown.Plugin {
+export function stylexPlugin({ rootDir, emitCss = true }: StylexPluginOptions): Rolldown.Plugin {
   const rulesByFile = new Map<string, Rule[]>()
 
   // `enforce` is a Vite option (vitest uses it); Rolldown ignores it.

@@ -40,8 +40,8 @@ const styles = stylex.create({
   close: {
     margin: 0,
     padding: space.xs,
-    border: 'none',
-    background: 'none',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     color: color.textMuted,
     fontSize: font.lg,
     lineHeight: 1,

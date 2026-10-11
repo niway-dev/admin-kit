@@ -3,7 +3,10 @@ import type { ComponentProps, ReactNode } from 'react'
 import { color, font, space } from '../tokens.stylex'
 
 const styles = stylex.create({
-  scroll: { overflowX: 'auto', maxWidth: '100%' },
+  // `relative` makes the wrapper the containing block of the visually hidden
+  // header text; otherwise that absolutely positioned text escapes the
+  // clipping and widens the whole page on a phone.
+  scroll: { position: 'relative', overflowX: 'auto', maxWidth: '100%' },
   table: {
     width: '100%',
     borderCollapse: 'collapse',
@@ -49,10 +52,12 @@ const styles = stylex.create({
     gap: space.xs,
     margin: 0,
     padding: 0,
-    border: 'none',
-    background: 'none',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     color: 'inherit',
-    font: 'inherit',
+    fontFamily: 'inherit',
+    fontSize: 'inherit',
+    fontWeight: 'inherit',
     letterSpacing: 'inherit',
     textTransform: 'inherit',
     cursor: 'pointer',

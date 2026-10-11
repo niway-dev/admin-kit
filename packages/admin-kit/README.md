@@ -20,16 +20,16 @@ bun add @niway/admin-kit
 
 ## Entry points
 
-| Import                          | What it is                                   |
-| ------------------------------- | -------------------------------------------- |
-| `@niway/admin-kit`              | Core: host adapter, lifecycle, hooks         |
-| `@niway/admin-kit/waitlist`     | Waitlist add-on (Better Auth plugin)         |
-| `@niway/admin-kit/early-access` | Early-access add-on                          |
-| `@niway/admin-kit/client`       | Browser client and Better Auth client plugin |
-| `@niway/admin-kit/react`        | React bindings (peer: `react`)               |
-| `@niway/admin-kit/admin`        | Static admin panel (peer: `react`)           |
-| `@niway/admin-kit/admin.css`    | Precompiled panel stylesheet                 |
-| `admin-kit` (bin)               | CLI                                          |
+| Import                          | What it is                                    |
+| ------------------------------- | --------------------------------------------- |
+| `@niway/admin-kit`              | Core: host adapter, lifecycle, hooks          |
+| `@niway/admin-kit/waitlist`     | Waitlist add-on (Better Auth plugin)          |
+| `@niway/admin-kit/early-access` | Early-access add-on                           |
+| `@niway/admin-kit/client`       | Browser client and Better Auth client plugin  |
+| `@niway/admin-kit/react`        | Provider, `WaitlistForm`, `EarlyAccessButton` |
+| `@niway/admin-kit/admin`        | Static admin panel `AdminPanel`               |
+| `@niway/admin-kit/admin.css`    | Precompiled panel stylesheet                  |
+| `admin-kit` (bin)               | CLI                                           |
 
 Better Auth is a peer dependency: it is the first supported host. See the docs site for the waitlist guide.
 
