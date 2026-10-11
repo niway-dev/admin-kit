@@ -210,6 +210,15 @@ describe('additional fields', () => {
   })
 })
 
+describe('public fields endpoint', () => {
+  it('describes the fields without a session and exposes nothing else', async () => {
+    const h = await withAdmin(plugin())
+    const response = await h.auth.api.waitlistFields({})
+    expect(response.fields.map((field) => field.name)).toContain('plan')
+    expect(Object.keys(response)).toEqual(['fields'])
+  })
+})
+
 describe('relation to the user on sign-up', () => {
   it('completes an approved entry, links the user and fires onComplete once', async () => {
     const onComplete = vi.fn()

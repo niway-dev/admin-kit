@@ -21,6 +21,7 @@ export const waitlistClient = () =>
     $InferServerPlugin: {} as ReturnType<typeof waitlist>,
     pathMethods: {
       '/waitlist/status': 'GET',
+      '/waitlist/fields': 'GET',
       '/waitlist/config': 'GET',
       '/waitlist/list': 'GET',
       '/waitlist/stats': 'GET',
@@ -36,6 +37,8 @@ export type WaitlistConfig = {
 
 export type WaitlistStats = { total: number } & Record<WaitlistEntry['status'], number>
 
+export type WaitlistApi = ReturnType<typeof createWaitlistApi>
+
 /**
  * Typed calls for the framework-agnostic client (the admin panel uses this
  * one). `E` is the entry shape; pass `WaitlistEntry<typeof fields>` for yours.
@@ -45,6 +48,7 @@ export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
     join: (body: { email: string; source?: string; locale?: string } & Record<string, unknown>) =>
       http.post<PublicStatus & { alreadyJoined: boolean }>('/waitlist/join', body),
     status: (email: string) => http.get<PublicStatus>('/waitlist/status', { email }),
+    fields: () => http.get<{ fields: FieldDescriptor[] }>('/waitlist/fields'),
     config: () => http.get<WaitlistConfig>('/waitlist/config'),
     list: (query: ListQuery = {}) =>
       http.get<{ entries: E[]; total: number; limit: number; offset: number }>(
