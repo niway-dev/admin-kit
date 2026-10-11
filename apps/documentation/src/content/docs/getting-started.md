@@ -34,7 +34,7 @@ bun add @niway/admin-kit better-auth react react-dom
 | `@niway/admin-kit/admin`        | Static admin panel                    |
 | `@niway/admin-kit/admin.css`    | Precompiled panel stylesheet          |
 
-The [waitlist](/waitlist/) add-on is available. Early access, the panel and the CLI are still being built.
+The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel does not list early-access entries yet; manage them through the HTTP API for now. The CLI is still being built.
 
 ## Try it locally
 
