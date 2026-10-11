@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from 'vitest'
+import { assertValidActions } from './actions'
+import { createHttpClient } from './client'
+import { normalizeEmail } from './email'
+import { additionalFieldsValidator, describeFields, toDbField } from './fields'
+import { fireHook } from './hooks'
+import { roleAdminCheck } from './host'
+import { canTransition } from './lifecycle'
+
+describe('lifecycle', () => {
+  it('only lets a pending entry be decided, and only an approved one complete', () => {
+    expect(canTransition('pending', 'approve')).toBe(true)
+    expect(canTransition('pending', 'reject')).toBe(true)
+    expect(canTransition('approved', 'complete')).toBe(true)
+
+    expect(canTransition('approved', 'reject')).toBe(false)
+    expect(canTransition('rejected', 'approve')).toBe(false)
+    expect(canTransition('pending', 'complete')).toBe(false)
+    expect(canTransition('completed', 'approve')).toBe(false)
+  })
+})
+
+describe('normalizeEmail', () => {
+  it('trims and lowercases but keeps plus-tags and dots', () => {
+    expect(normalizeEmail('  Ada.Lovelace+News@Example.COM ')).toBe('ada.lovelace+news@example.com')
+  })
+})
+
+describe('additional fields', () => {
+  const fields = {
+    plan: { type: ['free', 'pro'], required: true },
+    seats: { type: 'number' },
+    since: { type: 'date' },
+  } as const
+
+  it('validates required, enum, type and unknown keys', () => {
+    const schema = additionalFieldsValidator(fields)
+    expect(schema.safeParse({ plan: 'pro' }).success).toBe(true)
+    expect(schema.safeParse({}).success).toBe(false)
+    expect(schema.safeParse({ plan: 'gold' }).success).toBe(false)
+    expect(schema.safeParse({ plan: 'free', seats: '3' }).success).toBe(false)
+    expect(schema.safeParse({ plan: 'free', extra: 1 }).success).toBe(false)
+    expect(schema.parse({ plan: 'free', since: '2026-01-01T00:00:00Z' }).since).toBeInstanceOf(Date)
+  })
+
+  it('maps to database fields, defaulting references to set null on id', () => {
+    expect(toDbField({ type: ['a', 'b'], required: true })).toEqual({
+      type: ['a', 'b'],
+      required: true,
+      input: true,
+    })
+    expect(toDbField({ type: 'string', references: { model: 'organization' } }).references).toEqual(
+      {
+        model: 'organization',
+        field: 'id',
+        onDelete: 'set null',
+      },
+    )
+  })
+
+  it('describes fields for the panel', () => {
+    expect(describeFields(fields)).toEqual([
+      { name: 'plan', label: 'plan', type: 'enum', required: true, options: ['free', 'pro'] },
+      { name: 'seats', label: 'seats', type: 'number', required: false },
+      { name: 'since', label: 'since', type: 'date', required: false },
+    ])
+  })
+})
+
+describe('roleAdminCheck', () => {
+  const check = roleAdminCheck(['admin', 'owner'])
+  const as = (role: string | null) => check({ user: { id: '1', email: 'a@b.c', role }, ctx: null })
+
+  it('accepts any listed role in a comma-separated list', () => {
+    expect(as('user, owner')).toBe(true)
+    expect(as('admin')).toBe(true)
+  })
+
+  it('rejects other roles and a missing role', () => {
+    expect(as('user')).toBe(false)
+    expect(as('administrator')).toBe(false)
+    expect(as(null)).toBe(false)
+  })
+})
+
+describe('fireHook', () => {
+  it('logs a failing hook instead of throwing', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn() }
+    await fireHook('onJoin', () => Promise.reject(new Error('boom')), {}, { request: null, logger })
+    expect(logger.error).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('assertValidActions', () => {
+  it('requires unique kebab-case ids', () => {
+    const ok = { label: 'x', handler: () => {} }
+    expect(() => assertValidActions([{ id: 'send-invite', ...ok }])).not.toThrow()
+    expect(() => assertValidActions([{ id: 'Send', ...ok }])).toThrow(/kebab-case/)
+    expect(() =>
+      assertValidActions([
+        { id: 'a', ...ok },
+        { id: 'a', ...ok },
+      ]),
+    ).toThrow(/duplicate/)
+  })
+})
+
+const respond = (status: number, body: unknown) =>
+  vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }))
+
+describe('createHttpClient', () => {
+  it('returns data on success and builds the URL from base, path and query', async () => {
+    const fetch = respond(200, { total: 2 })
+    const http = createHttpClient({ baseURL: 'https://app.test', fetch })
+
+    const result = await http.get('/waitlist/list', { limit: 5, status: undefined })
+
+    expect(result).toEqual({ data: { total: 2 }, error: null })
+    expect(fetch.mock.calls[0]![0]).toBe('https://app.test/api/auth/waitlist/list?limit=5')
+  })
+
+  it('returns the error body instead of throwing on an HTTP error', async () => {
+    const http = createHttpClient({ fetch: respond(403, { code: 'NOT_AN_ADMIN', message: 'no' }) })
+    expect(await http.post('/waitlist/approve', { id: '1' })).toEqual({
+      data: null,
+      error: { status: 403, code: 'NOT_AN_ADMIN', message: 'no' },
+    })
+  })
+})
