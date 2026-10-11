@@ -1,3 +1,4 @@
+import { earlyAccess } from '@niway/admin-kit/early-access'
 import { waitlist } from '@niway/admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -30,15 +31,46 @@ export const waitlistPlugin = (log: (line: string) => void = console.info) =>
     ],
   })
 
-/** Better Auth with email/password, the admin plugin and the waitlist, backed by Drizzle + SQLite. */
+/**
+ * Early access as a host configures it: two named features, a hook that stands
+ * in for "turn the feature on", and one admin action. `hasEarlyAccess` and the
+ * client hook only accept these two names.
+ */
+export const earlyAccessPlugin = (log: (line: string) => void = console.info) =>
+  earlyAccess({
+    features: ['cloud-beta', 'alpha'],
+    hooks: {
+      onRequest: ({ entry, user }) => log(`early access: ${user.email} asked for ${entry.feature}`),
+      onApprove: ({ entry }) => log(`early access: ${entry.feature} on for ${entry.userId}`),
+      onRevoke: ({ entry }) => log(`early access: ${entry.feature} off for ${entry.userId}`),
+    },
+    actions: [
+      {
+        id: 'log-entry',
+        label: 'Log entry',
+        bulk: true,
+        handler: (entry) => log(`early access: ${entry.feature} entry ${entry.id}`),
+      },
+    ],
+  })
+
+export type PlaygroundEarlyAccess = ReturnType<typeof earlyAccessPlugin>
+
+/**
+ * Better Auth with email/password, the admin plugin, the waitlist and early
+ * access, backed by Drizzle + SQLite. `hasEarlyAccess` is the kit's server flag,
+ * kept next to the auth instance it belongs to.
+ */
 export function createAuth(db: Db, { baseURL, secret }: AuthOptions) {
-  return betterAuth({
+  const earlyAccessInstance = earlyAccessPlugin()
+  const auth = betterAuth({
     baseURL,
     secret,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     emailAndPassword: { enabled: true },
-    plugins: [admin(), waitlistPlugin()],
+    plugins: [admin(), waitlistPlugin(), earlyAccessInstance],
   })
+  return Object.assign(auth, { hasEarlyAccess: earlyAccessInstance.hasEarlyAccess })
 }
 
 export type Auth = ReturnType<typeof createAuth>

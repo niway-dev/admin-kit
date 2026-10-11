@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as EarlyAccessRouteImport } from './routes/early-access'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as WaitlistRouteImport } from './routes/waitlist'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EarlyAccessRoute = EarlyAccessRouteImport.update({
+  id: '/early-access',
+  path: '/early-access',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -50,6 +56,7 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/early-access': typeof EarlyAccessRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/early-access': typeof EarlyAccessRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/early-access': typeof EarlyAccessRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
@@ -74,13 +83,28 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/sign-in' | '/sign-up' | '/waitlist' | '/api/$'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/early-access'
+    | '/sign-in'
+    | '/sign-up'
+    | '/waitlist'
+    | '/api/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/sign-in' | '/sign-up' | '/waitlist' | '/api/$'
+  to:
+    | '/'
+    | '/admin'
+    | '/early-access'
+    | '/sign-in'
+    | '/sign-up'
+    | '/waitlist'
+    | '/api/$'
   id:
     | '__root__'
     | '/'
     | '/admin'
+    | '/early-access'
     | '/sign-in'
     | '/sign-up'
     | '/waitlist'
@@ -90,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  EarlyAccessRoute: typeof EarlyAccessRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   WaitlistRoute: typeof WaitlistRoute
@@ -110,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/early-access': {
+      id: '/early-access'
+      path: '/early-access'
+      fullPath: '/early-access'
+      preLoaderRoute: typeof EarlyAccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -146,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  EarlyAccessRoute: EarlyAccessRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   WaitlistRoute: WaitlistRoute,

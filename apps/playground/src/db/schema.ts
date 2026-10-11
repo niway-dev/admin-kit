@@ -73,3 +73,18 @@ export const waitlistEntry = sqliteTable('waitlistEntry', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
 })
+
+// The kit's early-access model, as `auth generate` writes it for this host.
+// `requestKey` (`userId:feature`) is the unique key that makes a request idempotent.
+export const earlyAccess = sqliteTable('earlyAccess', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  feature: text('feature').notNull(),
+  status: text('status').notNull().default('pending'),
+  note: text('note'),
+  requestKey: text('request_key').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+})

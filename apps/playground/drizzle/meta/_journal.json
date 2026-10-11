@@ -15,6 +15,13 @@
       "when": 1791707798003,
       "tag": "0001_steady_agent_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791752684839,
+      "tag": "0002_early_access",
+      "breakpoints": true
     }
   ]
 }
