@@ -10,7 +10,14 @@
   "scripts": {
     "check-types": "tsc --noEmit -p ."
   },
+  "dependencies": {
+    "diff": "^8.0.4",
+    "magicast": "^0.5.5"
+  },
   "devDependencies": {
-    "@types/node": "^26.2.0"
+    "@admin-kit/waitlist": "workspace:*",
+    "@types/node": "^26.2.0",
+    "auth": "^1.7.7",
+    "better-auth": "catalog:"
   }
 }

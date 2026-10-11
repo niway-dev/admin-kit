@@ -1,0 +1,120 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { generateDrizzleSchema } from 'auth/api'
+import { admin } from 'better-auth/plugins'
+import { waitlist } from '@admin-kit/waitlist'
+import type { ExecResult, Io } from './types'
+
+// Fixtures for the CLI tests: small apps shaped like a fresh install of each
+// supported stack, written to a temporary directory.
+
+export function writeFiles(root: string, files: Record<string, string>) {
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true })
+    writeFileSync(join(root, file), content)
+  }
+}
+
+export function read(root: string, file: string): string {
+  return readFileSync(join(root, file), 'utf8')
+}
+
+export const AUTH_SOURCE = `import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { admin } from 'better-auth/plugins'
+import { db } from './db'
+
+export const auth = betterAuth({
+  database: drizzleAdapter(db, { provider: 'sqlite' }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+})
+`
+
+export const AUTH_CLIENT_SOURCE = `import { adminClient } from 'better-auth/client/plugins'
+import { createAuthClient } from 'better-auth/react'
+
+export const authClient = createAuthClient({ plugins: [adminClient()] })
+`
+
+const pkg = (deps: Record<string, string>) =>
+  JSON.stringify({ name: 'app', private: true, dependencies: deps }, null, 2)
+
+/** A fresh TanStack Start + Drizzle + Better Auth app. */
+export function tanstackDrizzleApp(): string {
+  const root = mkdtempSync(join(tmpdir(), 'admin-kit-app-'))
+  writeFiles(root, {
+    'package.json': pkg({
+      '@niway/admin-kit': '0.1.0',
+      '@tanstack/react-start': '^1.0.0',
+      'better-auth': '^1.7.7',
+      'drizzle-orm': '^0.45.0',
+    }),
+    'bun.lock': '',
+    'drizzle.config.ts': `import { defineConfig } from 'drizzle-kit'
+
+export default defineConfig({ dialect: 'sqlite', schema: './src/db/auth-schema.ts', out: './drizzle' })
+`,
+    'src/db/auth-schema.ts': `import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+export const user = sqliteTable('user', { id: text('id').primaryKey(), email: text('email').notNull() })
+`,
+    'src/db/index.ts': 'export const db = {} as never\n',
+    'src/server/auth.ts': AUTH_SOURCE,
+    'src/lib/auth-client.ts': AUTH_CLIENT_SOURCE,
+  })
+  return root
+}
+
+/** A Next.js + Prisma + Better Auth app (App Router, no `src`). */
+export function nextPrismaApp(): string {
+  const root = mkdtempSync(join(tmpdir(), 'admin-kit-app-'))
+  writeFiles(root, {
+    'package.json': pkg({ next: '^16.0.0', '@prisma/client': '^7.0.0', 'better-auth': '^1.7.7' }),
+    'package-lock.json': '{}',
+    'prisma/schema.prisma': 'model User {\n  id String @id\n}\n',
+    'app/page.tsx': 'export default function Page() { return null }\n',
+    'lib/auth.ts': AUTH_SOURCE.replace('drizzleAdapter', 'prismaAdapter'),
+    'lib/auth-client.ts': AUTH_CLIENT_SOURCE,
+  })
+  return root
+}
+
+export type FakeIo = Io & { output: string[]; calls: string[][] }
+
+/**
+ * An `Io` that records what the CLI printed and ran. `exec` stands in for the
+ * Better Auth CLI: it writes the schema the real generator produces for the
+ * plugins found in the auth file.
+ */
+export function fakeIo(root: string, overrides: Partial<Io> = {}): FakeIo {
+  const output: string[] = []
+  const calls: string[][] = []
+  return {
+    cwd: root,
+    yes: false,
+    output,
+    calls,
+    write: (text) => void output.push(text),
+    confirm: async () => false,
+    fetch: async () => ({ status: 401 }),
+    async exec(command, args): Promise<ExecResult> {
+      calls.push([command, ...args])
+      const flag = (name: string) => args[args.indexOf(name) + 1]
+      const out = flag('--output')
+      if (args.includes('generate') && out) {
+        const source = readFileSync(join(root, flag('--config')!), 'utf8')
+        const plugins = [admin(), ...(/\bwaitlist\(\)/.test(source) ? [waitlist()] : [])]
+        const { code } = await generateDrizzleSchema({
+          adapter: { id: 'drizzle', options: { provider: 'sqlite', adapterConfig: {} } } as never,
+          options: { plugins },
+          file: out,
+        })
+        writeFileSync(out, code ?? '')
+      }
+      return { code: 0, output: '' }
+    },
+    ...overrides,
+  }
+}
