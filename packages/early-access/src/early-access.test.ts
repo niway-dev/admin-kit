@@ -487,6 +487,32 @@ describe('list', () => {
   })
 })
 
+const withFields = (onRequest = vi.fn()) =>
+  earlyAccess({
+    features: FEATURES,
+    additionalFields: {
+      plan: { type: ['free', 'pro'], required: true, label: 'Plan' },
+      company: { type: 'string' },
+      seats: { type: 'number' },
+    },
+    hooks: { onRequest },
+  })
+
+it('validates, stores, lists and passes them to hooks', async () => {
+  const onRequest = vi.fn()
+  const h = await setup(withFields(onRequest))
+
+  await h.auth.api.earlyAccessRequest({
+    headers: h.ada,
+    body: { feature: 'alpha', plan: 'pro', company: 'Analytical Engines', seats: 4 } as never,
+  })
+
+  const expected = { plan: 'pro', company: 'Analytical Engines', seats: 4 }
+  expect(onRequest.mock.calls[0]![0].entry).toMatchObject(expected)
+  const { entries } = await h.auth.api.earlyAccessList({ headers: h.adminHeaders, query: {} })
+  expect(entries[0]).toMatchObject(expected)
+})
+
 describe('custom names and extra fields', () => {
   it('renames the table and columns without changing the API shape', async () => {
     const plugin = earlyAccess({
@@ -539,32 +565,6 @@ describe('custom names and extra fields', () => {
     }
   })
 
-  const withFields = (onRequest = vi.fn()) =>
-    earlyAccess({
-      features: FEATURES,
-      additionalFields: {
-        plan: { type: ['free', 'pro'], required: true, label: 'Plan' },
-        company: { type: 'string' },
-        seats: { type: 'number' },
-      },
-      hooks: { onRequest },
-    })
-
-  it('validates, stores, lists and passes them to hooks', async () => {
-    const onRequest = vi.fn()
-    const h = await setup(withFields(onRequest))
-
-    await h.auth.api.earlyAccessRequest({
-      headers: h.ada,
-      body: { feature: 'alpha', plan: 'pro', company: 'Analytical Engines', seats: 4 } as never,
-    })
-
-    const expected = { plan: 'pro', company: 'Analytical Engines', seats: 4 }
-    expect(onRequest.mock.calls[0]![0].entry).toMatchObject(expected)
-    const { entries } = await h.auth.api.earlyAccessList({ headers: h.adminHeaders, query: {} })
-    expect(entries[0]).toMatchObject(expected)
-  })
-
   it('rejects a bad enum value, a wrong type and a missing required field', async () => {
     const h = await setup(withFields())
     const request = (body: Record<string, unknown>) =>
@@ -599,39 +599,39 @@ describe('custom names and extra fields', () => {
   })
 })
 
-describe('admin actions', () => {
-  const withActions = async () => {
-    const seen: string[] = []
-    const h = await setup(
-      earlyAccess({
-        features: FEATURES,
-        actions: [
-          {
-            id: 'tag',
-            label: 'Tag',
-            bulk: true,
-            handler: (entry) => void seen.push(entry.feature),
+const withActions = async () => {
+  const seen: string[] = []
+  const h = await setup(
+    earlyAccess({
+      features: FEATURES,
+      actions: [
+        {
+          id: 'tag',
+          label: 'Tag',
+          bulk: true,
+          handler: (entry) => void seen.push(entry.feature),
+        },
+        {
+          id: 'invite',
+          label: 'Send invite',
+          handler: (entry) => void seen.push(`invite:${entry.feature}`),
+        },
+        {
+          id: 'boom',
+          label: 'Boom',
+          handler: () => {
+            throw new Error('exploded')
           },
-          {
-            id: 'invite',
-            label: 'Send invite',
-            handler: (entry) => void seen.push(`invite:${entry.feature}`),
-          },
-          {
-            id: 'boom',
-            label: 'Boom',
-            handler: () => {
-              throw new Error('exploded')
-            },
-          },
-        ],
-      }),
-    )
-    const a = await adaRequests(h, 'alpha')
-    const b = await adaRequests(h, 'cloud-beta')
-    return { ...h, seen, ids: [a, b] }
-  }
+        },
+      ],
+    }),
+  )
+  const a = await adaRequests(h, 'alpha')
+  const b = await adaRequests(h, 'cloud-beta')
+  return { ...h, seen, ids: [a, b] }
+}
 
+describe('admin actions', () => {
   it('describes the actions without their handlers', async () => {
     const h = await withActions()
     const config = await h.auth.api.earlyAccessConfig({ headers: h.adminHeaders })
