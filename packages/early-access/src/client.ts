@@ -1,0 +1,91 @@
+import type {
+  ActionDescriptor,
+  ApiResult,
+  FieldDescriptor,
+  HttpClient,
+} from '@admin-kit/core/client'
+import type { BetterAuthClientPlugin } from 'better-auth'
+import type { EarlyAccessEntry, EarlyAccessStatus } from './model'
+import type { earlyAccess } from './plugin'
+import type { ActionResult, DecisionResult, ListQuery, ListedEntry } from './service'
+
+/**
+ * The Better Auth client plugin. It adds `authClient.earlyAccess.request(...)`,
+ * `.status(...)`, `.list(...)` and the rest, typed from the server plugin:
+ *
+ *   const authClient = createAuthClient({ plugins: [earlyAccessClient()] })
+ */
+export const earlyAccessClient = () =>
+  ({
+    id: 'early-access',
+    $InferServerPlugin: {} as ReturnType<typeof earlyAccess>,
+    pathMethods: {
+      '/early-access/status': 'GET',
+      '/early-access/config': 'GET',
+      '/early-access/list': 'GET',
+      '/early-access/stats': 'GET',
+    },
+  }) satisfies BetterAuthClientPlugin
+
+export type EarlyAccessConfig = {
+  model: string
+  features: string[]
+  statuses: EarlyAccessStatus[]
+  fields: FieldDescriptor[]
+  actions: ActionDescriptor[]
+}
+
+export type EarlyAccessStats = { total: number } & Record<EarlyAccessStatus, number>
+
+/** What a signed-in person sees about one feature; `none` before they ask. */
+export type EarlyAccessState = { status: EarlyAccessStatus | 'none' }
+
+export type EarlyAccessApi<E = EarlyAccessEntry, Feature extends string = string> = ReturnType<
+  typeof createEarlyAccessApi<E, Feature>
+>
+
+/**
+ * Typed calls for the framework-agnostic client (the admin panel and the
+ * public components use this one). `E` is the entry shape and `Feature` the
+ * union of your feature names.
+ */
+export function createEarlyAccessApi<E = EarlyAccessEntry, Feature extends string = string>(
+  http: HttpClient,
+) {
+  return {
+    status: (feature: Feature) => http.get<EarlyAccessState>('/early-access/status', { feature }),
+    request: (feature: Feature, extra: { note?: string } & Record<string, unknown> = {}) =>
+      http.post<{ status: EarlyAccessStatus; alreadyRequested: boolean }>('/early-access/request', {
+        ...extra,
+        feature,
+      }),
+    config: () => http.get<EarlyAccessConfig>('/early-access/config'),
+    list: (query: Omit<ListQuery, 'feature'> & { feature?: Feature } = {}) =>
+      http.get<{
+        entries: (E & Pick<ListedEntry, 'user'>)[]
+        total: number
+        limit: number
+        offset: number
+      }>('/early-access/list', query),
+    stats: () => http.get<EarlyAccessStats>('/early-access/stats'),
+    approve: (id: string) => http.post<{ entry: E }>('/early-access/approve', { id }),
+    reject: (id: string) => http.post<{ entry: E }>('/early-access/reject', { id }),
+    revoke: (id: string) => http.post<{ entry: E }>('/early-access/revoke', { id }),
+    /** Gives a person access directly. Send exactly one of `userId` or `email`. */
+    grant: (
+      body: { feature: Feature; note?: string } & (
+        | { userId: string; email?: never }
+        | { email: string; userId?: never }
+      ) &
+        Record<string, unknown>,
+    ) => http.post<{ entry: E; changed: boolean }>('/early-access/grant', body),
+    bulkApprove: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
+      http.post('/early-access/bulk-approve', { ids }),
+    bulkReject: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
+      http.post('/early-access/bulk-reject', { ids }),
+    bulkRevoke: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
+      http.post('/early-access/bulk-revoke', { ids }),
+    runAction: (actionId: string, ids: string[]): Promise<ApiResult<ActionResult>> =>
+      http.post('/early-access/run-action', { actionId, ids }),
+  }
+}

@@ -59,6 +59,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@admin-kit/core": "workspace:*",
+        "@admin-kit/early-access": "workspace:*",
         "@admin-kit/ui": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
       },
@@ -138,6 +139,14 @@
       "version": "0.0.0",
       "dependencies": {
         "@admin-kit/core": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "auth": "^1.7.7",
+        "better-auth": "catalog:",
+      },
+      "peerDependencies": {
+        "better-auth": "catalog:",
       },
     },
     "packages/ui": {
@@ -145,6 +154,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@admin-kit/core": "workspace:*",
+        "@admin-kit/early-access": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
         "@base-ui/react": "^1.9.0",
         "@stylexjs/stylex": "^0.19.1",
