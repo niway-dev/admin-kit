@@ -21,6 +21,10 @@ export default defineConfig({
           label: 'Add-ons',
           items: [{ slug: 'waitlist' }],
         },
+        {
+          label: 'Interface',
+          items: [{ slug: 'admin-panel' }],
+        },
       ],
     }),
   ],
