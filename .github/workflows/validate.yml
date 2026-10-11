@@ -1,0 +1,49 @@
+name: Validate ✅
+
+# Gates pull requests. Deploys nothing, publishes nothing.
+# Every pull request, whatever it targets: restricting this to
+# `branches: [main]` would give a stacked PR no validation at all.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.head_ref }}
+  # A superseded push has nothing worth finishing.
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    # A release PR only touches package.json and CHANGELOG.md. Running the
+    # full gate on a mechanical version bump buys nothing.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      # Bun-only: the root workspaces.catalog is not understood by npm or pnpm.
+      - run: bun install --frozen-lockfile
+
+      # The same gate as `bun run verify`, split so a failure names its step.
+      # Cheapest first, so a formatting slip fails in seconds.
+      - name: Lint and format
+        run: bun run check:ci
+
+      - name: Build
+        run: bun run build
+
+      - name: Check types
+        run: bun run check-types
+
+      - name: Check types (scripts)
+        run: bun run check-types:scripts
+
+      - name: Test
+        run: bun run test

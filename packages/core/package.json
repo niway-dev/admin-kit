@@ -1,0 +1,17 @@
+{
+  "name": "@admin-kit/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:"
+  }
+}
