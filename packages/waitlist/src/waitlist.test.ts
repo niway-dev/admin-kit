@@ -215,7 +215,8 @@ describe('public fields endpoint', () => {
     const h = await withAdmin(plugin())
     const response = await h.auth.api.waitlistFields({})
     expect(response.fields.map((field) => field.name)).toContain('plan')
-    expect(Object.keys(response)).toEqual(['fields'])
+    expect(Object.keys(response).sort()).toEqual(['fields', 'honeypotField'])
+    expect(response.honeypotField).toBe('website')
   })
 })
 

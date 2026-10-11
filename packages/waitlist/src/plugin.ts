@@ -199,9 +199,9 @@ export const waitlist = <const F extends AdditionalFields = {}>(
       ),
 
       // Public on purpose: the join form renders its inputs from this. It
-      // carries labels and types only, never actions or counts.
+      // carries labels and types and the honeypot name, never actions or counts.
       waitlistFields: createAuthEndpoint('/waitlist/fields', { method: 'GET' }, (c) =>
-        c.json({ fields: describeFields(additionalFields) }),
+        c.json({ fields: describeFields(additionalFields), honeypotField }),
       ),
 
       waitlistConfig: createAuthEndpoint('/waitlist/config', { method: 'GET' }, (c) =>
