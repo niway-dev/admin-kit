@@ -17,6 +17,10 @@ export default defineConfig({
           label: 'Start',
           items: [{ slug: 'index' }, { slug: 'getting-started' }],
         },
+        {
+          label: 'Add-ons',
+          items: [{ slug: 'waitlist' }],
+        },
       ],
     }),
   ],

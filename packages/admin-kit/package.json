@@ -51,8 +51,11 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "NODE_OPTIONS=--max-old-space-size=4096 tsdown",
     "check-types": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@admin-kit/admin": "workspace:*",

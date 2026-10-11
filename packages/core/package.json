@@ -11,7 +11,14 @@
   "scripts": {
     "check-types": "tsc --noEmit -p ."
   },
+  "dependencies": {
+    "zod": "catalog:"
+  },
   "devDependencies": {
-    "@types/bun": "catalog:"
+    "@types/bun": "catalog:",
+    "better-auth": "catalog:"
+  },
+  "peerDependencies": {
+    "better-auth": "catalog:"
   }
 }
