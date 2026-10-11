@@ -18,7 +18,7 @@
 - React and Better Auth are **peer** dependencies of the published package; never bundle them.
 - Conventional Commits drive release-please. `docs:` and `chore:` cut no release; a change that must ship needs `fix:` or `feat:`.
 - Merging the rolling release PR **is** releasing. Never merge it, never publish from a laptop.
-- `packages/admin-kit`'s build sets a 4 GB Node heap (`NODE_OPTIONS` in its `build` script): bundling the type declarations loads Better Auth's types and peaks near 3.5 GB. Without it CI dies with an out-of-memory abort. Keep `dts.eager`: without it the private packages emit empty `.d.ts` files.
+- `packages/admin-kit`'s build sets a 12 GB Node heap ceiling (`NODE_OPTIONS` in its `build` script): bundling the type declarations loads the types of Better Auth and Base UI and peaks near 7 GB of real memory (CI runners have 16 GB). Without it CI dies with an out-of-memory abort. Keep `dts.eager`: without it the private packages emit empty `.d.ts` files.
 - Code, comments, docs and commit messages are in English.
 
 ## Commands

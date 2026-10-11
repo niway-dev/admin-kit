@@ -40,7 +40,7 @@ export type WaitlistFields = { fields: FieldDescriptor[]; honeypotField: string 
 
 export type WaitlistStats = { total: number } & Record<WaitlistEntry['status'], number>
 
-export type WaitlistApi = ReturnType<typeof createWaitlistApi>
+export type WaitlistApi<E = WaitlistEntry> = ReturnType<typeof createWaitlistApi<E>>
 
 /**
  * Typed calls for the framework-agnostic client (the admin panel uses this

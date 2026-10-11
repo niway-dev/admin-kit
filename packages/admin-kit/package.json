@@ -51,10 +51,12 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 tsdown",
+    "build": "NODE_OPTIONS=--max-old-space-size=12288 tsdown",
     "check-types": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@stylexjs/stylex": "^0.19.1",
     "zod": "catalog:"
   },
   "devDependencies": {

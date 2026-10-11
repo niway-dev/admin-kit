@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { transform } from 'lightningcss'
 import { describe, expect, it } from 'vitest'
 
 // These tests check the *built* package, the thing consumers install. They run
@@ -12,6 +13,8 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
   name: string
   bin: Record<string, string>
   exports: Record<string, string | Record<string, string>>
+  dependencies: Record<string, string>
+  peerDependencies: Record<string, string>
   publishConfig: { registry: string; access: string }
 }
 
@@ -88,6 +91,74 @@ describe('published package exports', () => {
       const code = readFileSync(join(pkgDir, 'dist', file), 'utf8')
       expect(code, file).not.toMatch(/from ["']@admin-kit\//)
     }
+  })
+})
+
+const builtJs = () =>
+  readdirSync(join(pkgDir, 'dist'))
+    .filter((f) => f.endsWith('.js'))
+    .map((file) => ({ file, code: readFileSync(join(pkgDir, 'dist', file), 'utf8') }))
+
+describe('precompiled stylesheet', () => {
+  const css = readFileSync(join(pkgDir, 'dist', 'admin.css'), 'utf8')
+
+  // Every rule must belong to the kit: a class with the kit's prefix, or the
+  // `:root` that holds the design tokens. A bare `button {}` or `* {}` would
+  // restyle the host app, which is exactly what the panel promises not to do.
+  it('only styles classes with the kit prefix, never the host page', () => {
+    const foreign: string[] = []
+    transform({
+      filename: 'admin.css',
+      code: Buffer.from(css),
+      visitor: {
+        Rule: {
+          style(rule) {
+            for (const selector of rule.value.selectors) {
+              const owned = selector.some(
+                (part) => part.type === 'class' && part.name.startsWith('ak-'),
+              )
+              const root = selector.every(
+                (part) => part.type === 'pseudo-class' && part.kind === 'root',
+              )
+              if (!owned && !root) foreign.push(JSON.stringify(selector))
+            }
+          },
+        },
+      },
+    })
+    expect(foreign).toEqual([])
+  })
+
+  it('carries the tokens, a dark scheme and the focus states', () => {
+    expect(css.length).toBeGreaterThan(5_000)
+    expect(css).toContain('prefers-color-scheme:dark')
+    expect(css).toContain(':focus-visible')
+    expect(css).not.toContain('@import')
+  })
+
+  it('leaves no StyleX call in the JS, so a consumer needs no StyleX setup', () => {
+    for (const { file, code } of builtJs()) {
+      expect(code, file).not.toMatch(/stylex\.(create|defineVars|createTheme|keyframes)\(/)
+    }
+  })
+
+  it('declares every package the built JS imports', () => {
+    const declared = new Set([
+      ...Object.keys(pkg.dependencies),
+      ...Object.keys(pkg.peerDependencies),
+    ])
+    const used = new Set<string>()
+    for (const { code } of builtJs()) {
+      for (const match of code.matchAll(/from ["']([^."'][^"']*)["']/g)) {
+        const specifier = match[1]!
+        if (specifier.startsWith('node:')) continue
+        const name = specifier.startsWith('@')
+          ? specifier.split('/').slice(0, 2).join('/')
+          : specifier.split('/')[0]!
+        used.add(name)
+      }
+    }
+    expect([...used].filter((name) => !declared.has(name))).toEqual([])
   })
 })
 
