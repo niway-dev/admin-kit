@@ -1,0 +1,14 @@
+---
+title: Admin Kit
+description: Opinionated product subsystems every app rebuilds, shipped as an admin panel, migrations and backend logic.
+---
+
+Admin Kit packages the product subsystems every app ends up rebuilding (waitlist, early access) as three layers that install together:
+
+- an **admin web panel**, the same for everyone;
+- **migrations** for the tables the add-ons need;
+- **backend logic**, where all customization lives: table and field names, relations, extra typed fields, hooks and admin actions.
+
+Data stays in your own database. Better Auth is the first supported host.
+
+The package is private. Start with [Getting started](/getting-started/).
