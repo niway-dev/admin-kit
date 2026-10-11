@@ -1,0 +1,15 @@
+# Installed by `bun install` (the root `prepare` script). Fast checks only;
+# the full gate is `bun run verify`, which CI repeats on every pull request.
+pre-commit:
+  commands:
+    lint:
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: bunx oxlint {staged_files}
+    format:
+      glob: '*.{ts,tsx,js,mjs,cjs,json,md,css}'
+      run: bunx oxfmt --check {staged_files}
+
+commit-msg:
+  commands:
+    conventional:
+      run: bun scripts/check-commit-msg.ts {1}

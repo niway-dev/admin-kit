@@ -1,0 +1,16 @@
+// The design system: StyleX tokens and the Base UI primitives built on them.
+// Everything here compiles to the one precompiled `admin.css`.
+export * from './primitives/button'
+export * from './primitives/checkbox'
+export * from './primitives/dialog'
+export * from './primitives/display'
+export * from './primitives/input'
+export * from './primitives/layout'
+export * from './primitives/select'
+export * from './primitives/table'
+export * from './primitives/tabs'
+export * from './primitives/toast'
+export * from './theme'
+export * from './i18n'
+export * from './client'
+export * from './context'

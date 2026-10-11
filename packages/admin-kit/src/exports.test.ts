@@ -1,0 +1,210 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { transform } from 'lightningcss'
+import { describe, expect, it } from 'vitest'
+
+// These tests check the *built* package, the thing consumers install. They run
+// after `bun run build` in `bun run verify`; on a fresh checkout, build first.
+const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const repoRoot = resolve(pkgDir, '..', '..')
+const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
+  name: string
+  bin: Record<string, string>
+  exports: Record<string, string | Record<string, string>>
+  dependencies: Record<string, string>
+  peerDependencies: Record<string, string>
+  publishConfig: { registry: string; access: string }
+}
+
+function targets(value: string | Record<string, string>): string[] {
+  return typeof value === 'string' ? [value] : Object.values(value)
+}
+
+const subpaths = Object.keys(pkg.exports).filter((key) => key !== './package.json')
+const codeSubpaths = subpaths.filter((key) => !key.endsWith('.css'))
+
+describe('published package exports', () => {
+  it('declares every documented subpath', () => {
+    expect(subpaths).toEqual([
+      '.',
+      './waitlist',
+      './early-access',
+      './client',
+      './react',
+      './admin',
+      './admin.css',
+    ])
+  })
+
+  it.each(Object.entries(pkg.exports))(
+    'resolves every target of %s to a built file',
+    (_, value) => {
+      for (const target of targets(value)) {
+        expect(existsSync(join(pkgDir, target)), `${target} is missing; run bun run build`).toBe(
+          true,
+        )
+      }
+    },
+  )
+
+  it('points the admin-kit bin at an executable built file', () => {
+    expect(pkg.bin['admin-kit']).toBeDefined()
+    const out = execFileSync('node', [join(pkgDir, pkg.bin['admin-kit']!), '--help'], {
+      encoding: 'utf8',
+    })
+    expect(out).toContain('Usage: admin-kit')
+  })
+
+  // A real import through Node's resolver by package name (self-reference), so
+  // the exports map itself is exercised, not just the files behind it.
+  it.each(codeSubpaths)('imports %s by its package specifier', (subpath) => {
+    const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
+    const out = execFileSync(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        `const m = await import(${JSON.stringify(specifier)}); console.log(Object.keys(m).length)`,
+      ],
+      { cwd: pkgDir, encoding: 'utf8' },
+    )
+    expect(Number(out.trim())).toBeGreaterThan(0)
+  })
+
+  it('serves the stylesheet by its package specifier', () => {
+    const out = execFileSync(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        `console.log(import.meta.resolve(${JSON.stringify(`${pkg.name}/admin.css`)}))`,
+      ],
+      { cwd: pkgDir, encoding: 'utf8' },
+    )
+    expect(out.trim()).toMatch(/\/dist\/admin\.css$/)
+  })
+
+  it('does not leak the private workspace packages as imports', () => {
+    for (const file of readdirSync(join(pkgDir, 'dist')).filter((f) => f.endsWith('.js'))) {
+      const code = readFileSync(join(pkgDir, 'dist', file), 'utf8')
+      expect(code, file).not.toMatch(/from ["']@admin-kit\//)
+    }
+  })
+})
+
+const builtJs = () =>
+  readdirSync(join(pkgDir, 'dist'))
+    .filter((f) => f.endsWith('.js'))
+    .map((file) => ({ file, code: readFileSync(join(pkgDir, 'dist', file), 'utf8') }))
+
+describe('precompiled stylesheet', () => {
+  const css = readFileSync(join(pkgDir, 'dist', 'admin.css'), 'utf8')
+
+  // Every rule must belong to the kit: a class with the kit's prefix, or the
+  // `:root` that holds the design tokens. A bare `button {}` or `* {}` would
+  // restyle the host app, which is exactly what the panel promises not to do.
+  it('only styles classes with the kit prefix, never the host page', () => {
+    const foreign: string[] = []
+    transform({
+      filename: 'admin.css',
+      code: Buffer.from(css),
+      visitor: {
+        Rule: {
+          style(rule) {
+            for (const selector of rule.value.selectors) {
+              const owned = selector.some(
+                (part) => part.type === 'class' && part.name.startsWith('ak-'),
+              )
+              const root = selector.every(
+                (part) => part.type === 'pseudo-class' && part.kind === 'root',
+              )
+              if (!owned && !root) foreign.push(JSON.stringify(selector))
+            }
+          },
+        },
+      },
+    })
+    expect(foreign).toEqual([])
+  })
+
+  it('carries the tokens, a dark scheme and the focus states', () => {
+    expect(css.length).toBeGreaterThan(5_000)
+    expect(css).toContain('prefers-color-scheme:dark')
+    expect(css).toContain(':focus-visible')
+    expect(css).not.toContain('@import')
+  })
+
+  it('leaves no StyleX call in the JS, so a consumer needs no StyleX setup', () => {
+    for (const { file, code } of builtJs()) {
+      expect(code, file).not.toMatch(/stylex\.(create|defineVars|createTheme|keyframes)\(/)
+    }
+  })
+
+  it('declares every package the built JS imports', () => {
+    const declared = new Set([
+      ...Object.keys(pkg.dependencies),
+      ...Object.keys(pkg.peerDependencies),
+    ])
+    const used = new Set<string>()
+    for (const { code } of builtJs()) {
+      for (const match of code.matchAll(/from ["']([^."'][^"']*)["']/g)) {
+        const specifier = match[1]!
+        if (specifier.startsWith('node:')) continue
+        const name = specifier.startsWith('@')
+          ? specifier.split('/').slice(0, 2).join('/')
+          : specifier.split('/')[0]!
+        used.add(name)
+      }
+    }
+    expect([...used].filter((name) => !declared.has(name))).toEqual([])
+  })
+})
+
+describe('npm pack', () => {
+  it('contains dist plus the mandatory package metadata, nothing else', () => {
+    const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+      cwd: pkgDir,
+      encoding: 'utf8',
+    })
+    const [report] = JSON.parse(raw) as [{ files: { path: string }[] }]
+    const allowed = new Set(['package.json', 'README.md', 'LICENSE'])
+    const stray = report.files
+      .map((f) => f.path)
+      .filter((p) => !p.startsWith('dist/') && !allowed.has(p))
+    expect(stray).toEqual([])
+    expect(report.files.some((f) => f.path.startsWith('dist/'))).toBe(true)
+  })
+})
+
+describe('private distribution', () => {
+  it('publishes to GitHub Packages as a restricted package', () => {
+    expect(pkg.publishConfig).toEqual({
+      registry: 'https://npm.pkg.github.com',
+      access: 'restricted',
+    })
+  })
+
+  it('has no workflow or private=false config that targets public npm', () => {
+    const dir = join(repoRoot, '.github', 'workflows')
+    for (const file of readdirSync(dir)) {
+      const text = readFileSync(join(dir, file), 'utf8')
+      expect(text, file).not.toMatch(/registry\.npmjs\.org/)
+      expect(text, file).not.toMatch(/--access\s+public/)
+      expect(text, file).not.toMatch(/--provenance/)
+    }
+  })
+
+  it('keeps every workspace package except the published one private', () => {
+    for (const parent of ['packages', 'apps']) {
+      for (const name of readdirSync(join(repoRoot, parent))) {
+        const file = join(repoRoot, parent, name, 'package.json')
+        if (!existsSync(file)) continue
+        const json = JSON.parse(readFileSync(file, 'utf8')) as { name: string; private?: boolean }
+        if (json.name === pkg.name) continue
+        expect(json.private, json.name).toBe(true)
+      }
+    }
+  })
+})

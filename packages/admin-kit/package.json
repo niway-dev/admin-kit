@@ -1,0 +1,91 @@
+{
+  "name": "@niway/admin-kit",
+  "version": "0.0.0",
+  "description": "Opinionated product subsystems every app rebuilds (waitlist, early access): admin web panel, migrations and backend logic.",
+  "license": "AGPL-3.0-only",
+  "author": "Cristian Sotomayor (https://github.com/csdev19)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/niway-dev/admin-kit.git",
+    "directory": "packages/admin-kit"
+  },
+  "bin": {
+    "admin-kit": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./waitlist": {
+      "types": "./dist/waitlist.d.ts",
+      "default": "./dist/waitlist.js"
+    },
+    "./early-access": {
+      "types": "./dist/early-access.d.ts",
+      "default": "./dist/early-access.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "default": "./dist/admin.js"
+    },
+    "./admin.css": "./dist/admin.css",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "NODE_OPTIONS=--max-old-space-size=12288 tsdown",
+    "check-types": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@stylexjs/stylex": "^0.19.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@admin-kit/admin": "workspace:*",
+    "@admin-kit/cli": "workspace:*",
+    "@admin-kit/core": "workspace:*",
+    "@admin-kit/early-access": "workspace:*",
+    "@admin-kit/ui": "workspace:*",
+    "@admin-kit/waitlist": "workspace:*",
+    "@babel/core": "^7.29.0",
+    "@babel/plugin-syntax-jsx": "^7.29.0",
+    "@babel/plugin-syntax-typescript": "^7.29.0",
+    "@stylexjs/babel-plugin": "^0.19.1",
+    "@types/babel__core": "^7.20.5",
+    "@types/node": "^26.2.0",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "better-auth": "catalog:",
+    "lightningcss": "^1.33.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tsdown": "catalog:"
+  },
+  "peerDependencies": {
+    "better-auth": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
