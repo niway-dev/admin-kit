@@ -1,4 +1,11 @@
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  Outlet,
+  Scripts,
+  useRouterState,
+} from '@tanstack/react-router'
 import { authClient } from '../lib/auth-client'
 import appCss from '../styles.css?url'
 
@@ -30,13 +37,17 @@ function RootDocument() {
 
 function Shell() {
   const { data: session } = authClient.useSession()
+  // The panel is a full-width screen; every other page is a narrow column.
+  const wide = useRouterState({ select: (state) => state.location.pathname === '/admin' })
 
   return (
-    <div className="app">
+    <div className={wide ? 'app app--wide' : 'app'}>
       <header className="topbar">
         <Link to="/" className="brand">
           Admin Kit playground
         </Link>
+        <Link to="/waitlist">Waitlist</Link>
+        <Link to="/admin">Admin</Link>
         {session ? null : (
           <>
             <Link to="/sign-in">Sign in</Link>
