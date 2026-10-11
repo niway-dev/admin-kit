@@ -1,4 +1,5 @@
 import { createHttpClient, type HttpClientOptions } from '@admin-kit/core/client'
+import { createEarlyAccessApi } from '@admin-kit/early-access/client'
 import { createWaitlistApi } from '@admin-kit/waitlist/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 
@@ -11,11 +12,11 @@ export type { AdminKitClient, EarlyAccessApi } from '@admin-kit/ui'
  *   const client = createAdminKitClient()                  // same origin, /api/auth
  *   const client = createAdminKitClient({ baseURL: 'https://api.example.com' })
  *
- * The waitlist is always present: the panel asks the backend whether it is
- * installed and shows the section only if it answers. The early-access client
- * joins in with that add-on (NIW2-248).
+ * Both add-on clients are always present: the panel and the public components
+ * ask the backend whether the add-on is installed and show themselves only if
+ * it answers.
  */
 export function createAdminKitClient(options: HttpClientOptions = {}): AdminKitClient {
   const http = createHttpClient(options)
-  return { waitlist: createWaitlistApi(http) }
+  return { waitlist: createWaitlistApi(http), earlyAccess: createEarlyAccessApi(http) }
 }

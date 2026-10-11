@@ -80,6 +80,7 @@ const en = {
   'earlyAccess.pending': 'Request sent',
   'earlyAccess.approved': 'You have early access',
   'earlyAccess.rejected': 'Not available for you yet',
+  'earlyAccess.revoked': 'Your early access ended',
   'earlyAccess.failed': 'We could not send the request.',
 } as const
 
@@ -165,6 +166,7 @@ const es: Record<MessageKey, string> = {
   'earlyAccess.pending': 'Solicitud enviada',
   'earlyAccess.approved': 'Tienes acceso anticipado',
   'earlyAccess.rejected': 'Todavía no está disponible para ti',
+  'earlyAccess.revoked': 'Tu acceso anticipado terminó',
   'earlyAccess.failed': 'No pudimos enviar la solicitud.',
 }
 

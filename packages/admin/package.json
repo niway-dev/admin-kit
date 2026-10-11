@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@admin-kit/core": "workspace:*",
+    "@admin-kit/early-access": "workspace:*",
     "@admin-kit/ui": "workspace:*",
     "@admin-kit/waitlist": "workspace:*"
   },

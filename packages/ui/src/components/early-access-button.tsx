@@ -4,7 +4,15 @@ import { Button } from '../primitives/button'
 import { useAdminKit } from '../context'
 import { ThemeRoot } from '../theme'
 
-type State = 'loading' | 'none' | 'requesting' | 'pending' | 'approved' | 'rejected' | 'failed'
+type State =
+  | 'loading'
+  | 'none'
+  | 'requesting'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'revoked'
+  | 'failed'
 
 export type EarlyAccessButtonProps = {
   /** The named feature the user asks for, e.g. `new-editor`. */
@@ -51,6 +59,7 @@ export function EarlyAccessButton({ feature, client: clientProp }: EarlyAccessBu
     pending: t('earlyAccess.pending'),
     approved: t('earlyAccess.approved'),
     rejected: t('earlyAccess.rejected'),
+    revoked: t('earlyAccess.revoked'),
     failed: t('earlyAccess.failed'),
   }
   const idle = state === 'none' || state === 'failed'
