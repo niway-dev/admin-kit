@@ -36,11 +36,6 @@ body {
   color: #b91c1c;
 }
 
-.app--wide {
-  max-width: none;
-  padding: 1rem 0 0;
-}
-.app--wide .topbar {
-  padding: 0 1rem;
-  margin-bottom: 1rem;
+.app--bare {
+  min-height: 100vh;
 }

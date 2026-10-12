@@ -33,11 +33,25 @@ That is the whole integration. The panel can be mounted on any route; the person
 be an admin of the backend. Without a session it explains that (401), and for a signed-in
 non-admin it says so (403), instead of showing an empty page.
 
-| Prop       | What                                                                          |
-| ---------- | ----------------------------------------------------------------------------- |
-| `client`   | From `createAdminKitClient()`. The panel talks to the backend only through it |
-| `branding` | `appName`, `logoUrl`, `accent` (any CSS color). All optional                  |
-| `locale`   | `en` or `es`. Default `en`                                                    |
+| Prop         | What                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| `client`     | From `createAdminKitClient()`. The panel talks to the backend only through it |
+| `branding`   | `appName`, `logoUrl`, `accent` (any CSS color). All optional                  |
+| `locale`     | `en` or `es`. Default `en`                                                    |
+| `theme`      | `system` (default), `light` or `dark`. Forces a scheme for the panel only     |
+| `backHref`   | Where the sidebar's "Back to app" button goes. Hidden without it              |
+| `signInHref` | Where "Sign in" goes on the signed-out screen. Hidden without it              |
+| `user`       | `{ name?, email }` of the signed-in admin, shown at the bottom of the sidebar |
+
+The panel is a full-screen app with a sidebar (one entry per installed add-on, with its pending
+count), so mount it on a route without your own page chrome. Below 900px the sidebar becomes a
+top bar.
+
+## Demo data
+
+The playground ships a dev-only seed. From `apps/playground` run `bun run seed` to add about 80
+waitlist entries and 24 early-access requests to its local SQLite database. It is safe to run
+twice.
 
 ## No styling setup
 

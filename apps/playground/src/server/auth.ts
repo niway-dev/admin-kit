@@ -28,17 +28,27 @@ export const waitlistPlugin = (log: (line: string) => void = console.info) =>
         bulk: true,
         handler: (entry) => log(`waitlist: contact ${entry.email} (${entry.company ?? 'n/a'})`),
       },
+      {
+        // Fails for anyone not approved yet, which shows the panel's partial results.
+        id: 'send-invite',
+        label: 'Send invite',
+        bulk: true,
+        handler: (entry) => {
+          if (entry.status !== 'approved') throw new Error('Only approved people can be invited')
+          log(`waitlist: invite sent to ${entry.email}`)
+        },
+      },
     ],
   })
 
 /**
- * Early access as a host configures it: two named features, a hook that stands
+ * Early access as a host configures it: three named features, a hook that stands
  * in for "turn the feature on", and one admin action. `hasEarlyAccess` and the
- * client hook only accept these two names.
+ * client hook only accept these three names.
  */
 export const earlyAccessPlugin = (log: (line: string) => void = console.info) =>
   earlyAccess({
-    features: ['cloud-beta', 'alpha'],
+    features: ['cloud-beta', 'alpha', 'ai-assist'],
     hooks: {
       onRequest: ({ entry, user }) => log(`early access: ${user.email} asked for ${entry.feature}`),
       onApprove: ({ entry }) => log(`early access: ${entry.feature} on for ${entry.userId}`),
