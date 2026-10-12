@@ -15,7 +15,7 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Start',
-          items: [{ slug: 'index' }, { slug: 'getting-started' }],
+          items: [{ slug: 'index' }, { slug: 'getting-started' }, { slug: 'cli' }],
         },
         {
           label: 'Add-ons',
