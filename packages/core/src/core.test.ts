@@ -6,6 +6,7 @@ import { additionalFieldsValidator, describeFields, toDbField } from './fields'
 import { fireHook } from './hooks'
 import { roleAdminCheck } from './host'
 import { canTransition } from './lifecycle'
+import { signToken, verifyToken } from './token'
 
 describe('lifecycle', () => {
   it('only lets a pending entry be decided, and only an approved one complete', () => {
@@ -125,5 +126,22 @@ describe('createHttpClient', () => {
       data: null,
       error: { status: 403, code: 'NOT_AN_ADMIN', message: 'no' },
     })
+  })
+})
+
+describe('signed tokens', () => {
+  it('round-trips a payload and refuses another secret, purpose, a tampered or expired token', async () => {
+    const token = await signToken('secret-a', 'purpose', { entryId: 'e1', email: 'a@x.dev' }, 60)
+    expect(await verifyToken('secret-a', 'purpose', token)).toEqual({
+      entryId: 'e1',
+      email: 'a@x.dev',
+    })
+    expect(await verifyToken('secret-b', 'purpose', token)).toBeNull()
+    expect(await verifyToken('secret-a', 'other', token)).toBeNull()
+    const [body, signature] = token.split('.')
+    expect(await verifyToken('secret-a', 'purpose', `${body}A.${signature}`)).toBeNull()
+    expect(await verifyToken('secret-a', 'purpose', 'not.a.token')).toBeNull()
+    const expired = await signToken('secret-a', 'purpose', { entryId: 'e1' }, -1)
+    expect(await verifyToken('secret-a', 'purpose', expired)).toBeNull()
   })
 })

@@ -11,7 +11,7 @@ describe('createTranslator', () => {
   it('translates to Spanish', () => {
     const t = createTranslator('es')
     expect(t('waitlist.approve')).toBe('Aprobar')
-    expect(t('form.joined', { position: 7 })).toBe('Estás en la lista. Tu lugar: #7.')
+    expect(t('form.joined')).toBe('¡Gracias! Este correo está en la lista de espera.')
   })
 
   it('falls back to English for a locale it does not know', () => {

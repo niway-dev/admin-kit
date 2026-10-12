@@ -25,7 +25,7 @@ function waitlistApi(overrides: Partial<Record<keyof WaitlistApi, unknown>> = {}
         ],
       }),
     ),
-    join: vi.fn(() => ok({ status: 'pending', position: 7, alreadyJoined: false })),
+    join: vi.fn(() => ok({ ok: true })),
     ...overrides,
   } as unknown as WaitlistApi & { join: ReturnType<typeof vi.fn> }
 }
@@ -50,7 +50,7 @@ describe('WaitlistForm', () => {
     expect(waitlist.join).not.toHaveBeenCalled()
   })
 
-  it('sends typed values, the source, the language and an empty honeypot, then shows the place', async () => {
+  it('sends typed values, the source, the language and an empty honeypot, then confirms', async () => {
     const waitlist = waitlistApi()
     const onJoined = vi.fn()
     render(
@@ -74,21 +74,20 @@ describe('WaitlistForm', () => {
         newsletter: false,
       }),
     )
-    expect(await screen.findByText('Estás en la lista. Tu lugar: #7.')).toBeTruthy()
-    expect(onJoined).toHaveBeenCalledWith({ position: 7, alreadyJoined: false })
+    expect(
+      await screen.findByText('¡Gracias! Este correo está en la lista de espera.'),
+    ).toBeTruthy()
+    expect(onJoined).toHaveBeenCalledTimes(1)
   })
 
-  it('tells a returning visitor they are already on the list', async () => {
-    const waitlist = waitlistApi({
-      join: vi.fn(() => ok({ status: 'pending', position: 3, alreadyJoined: true })),
-    })
+  it('shows the same message to a returning visitor, so the form leaks nothing', async () => {
+    const waitlist = waitlistApi()
     render(<WaitlistForm client={{ waitlist }} />)
     await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
     await userEvent.type(screen.getByLabelText('Company'), 'X')
     await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
-    expect(
-      await screen.findByText('This email is already on the list. Your place: #3.'),
-    ).toBeTruthy()
+    expect(await screen.findByText('Thanks! This email is on the waitlist.')).toBeTruthy()
+    expect(screen.queryByText(/already/)).toBeNull()
   })
 
   it('shows a retryable message when the server rejects the request', async () => {

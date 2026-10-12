@@ -56,13 +56,15 @@ describe('playground waitlist, end to end', () => {
       source: 'landing',
       company: 'Analytical Engines',
     })
-    expect(await join.json()).toEqual({ status: 'pending', position: 1, alreadyJoined: false })
+    expect(await join.json()).toEqual({ ok: true })
 
+    // Joining again answers the same, so the form reveals nobody's membership.
     const again = await call(app, 'POST', '/waitlist/join', { email: 'ada@example.com' })
-    expect(await again.json()).toMatchObject({ alreadyJoined: true })
+    expect(await again.json()).toEqual({ ok: true })
 
+    // Status never answers for an arbitrary email.
     const status = await call(app, 'GET', '/waitlist/status?email=ada@example.com')
-    expect(await status.json()).toEqual({ status: 'pending', position: 1 })
+    expect(status.status).toBe(401)
 
     // The list is admin-only.
     expect((await call(app, 'GET', '/waitlist/list')).status).toBe(401)

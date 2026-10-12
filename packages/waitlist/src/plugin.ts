@@ -62,6 +62,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
     requireVerifiedEmail: options.requireVerifiedEmail !== false,
+    statusTokenExpiresIn: options.statusTokenExpiresIn,
   })
 
   const sortable = [...BASE_FIELDS, ...Object.keys(additionalFields)] as [string, ...string[]]
@@ -190,12 +191,26 @@ export const waitlist = <const F extends AdditionalFields = {}>(
         },
       ),
 
+      // Public, but it only answers someone who proved they own the email:
+      // the holder of the token `onJoin` received, or the signed-in user about
+      // their own email. It never takes an email to look up.
       waitlistStatus: createAuthEndpoint(
         '/waitlist/status',
-        { method: 'GET', query: z.object({ email: emailSchema }) },
+        { method: 'GET', query: z.object({ token: z.string().min(1).max(2000).optional() }) },
         async (c) => {
           try {
-            return c.json(await service.status(fromEndpoint(c), c.query.email))
+            const ctx = fromEndpoint(c)
+            const token = c.query?.token
+            if (token) return c.json(await service.status(ctx, { token }))
+            const user = await betterAuthHost.getUser(ctx)
+            if (!user) {
+              throw new KitError(
+                'UNAUTHORIZED',
+                'UNAUTHORIZED',
+                'Sign in or open the link from your email',
+              )
+            }
+            return c.json(await service.status(ctx, { user }))
           } catch (error) {
             return toApiError(error)
           }

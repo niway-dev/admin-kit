@@ -59,8 +59,12 @@ export type WaitlistFormProps = {
   client?: AdminKitClient
   /** Stored with the entry, e.g. `landing` or `pricing`. */
   source?: string
-  /** Called after the server accepts the email, joined now or before. */
-  onJoined?: (result: { position: number; alreadyJoined: boolean }) => void
+  /**
+   * Called after the server accepts the email. The server answers the same
+   * whether the email is new or already on the list, so nobody can use the
+   * form to learn who signed up.
+   */
+  onJoined?: () => void
 }
 
 type Values = Record<string, string | boolean>
@@ -87,8 +91,7 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
   const [schema, setSchema] = useState<WaitlistFields | null>(null)
   const [values, setValues] = useState<Values>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [state, setState] = useState<'idle' | 'sending' | 'joined' | 'already' | 'failed'>('idle')
-  const [position, setPosition] = useState(0)
+  const [state, setState] = useState<'idle' | 'sending' | 'joined' | 'failed'>('idle')
 
   useEffect(() => {
     if (!waitlist) return
@@ -140,9 +143,8 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
       setState('failed')
       return
     }
-    setPosition(result.data.position)
-    setState(result.data.alreadyJoined ? 'already' : 'joined')
-    onJoined?.({ position: result.data.position, alreadyJoined: result.data.alreadyJoined })
+    setState('joined')
+    onJoined?.()
   }
 
   if (!schema) {
@@ -203,11 +205,8 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
         <div role="status" aria-live="polite">
           {state === 'joined' ? (
             <Status icon="circle-check" tone="success">
-              {t('form.joined', { position })}
+              {t('form.joined')}
             </Status>
-          ) : null}
-          {state === 'already' ? (
-            <Status icon="info">{t('form.alreadyJoined', { position })}</Status>
           ) : null}
           {state === 'failed' ? (
             <Status icon="circle-alert" tone="danger">

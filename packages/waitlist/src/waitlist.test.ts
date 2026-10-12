@@ -22,17 +22,18 @@ async function withAdmin<const P extends ReturnType<typeof waitlist<any>>>(
 }
 
 describe('join and status', () => {
-  it('is idempotent per normalized email and fires onJoin once', async () => {
+  it('is idempotent per normalized email and fires onJoin once, with a status token', async () => {
     const onJoin = vi.fn()
     const h = await withAdmin(waitlist({ hooks: { onJoin } }))
 
     const first = await h.auth.api.waitlistJoin({ body: { email: '  Ada@Example.COM ' } })
     const again = await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
 
-    expect(first).toEqual({ status: 'pending', position: 1, alreadyJoined: false })
-    expect(again).toEqual({ status: 'pending', position: 1, alreadyJoined: true })
+    expect(first).toEqual({ ok: true })
+    expect(again).toEqual({ ok: true })
     expect(onJoin).toHaveBeenCalledTimes(1)
     expect(onJoin.mock.calls[0]![0].entry).toMatchObject({ email: 'ada@example.com', position: 1 })
+    expect(onJoin.mock.calls[0]![0].statusToken).toEqual(expect.any(String))
 
     const { total } = await h.auth.api.waitlistStats({ headers: h.adminHeaders })
     expect(total).toBe(1)
@@ -48,24 +49,88 @@ describe('join and status', () => {
       ),
     )
 
-    expect(results.filter((r) => !r.alreadyJoined)).toHaveLength(1)
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ ok: true })))
     expect(onJoin).toHaveBeenCalledTimes(1)
     const { total } = await h.auth.api.waitlistStats({ headers: h.adminHeaders })
     expect(total).toBe(1)
   })
 
-  it('assigns positions in join order and reports status by email', async () => {
+  it('answers join the same for a new, a known and a decided email', async () => {
     const h = await withAdmin(waitlist())
+    const raw = async (email: string) => {
+      const res = await h.post('/waitlist/join', { email })
+      return { status: res.status, body: await res.text() }
+    }
+    await raw('known@example.com')
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistReject({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    const known = await raw('KNOWN@example.com')
+    const fresh = await raw('fresh@example.com')
+
+    expect(known).toEqual(fresh)
+    expect(JSON.parse(known.body)).toEqual({ ok: true })
+  })
+
+  it('does not answer status for an email, so it cannot be used to enumerate', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'known@example.com' } })
+    const get = (query: string) =>
+      h.auth.handler(new Request(`${h.ORIGIN}/api/auth/waitlist/status?${query}`))
+
+    const known = await get('email=known@example.com')
+    const unknown = await get('email=unknown@example.com')
+
+    expect(known.status).toBe(401)
+    expect(unknown.status).toBe(401)
+    expect(await known.text()).toEqual(await unknown.text())
+  })
+
+  it('reports status and position to the holder of the token sent on join', async () => {
+    const tokens: Record<string, string> = {}
+    const h = await withAdmin(
+      waitlist({
+        hooks: { onJoin: ({ entry, statusToken }) => void (tokens[entry.email] = statusToken) },
+      }),
+    )
     await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
     await h.auth.api.waitlistJoin({ body: { email: 'b@example.com' } })
 
-    expect(await h.auth.api.waitlistStatus({ query: { email: 'B@example.com' } })).toEqual({
+    expect(await h.auth.api.waitlistStatus({ query: { token: tokens['b@example.com']! } })).toEqual(
+      { email: 'b@example.com', status: 'pending', position: 2 },
+    )
+
+    const [body, signature] = tokens['a@example.com']!.split('.')
+    const forged = `${body!.slice(0, -2)}xx.${signature}`
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: forged } }))).toBe(400)
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: 'nonsense' } }))).toBe(400)
+  })
+
+  it('refuses an expired token', async () => {
+    const tokens: string[] = []
+    const h = await withAdmin(
+      waitlist({
+        statusTokenExpiresIn: -1,
+        hooks: { onJoin: ({ statusToken }) => void tokens.push(statusToken) },
+      }),
+    )
+    await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: tokens[0]! } }))).toBe(400)
+  })
+
+  it('reports a signed-in user their own entry once their email is verified', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const unverified = await h.sessionFor('ada@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: unverified, query: {} }))).toBe(403)
+
+    await h.verifyEmail('ada@example.com')
+    expect(await h.auth.api.waitlistStatus({ headers: unverified, query: {} })).toMatchObject({
+      email: 'ada@example.com',
       status: 'pending',
-      position: 2,
     })
-    expect(
-      await statusOf(h.auth.api.waitlistStatus({ query: { email: 'nobody@example.com' } })),
-    ).toBe(404)
+    const stranger = await h.verifiedSessionFor('stranger@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: stranger, query: {} }))).toBe(404)
   })
 
   it('rejects an invalid email', async () => {
@@ -80,7 +145,7 @@ describe('join and status', () => {
     const res = await h.post('/waitlist/join', { email: 'bot@example.com', website: 'http://spam' })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ status: 'pending', alreadyJoined: false })
+    expect(await res.json()).toEqual({ ok: true })
     expect(onJoin).not.toHaveBeenCalled()
     expect((await h.auth.api.waitlistStats({ headers: h.adminHeaders })).total).toBe(0)
   })

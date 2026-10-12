@@ -58,8 +58,8 @@ approved -> completed
 
 | Route                         | Who    | What                                                       |
 | ----------------------------- | ------ | ---------------------------------------------------------- |
-| `POST /waitlist/join`         | public | Idempotent per normalized email. Returns status + position |
-| `GET /waitlist/status?email=` | public | Status and position, or `404` if not on the list           |
+| `POST /waitlist/join`         | public | Idempotent per normalized email. Always `{ ok: true }`     |
+| `GET /waitlist/status`        | owner  | `?token=` from the join email, or the signed-in user's own |
 | `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form  |
 | `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                 |
 | `GET /waitlist/list`          | admin  | Filter, search, sort and paginate                          |
@@ -69,6 +69,20 @@ approved -> completed
 | `POST /waitlist/bulk-approve` | admin  | `{ ids }`, reports `updated`, `skipped`, `notFound`        |
 | `POST /waitlist/bulk-reject`  | admin  | `{ ids }`                                                  |
 | `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                        |
+
+### Who can see an entry
+
+The public endpoints never reveal who is on the list. `join` answers `{ ok: true }` whether the
+email is new, already on the list (in any status) or caught by the honeypot. `status` does not take
+an email: it answers only someone who proved they own one.
+
+- **With the token from `onJoin`.** `onJoin` receives a `statusToken`, signed with your Better Auth
+  secret and valid for 30 days (`statusTokenExpiresIn`, in seconds). Email a link that carries it;
+  the page calls `authClient.waitlist.status({ query: { token } })` and gets
+  `{ email, status, position }`. An invalid or expired token is a `400`.
+- **Signed in.** Without a token, `status` answers the signed-in user about their own email, once
+  that email is verified (`403` before, unless `requireVerifiedEmail: false`), and `401` without a
+  session.
 
 Admin endpoints answer `401` without a session and `403` for a signed-in non-admin. By default an
 admin is a user listed in the `admin` plugin's `adminUserIds`, or whose `role` contains one of
@@ -91,7 +105,7 @@ waitlist({
   },
 
   hooks: {
-    onJoin: ({ entry }) => {},
+    onJoin: ({ entry, statusToken }) => sendConfirmation(entry.email, statusToken),
     onApprove: ({ entry, actor }) => sendInvite(entry.email),
     onReject: ({ entry, actor }) => {},
     onComplete: ({ entry, user }) => {},
@@ -113,6 +127,20 @@ Field types are `string`, `number`, `boolean`, `date`, or a list of strings for 
   stays. The kit never retries a hook, so make the side effect (sending email) safe to repeat or
   queue it.
 - Email sending is the host's job; the kit has no mailer.
+
+### Sending mail from `onJoin` safely
+
+`join` is public, so anyone can submit anyone's address. If `onJoin` sends mail, your domain mails
+whatever addresses a stranger types. Keep it a double opt-in confirmation, never a newsletter:
+
+- `onJoin` fires **once per email, ever**: joining again with the same address fires nothing, so
+  one address gets at most one message from the waitlist.
+- Send a fixed template whose only variable is the link with `statusToken`. Never echo
+  `additionalFields` or `source` into the mail: they are attacker-controlled text.
+- Treat the address as unconfirmed until the link is opened. Your confirmation page (or a server
+  route calling `auth.api.waitlistStatus({ query: { token } })`) is the proof; record it in your
+  own data if you need it, and only then send anything else.
+- Keep the rate limits below on, and see the production checklist for the proxy setup they need.
 
 ## Anti-abuse
 

@@ -2,6 +2,7 @@ import {
   type AdditionalFields,
   type BetterAuthCtx,
   type AdminAction,
+  type HookContext,
   type AdminCheck,
   type EntryStatus,
   type InferFields,
@@ -44,6 +45,20 @@ export type WaitlistEntry<F extends AdditionalFields = {}> = WaitlistEntryBase &
 
 export type WaitlistRateLimit = { window: number; max: number }
 
+/**
+ * The waitlist's lifecycle hooks. `onJoin` also receives `statusToken`: a
+ * signed, expiring token for this entry. Email it to the address (a link to a
+ * page that calls `GET /waitlist/status?token=`) to let the person check
+ * their place, or to run a double opt-in. Whoever holds it proved they read
+ * mail at that address.
+ */
+export type WaitlistHooks<Entry> = Omit<LifecycleHooks<Entry>, 'onJoin'> & {
+  onJoin?: (
+    payload: { entry: Entry; statusToken: string },
+    ctx: HookContext,
+  ) => void | Promise<void>
+}
+
 export type WaitlistOptions<F extends AdditionalFields = {}> = {
   /**
    * Renames the model and its columns, Better Auth's `modelName` / `fields`
@@ -57,7 +72,7 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
   }
   /** Extra typed fields: validated on join, stored, passed to hooks, listed in the panel. */
   additionalFields?: F
-  hooks?: LifecycleHooks<WaitlistEntry<F>>
+  hooks?: WaitlistHooks<WaitlistEntry<F>>
   /** Named admin actions, rendered by the panel as buttons. */
   actions?: AdminAction<WaitlistEntry<F>>[]
   /** Replaces the default admin check (the `admin` role). */
@@ -73,6 +88,8 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
    * Default: `true`.
    */
   requireVerifiedEmail?: boolean
+  /** How long the `statusToken` given to `onJoin` stays valid, in seconds. Default: 30 days. */
+  statusTokenExpiresIn?: number
   /** A hidden form field that humans leave empty. Default: `website`. */
   honeypotField?: string
   /**
@@ -81,6 +98,8 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
    */
   rateLimit?: false | { join?: Partial<WaitlistRateLimit>; status?: Partial<WaitlistRateLimit> }
 }
+
+export const DEFAULT_STATUS_TOKEN_EXPIRES_IN = 60 * 60 * 24 * 30
 
 export const DEFAULT_RATE_LIMIT = {
   join: { window: 60, max: 5 },
