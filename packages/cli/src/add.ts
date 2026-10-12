@@ -1,10 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
-import { ADDON_IDS, ADDONS, type Addon } from './addons'
+import { ADDON_IDS, getAddon, type Addon } from './addons'
 import { readIfExists, review, type FileChange } from './changes'
 import { configChange, CONFIG_FILE, readConfig } from './config'
 import { addPlugin, type ImportSpec } from './edits'
+import { installedVersion } from './detect'
 import { checkSchema, drizzleSchemaDir, hostDeclaresAuthTables } from './schema'
 import { adminClientFile, adminRouteFile, waitlistExampleFile, type Scaffold } from './templates'
 import type { Io, KitConfig } from './types'
@@ -15,6 +16,17 @@ export function packageRunner(root: string): string[] {
   if (existsSync(join(root, 'pnpm-lock.yaml'))) return ['pnpm', 'dlx']
   if (existsSync(join(root, 'yarn.lock'))) return ['yarn', 'dlx']
   return ['npx', '--yes']
+}
+
+/**
+ * The Better Auth CLI package to run. It is pinned to the Better Auth version
+ * the app has installed (the two are released together), so a newer, unreviewed
+ * `auth` release is never executed by surprise; `latest` only when Better Auth
+ * is not installed yet.
+ */
+export function authCliPackage(root: string): string {
+  const version = installedVersion(root, 'better-auth')
+  return version && /^\d+\.\d+\.\d+$/.test(version) ? `auth@${version}` : 'auth@latest'
 }
 
 /** A step the CLI could not do safely: what to change, by hand, and where. */
@@ -66,7 +78,11 @@ function planScaffold(io: Io, pending: Pending, scaffold: Scaffold | null, label
   if (!scaffold) return
   const before = readIfExists(io.cwd, scaffold.file)
   if (before === null)
-    pending.changes.push({ file: scaffold.file, before, after: scaffold.content })
+    pending.changes.push({
+      file: scaffold.file,
+      before,
+      after: scaffold.content,
+    })
   else if (before !== scaffold.content)
     io.write(`${scaffold.file} exists, so the ${label} was left alone.`)
 }
@@ -79,7 +95,8 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
   const authFile = config.authFile
   if (authFile === null) return true
   const runner = packageRunner(io.cwd)
-  const base = [...runner.slice(1), 'auth@latest']
+  const authCli = authCliPackage(io.cwd)
+  const base = [...runner.slice(1), authCli]
   const run = (args: string[]) => io.exec(runner[0]!, [...base, ...args], io.cwd)
   const followUp = {
     drizzle: 'Then create and apply the SQL migration: drizzle-kit generate && drizzle-kit migrate',
@@ -89,7 +106,7 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
   }[config.orm]
 
   if (config.orm === 'kysely') {
-    const command = `${runner.join(' ')} auth@latest migrate --config ${authFile} -y`
+    const command = `${runner.join(' ')} ${authCli} migrate --config ${authFile} -y`
     io.write(`\nKysely has no schema file: the Better Auth CLI applies the tables to the database.`)
     if (!(io.yes || (await io.confirm(`Run \`${command}\`?`)))) {
       io.write(`Skipped. Run it yourself when ready: ${command}`)
@@ -105,7 +122,7 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
       io,
       null,
       `create the ${addon.label} tables`,
-      `Run the Better Auth CLI for your ORM: ${runner.join(' ')} auth@latest generate --config ${authFile}`,
+      `Run the Better Auth CLI for your ORM: ${runner.join(' ')} ${authCli} generate --config ${authFile}`,
     )
     return true
   }
@@ -129,12 +146,19 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
   try {
     // Prisma merges into the file it is pointed at, so it starts from the host's schema.
     if (config.orm === 'prisma' && existing !== null) writeFileSync(output, existing)
+    // The Better Auth CLI is downloaded from the registry and loads the app's
+    // auth config (the app's code) with the app's environment: ask first.
+    const command = `${runner.join(' ')} ${authCli} generate --config ${authFile}`
+    if (!(io.yes || (await io.confirm(`Run \`${command}\` to generate the schema?`)))) {
+      io.write(`Skipped. Run it yourself when ready: ${command}`)
+      return false
+    }
     io.write(`\nGenerating the schema with the Better Auth CLI...`)
     const result = await run(['generate', '--config', authFile, '--output', output, '-y'])
     if (result.code !== 0 || !existsSync(output)) {
       io.write(result.output)
       io.write(
-        `The Better Auth CLI failed. Run it yourself: ${runner.join(' ')} auth@latest generate --config ${authFile}`,
+        `The Better Auth CLI failed. Run it yourself: ${runner.join(' ')} ${authCli} generate --config ${authFile}`,
       )
       return false
     }
@@ -163,7 +187,7 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
 
 /** `add <addon>`: server and client plugin, schema, admin route and an example form. */
 export async function add(io: Io, addonId: string | undefined): Promise<number> {
-  const addon = addonId ? ADDONS[addonId] : undefined
+  const addon = getAddon(addonId)
   if (!addon) {
     io.write(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
     return 1
