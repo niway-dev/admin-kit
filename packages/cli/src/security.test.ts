@@ -71,16 +71,16 @@ describe('paths', () => {
   })
 })
 
-describe('admin-kit.json is not trusted', () => {
-  const init = async (mutate: (config: Record<string, unknown>) => void) => {
-    const root = tanstackDrizzleApp()
-    await run(['init', '-y'], fakeIo(root))
-    const config = JSON.parse(read(root, 'admin-kit.json')) as Record<string, unknown>
-    mutate(config)
-    writeFileSync(join(root, 'admin-kit.json'), JSON.stringify(config))
-    return root
-  }
+const init = async (mutate: (config: Record<string, unknown>) => void) => {
+  const root = tanstackDrizzleApp()
+  await run(['init', '-y'], fakeIo(root))
+  const config = JSON.parse(read(root, 'admin-kit.json')) as Record<string, unknown>
+  mutate(config)
+  writeFileSync(join(root, 'admin-kit.json'), JSON.stringify(config))
+  return root
+}
 
+describe('admin-kit.json is not trusted', () => {
   it('does not write outside the project when srcDir climbs out of it', async () => {
     const root = await init((c) => (c.srcDir = '../../../tmp/admin-kit-escape'))
     const io = fakeIo(root)

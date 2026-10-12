@@ -1,0 +1,9 @@
+{
+  "framework": "tanstack-start",
+  "orm": "drizzle",
+  "authFile": "src/server/auth.server.ts",
+  "authClientFile": "src/lib/auth-client.ts",
+  "srcDir": "src",
+  "addons": ["waitlist", "early-access"],
+  "adminRoute": "src/routes/admin.tsx"
+}

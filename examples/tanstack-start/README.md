@@ -87,12 +87,6 @@ and revoked and the gated route follows; types compile against the packed
 
 Honest caveats:
 
-- **The CLI is not used here.** In this branch stack `admin-kit` only prints
-  `--help`. `init`, `add` and `doctor` (PR #5, commit 247a044) are on `main`
-  but not in this stack, so the kit is wired by hand. The commit "wire the
-  waitlist, early access and the admin panel by hand" shows exactly what the
-  CLI should produce. Once the stack is rebased on `main`, redo that step with
-  the CLI and compare. CI prints a warning that `doctor` was skipped.
 - **No visual check was made.** The browser tooling timed out, so nothing here
   was looked at in a browser. The pages are verified over HTTP only (the
   server renders them, the bundle builds); the form interactions and the panel
@@ -101,13 +95,55 @@ Honest caveats:
   hash, and with it the `bun.lock` entry, changes every time. A committed
   lockfile would be wrong after the first rebuild. Versions are ranges in
   `package.json`.
-- **Hand-written schema.** `src/db/schema.ts` copies the shape the Better Auth
-  schema generator writes for the two kit models; `auth generate` was not run.
-  If the kit changes its models, the schema and a new migration change by hand.
 - **`start` needs Bun.** TanStack Start builds a fetch handler, not a server;
   `scripts/start.ts` adds the listener and static files with `Bun.serve`.
 - **Demo only.** There is no mailer (the approve hook only logs), no email
   verification, and the dev secret is public.
+
+## How it was wired: the CLI, and what it left to hand
+
+The wiring comes from the packed CLI, run the way a user runs it, on the bare
+app (the commit before the kit was added, with `@niway/admin-kit` installed):
+
+```bash
+bunx admin-kit init --yes
+bunx admin-kit add waitlist --yes
+bunx admin-kit add early-access --yes
+bunx admin-kit doctor
+```
+
+`admin-kit.json` is the CLI's own output. The CLI added the server and client
+plugins, `src/lib/admin-client.ts` and `src/routes/admin.tsx`. These edits it
+could not do, and why:
+
+| Hand step                                                                  | Why the CLI cannot                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The two tables in `src/db/schema.ts`, plus `drizzle-kit generate`          | The Better Auth CLI needs `export const auth = betterAuth(...)`; this app builds it in a factory (`createAuth(db, options)`). The blocks are the generator's own output for the same plugins, run on a temporary config |
+| `earlyAccess({ features: [...] })` kept in an exported `earlyAccessPlugin` | The CLI inserts a one-feature call inline (`new-editor`). The typed `useEarlyAccess` hook needs the plugin value to derive the feature names                                                                            |
+| `waitlist({ hooks: { onApprove } })`                                       | Options are app logic                                                                                                                                                                                                   |
+| The home page form, the early-access button, `/api/beta`, the admin props  | The CLI scaffolds a separate `/waitlist` page and leaves the early-access snippet to print; this app composes them on `/`                                                                                               |
+| Formatting                                                                 | The CLI splices lines in without reformatting (long `plugins` line, import order); run the formatter                                                                                                                    |
+
+The CLI also wrote a `/waitlist` example route; this app puts the form on `/`
+and does not keep that route.
+
+`bunx admin-kit doctor` passes (CI runs it, and again with `--url` against the
+running server to prove the admin endpoints answer 401 without a session).
+Run `bunx admin-kit doctor` after changing the auth config.
+
+### CLI findings that remain
+
+- `add` exits 1 when the Better Auth CLI cannot read a factory-style auth
+  config; the file edits it made stay. It could generate the schema from the
+  factory if Better Auth's CLI accepted one.
+- `doctor` checks the schema by reading source text, so it passes on a table
+  that matches by name, not on one whose columns have the right types.
+- The CLI trusts the project's `drizzle.config.ts` for the schema paths it
+  reads (read-only, nothing is written from it).
+- `--yes` applies every change including the Better Auth CLI run, which
+  downloads a package and loads the app's auth config with the app's
+  environment. Without `--yes` it asks first; the package is pinned to the
+  installed `better-auth` version.
 
 ## Layout
 
@@ -117,6 +153,7 @@ vendor/                 the packed tarball (gitignored, written by example:insta
 drizzle/                committed migrations; 0001 adds the kit's two tables
 scripts/                migrate, seed, make-admin, reset, start, smoke
 src/db/schema.ts        Better Auth tables plus the kit's waitlistEntry and earlyAccess
+admin-kit.json          written by `admin-kit init`, read by `add` and `doctor`
 src/server/*.server.ts  database, auth and runtime: server only, never in the client bundle
 src/lib/                auth client, admin client, typed useEarlyAccess
 src/routes/             home, sign-in, sign-up, admin, api/auth/$ and api/beta
