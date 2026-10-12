@@ -1,78 +1,96 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
-import { color, font, space } from '../tokens.stylex'
+import { color, font, radius, typeScale, weight } from '../tokens.stylex'
+import { Icon } from './icon'
+import { shared } from './shared'
 
 const styles = stylex.create({
-  // `relative` makes the wrapper the containing block of the visually hidden
-  // header text; otherwise that absolutely positioned text escapes the
-  // clipping and widens the whole page on a phone.
-  scroll: { position: 'relative', overflowX: 'auto', maxWidth: '100%' },
+  // The frame is a card. `relative` makes the scroller the containing block of
+  // the visually hidden header text; otherwise that absolutely positioned text
+  // escapes the clipping and widens the whole page on a phone.
+  frame: {
+    position: 'relative',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: color.borderSubtle,
+    borderRadius: radius.lg,
+    backgroundColor: color.surfaceCard,
+    boxShadow: color.shadowXs,
+  },
+  scroll: { overflowX: 'auto' },
   table: {
     width: '100%',
     borderCollapse: 'collapse',
     borderSpacing: 0,
-    fontSize: font.md,
-    color: color.text,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    color: color.textPrimary,
   },
   th: {
     boxSizing: 'border-box',
-    paddingBlock: space.sm,
-    paddingInline: space.md,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: color.border,
-    backgroundColor: color.surfaceMuted,
-    color: color.textMuted,
-    fontSize: font.xs,
-    fontWeight: 600,
+    height: 40,
+    paddingBlock: 0,
+    paddingInline: 12,
+    color: color.textSecondary,
+    fontSize: 12,
+    fontWeight: weight.medium,
     textAlign: 'start',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
     whiteSpace: 'nowrap',
   },
   td: {
     boxSizing: 'border-box',
-    paddingBlock: space.sm,
-    paddingInline: space.md,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: color.border,
+    height: 48,
+    paddingBlock: 0,
+    paddingInline: 12,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: color.borderSubtle,
     verticalAlign: 'middle',
   },
-  tr: {
-    backgroundColor: {
-      default: 'transparent',
-      ':hover': color.surfaceMuted,
-    },
+  mono: {
+    fontFamily: font.mono,
+    fontSize: typeScale.captionSize,
+    fontVariantNumeric: 'tabular-nums',
   },
-  selected: { backgroundColor: `color-mix(in srgb, ${color.accent} 8%, transparent)` },
+  muted: { color: color.textSecondary },
+  tr: {
+    backgroundColor: { default: 'transparent', ':hover': color.surfaceHover },
+    transitionProperty: 'background-color',
+    transitionDuration: '140ms',
+  },
+  interactive: { cursor: 'pointer' },
+  // The design marks selected rows with the quiet accent tint.
+  selected: { backgroundColor: { default: color.accentQuiet, ':hover': color.accentQuiet } },
   sortButton: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: space.xs,
+    gap: 4,
     margin: 0,
     padding: 0,
     borderWidth: 0,
+    borderRadius: radius.xs,
     backgroundColor: 'transparent',
-    color: 'inherit',
+    color: { default: 'inherit', ':hover': color.textPrimary },
     fontFamily: 'inherit',
     fontSize: 'inherit',
     fontWeight: 'inherit',
-    letterSpacing: 'inherit',
-    textTransform: 'inherit',
     cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `2px solid ${color.accent}` },
-    outlineOffset: 2,
   },
+  sortActive: { color: color.textPrimary },
+  sortIcon: { display: 'inline-flex', opacity: 0.55 },
 })
 
-/** A horizontally scrollable table; the page itself never scrolls sideways. */
+/** A card-framed table; it scrolls sideways inside its frame, the page itself never does. */
 export function Table({ children, ...rest }: Omit<ComponentProps<'table'>, 'className' | 'style'>) {
   return (
-    <div {...stylex.props(styles.scroll)}>
-      <table {...rest} {...stylex.props(styles.table)}>
-        {children}
-      </table>
+    <div {...stylex.props(styles.frame)}>
+      <div {...stylex.props(styles.scroll)}>
+        <table {...rest} {...stylex.props(styles.table)}>
+          {children}
+        </table>
+      </div>
     </div>
   )
 }
@@ -82,22 +100,36 @@ export const TableBody = (p: ComponentProps<'tbody'>) => <tbody {...p} />
 
 export function TableRow({
   selected,
+  interactive,
   children,
   ...rest
-}: { selected?: boolean } & Omit<ComponentProps<'tr'>, 'className' | 'style'>) {
+}: {
+  selected?: boolean
+  /** The row opens something when clicked: a pointer cursor. */
+  interactive?: boolean
+} & Omit<ComponentProps<'tr'>, 'className' | 'style'>) {
   return (
-    <tr {...rest} {...stylex.props(styles.tr, selected && styles.selected)}>
+    <tr
+      {...rest}
+      {...stylex.props(styles.tr, interactive && styles.interactive, selected && styles.selected)}
+    >
       {children}
     </tr>
   )
 }
 
 export function TableCell({
+  mono,
+  muted,
   children,
   ...rest
-}: Omit<ComponentProps<'td'>, 'className' | 'style'>) {
+}: {
+  /** Numbers, emails and IDs: Geist Mono, tabular. */
+  mono?: boolean
+  muted?: boolean
+} & Omit<ComponentProps<'td'>, 'className' | 'style'>) {
   return (
-    <td {...rest} {...stylex.props(styles.td)}>
+    <td {...rest} {...stylex.props(styles.td, mono && styles.mono, muted && styles.muted)}>
       {children}
     </td>
   )
@@ -109,18 +141,26 @@ export function TableHeaderCell({
   onSort,
   ...rest
 }: {
-  /** Set on a sortable column; `none` shows no arrow yet. */
+  /** Set on a sortable column; `none` shows no direction yet. */
   sort?: 'asc' | 'desc' | 'none'
   onSort?: () => void
 } & Omit<ComponentProps<'th'>, 'className' | 'style' | 'onClick'>) {
   const ariaSort = sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined
-  const arrow = sort === 'asc' ? '↑' : sort === 'desc' ? '↓' : ''
   let content: ReactNode = children
   if (sort !== undefined && onSort) {
     content = (
-      <button type="button" onClick={onSort} {...stylex.props(styles.sortButton)}>
+      <button
+        type="button"
+        onClick={onSort}
+        {...stylex.props(styles.sortButton, shared.focusRing, sort !== 'none' && styles.sortActive)}
+      >
         {children}
-        <span aria-hidden="true">{arrow}</span>
+        <span aria-hidden="true" {...stylex.props(styles.sortIcon)}>
+          <Icon
+            name={sort === 'asc' ? 'arrow-up' : sort === 'desc' ? 'arrow-down' : 'arrow-up-down'}
+            size={12}
+          />
+        </span>
       </button>
     )
   }
