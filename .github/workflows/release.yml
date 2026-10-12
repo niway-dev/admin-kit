@@ -1,41 +1,67 @@
 name: Publish to GitHub Packages 📦
 
-# Publishes @niway/admin-kit PRIVATELY to GitHub Packages. There is no public
-# npm publish anywhere in this repository (ADR: private distribution).
+# Tier: release (tag). Publishes @niway/admin-kit PRIVATELY to GitHub Packages.
+# There is no public npm publish anywhere in this repository (ADR: private
+# distribution).
 #
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
 # what ships is exactly the released commit. A version cannot be republished.
+#
+# Shape: `verify` (read-only, runs the repository code) builds and proves the
+# package, then `publish` (write access, runs NO repository code) ships the
+# very dist/ that was verified. `publish` needs `verify`, and waits for the
+# `release` environment.
+#
+# Reopen: if the package ever needs a second publish target, or provenance
+# becomes available for private GitHub Packages, revisit this split.
+#
+# NOT configurable from code, set by the repository owner in GitHub settings:
+#   1. Settings > Environments > `release`: add Required reviewers, and restrict
+#      "Deployment branches and tags" to the `v*` tag pattern.
+#   2. Settings > Rules > Rulesets: a TAG ruleset targeting `v*` that restricts
+#      creation and blocks updates and deletions, with only the release-please
+#      PAT owner (or no one) on the bypass list.
+#   Until both exist, anyone with write access can still push a `v*` tag.
+#   The environment is `release`, not `production`: release-please.yml uses
+#   `production` for its PAT, and required reviewers there would block every
+#   push to main.
 on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish
+  verify:
+    name: Verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The tag must be provably on main; that needs history.
+          fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Check the tagged commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not reachable from main."
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.14
 
-      # Bun builds; npm publishes (it reads publishConfig and NODE_AUTH_TOKEN).
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://npm.pkg.github.com
-          scope: '@niway'
-
-      - run: bun install --frozen-lockfile
+      # --ignore-scripts: the root `prepare` only installs git hooks.
+      - run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Verify
         run: bun run verify
@@ -49,10 +75,49 @@ jobs:
             exit 1
           fi
 
+      # What `publish` ships is this exact build output, not a rebuild. The
+      # build copies LICENSE next to dist/; both are listed in `files`.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: admin-kit-dist
+          path: |
+            packages/admin-kit/dist
+            packages/admin-kit/LICENSE
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    # Gate: required reviewers and the `v*` tag restriction live on this
+    # environment (see the header). `packages: write` is held by this job only.
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: admin-kit-dist
+          path: packages/admin-kit
+
+      # npm publishes (it reads publishConfig and NODE_AUTH_TOKEN). No install:
+      # no dependency code runs while the token can write packages.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@niway'
+
       - name: Pack and show what would ship
         working-directory: packages/admin-kit
         run: npm pack --dry-run
 
+      # No npm provenance: it is not supported by GitHub Packages'
+      # npm registry (and needs a public repository for Sigstore).
       - name: Publish
         working-directory: packages/admin-kit
         run: npm publish
