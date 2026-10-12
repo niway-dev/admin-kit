@@ -4,7 +4,7 @@
   "packages": {
     ".": {
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["apps/documentation", "apps/playground"],
+      "exclude-paths": ["apps/documentation", "apps/playground", "examples"],
       "extra-files": [
         {
           "type": "json",
