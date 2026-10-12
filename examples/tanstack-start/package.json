@@ -11,10 +11,13 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun scripts/migrate.ts",
     "make-admin": "bun scripts/make-admin.ts",
+    "seed": "bun scripts/seed.ts",
+    "smoke": "bun scripts/smoke.ts",
     "reset": "bun scripts/reset.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
+    "@niway/admin-kit": "file:./vendor/niway-admin-kit.tgz",
     "@tanstack/react-router": "^1.170.32",
     "@tanstack/react-start": "^1.168.49",
     "better-auth": "^1.7.7",
