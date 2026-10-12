@@ -80,13 +80,36 @@ function pluginsArray(
   return { plugins: value, options }
 }
 
+/**
+ * True when a `plugins` element is `callee(...)`, or an identifier bound to
+ * `const x = callee(...)` in the file (the typed-export pattern:
+ * `export const earlyAccessPlugin = earlyAccess({ features })`).
+ */
+function isPluginElement(program: unknown, element: unknown, callee: string): boolean {
+  if (!isNode(element)) return false
+  if (isCallTo(callee)(element)) return true
+  if (element.type !== 'Identifier') return false
+  return (
+    find(
+      program,
+      (node) =>
+        node.type === 'VariableDeclarator' &&
+        isNode(node.id) &&
+        node.id.name === element.name &&
+        isNode(node.init) &&
+        isCallTo(callee)(node.init),
+    ) !== null
+  )
+}
+
 /** True when `plugins` of `factory({...})` already contains a call to `callee`. */
 export function hasPluginCall(source: string, factory: string, callee: string): boolean {
   try {
-    const found = pluginsArray(parseModule(source).$ast, factory)
+    const program = parseModule(source).$ast
+    const found = pluginsArray(program, factory)
     if (typeof found === 'string' || !found.plugins) return false
-    return (found.plugins.elements as unknown[]).some(
-      (element) => isNode(element) && isCallTo(callee)(element),
+    return (found.plugins.elements as unknown[]).some((element) =>
+      isPluginElement(program, element, callee),
     )
   } catch {
     return false
@@ -185,8 +208,8 @@ export function addPlugin(source: string, factory: string, plugin: ImportSpec): 
   const splices: Splice[] = []
   const present =
     found.plugins !== null &&
-    (found.plugins.elements as unknown[]).some(
-      (element) => isNode(element) && isCallTo(plugin.name)(element),
+    (found.plugins.elements as unknown[]).some((element) =>
+      isPluginElement(program, element, plugin.name),
     )
   if (!present) {
     if (found.plugins) {
