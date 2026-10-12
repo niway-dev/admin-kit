@@ -29,6 +29,9 @@ import { MAX_LIMIT, createWaitlistService } from './service'
 
 const MAX_IDS = 500
 
+/** The user row as Better Auth's database hooks pass it. */
+type HostUserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
+
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const idsSchema = z.array(z.string().min(1)).min(1).max(MAX_IDS)
 
@@ -58,6 +61,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     host: betterAuthHost,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
+    requireVerifiedEmail: options.requireVerifiedEmail !== false,
   })
 
   const sortable = [...BASE_FIELDS, ...Object.keys(additionalFields)] as [string, ...string[]]
@@ -123,31 +127,31 @@ export const waitlist = <const F extends AdditionalFields = {}>(
           ],
 
     // Sign-up is the trigger: an entry with the new user's email links to the
-    // user, and an approved one completes.
+    // user, and an approved one completes. With `requireVerifiedEmail` (the
+    // default) that waits for a verified email, so the user update that marks
+    // the email verified is a trigger too.
     init(authContext: Parameters<typeof fromAuthContext>[0]) {
+      const linkUser = async (
+        user: HostUserRow,
+        context: Parameters<typeof fromAuthContext>[1],
+      ) => {
+        try {
+          await service.userSignedUp(fromAuthContext(authContext, context), {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            emailVerified: user.emailVerified === true,
+          })
+        } catch (error) {
+          authContext.logger.error('admin-kit: completing the waitlist entry failed', error)
+        }
+      }
       return {
         options: {
           databaseHooks: {
             user: {
-              create: {
-                async after(
-                  user: { id: string; email: string; name?: string | null },
-                  context: Parameters<typeof fromAuthContext>[1],
-                ) {
-                  try {
-                    await service.userSignedUp(fromAuthContext(authContext, context), {
-                      id: user.id,
-                      email: user.email,
-                      name: user.name,
-                    })
-                  } catch (error) {
-                    authContext.logger.error(
-                      'admin-kit: completing the waitlist entry failed',
-                      error,
-                    )
-                  }
-                },
-              },
+              create: { after: linkUser },
+              update: { after: linkUser },
             },
           },
         },

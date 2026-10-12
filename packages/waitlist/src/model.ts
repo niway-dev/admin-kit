@@ -64,6 +64,15 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
   isAdmin?: AdminCheck<BetterAuthCtx>
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
+  /**
+   * Link a user to an entry, and complete an approved one, only once the
+   * user's email is verified (at sign-up for OAuth, or when the verification
+   * link is followed). An unverified email is only a claim, so without this
+   * anyone could sign up with an invitee's address and take their place.
+   * Turn it off only if every account's email is trusted some other way.
+   * Default: `true`.
+   */
+  requireVerifiedEmail?: boolean
   /** A hidden form field that humans leave empty. Default: `website`. */
   honeypotField?: string
   /**

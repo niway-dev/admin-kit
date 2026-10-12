@@ -1,3 +1,4 @@
+import { createEmailVerificationToken } from 'better-auth/api'
 import { describe, expect, it, vi } from 'vitest'
 import { waitlist } from './plugin'
 import { createHarness } from './test-harness'
@@ -229,6 +230,7 @@ describe('relation to the user on sign-up', () => {
     await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
 
     await h.signUp('Ada@Example.com', 'Ada')
+    await h.verifyEmail('ada@example.com')
 
     const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
     const user = h.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('ada@example.com') as {
@@ -248,11 +250,70 @@ describe('relation to the user on sign-up', () => {
     await h.auth.api.waitlistJoin({ body: { email: 'eve@example.com' } })
 
     await h.signUp('eve@example.com')
+    await h.verifyEmail('eve@example.com')
 
     const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
     expect(entries[0]!.status).toBe('pending')
     expect(entries[0]!.userId).toEqual(expect.any(String))
     expect(onComplete).not.toHaveBeenCalled()
+  })
+
+  it('does not let an unverified sign-up take an approved entry', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'victim@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    // Anyone can sign up with the invitee's address; the email is not verified.
+    await h.signUp('victim@example.com', 'Attacker')
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'approved', userId: null })
+    expect(onComplete).not.toHaveBeenCalled()
+  })
+
+  it('does not link a pending entry to an unverified sign-up', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'eve@example.com' } })
+    await h.signUp('eve@example.com')
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(entries[0]!.userId).toBeNull()
+  })
+
+  it('completes the entry when the verification link is followed', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+    await h.signUp('ada@example.com', 'Ada')
+    expect(onComplete).not.toHaveBeenCalled()
+
+    const context = await h.auth.$context
+    const token = await createEmailVerificationToken(context.secret, 'ada@example.com')
+    const verified = await h.auth.handler(
+      new Request(`${h.ORIGIN}/api/auth/verify-email?token=${token}`),
+    )
+    expect(verified.status).toBeLessThan(400)
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'completed', userId: expect.any(String) })
+    expect(onComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the old behaviour when the host opts out of requireVerifiedEmail', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ requireVerifiedEmail: false, hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    await h.signUp('ada@example.com')
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]!.status).toBe('completed')
+    expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
   it('ignores sign-ups that are not on the waitlist', async () => {

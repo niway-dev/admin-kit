@@ -41,10 +41,18 @@ approved -> completed
 ```
 
 - Only a `pending` entry can be approved or rejected. Deciding an entry twice is a `409`.
-- An entry completes when a user signs up with the same email **and** the entry is `approved`.
-  The entry then stores the user's id and `onComplete` fires.
-- If the person signs up while still `pending` or `rejected`, the entry links to the user but its
-  status does not change and no hook fires.
+- An entry completes when a user with the same **verified** email exists **and** the entry is
+  `approved`. The entry then stores the user's id and `onComplete` fires. This happens at sign-up
+  when the email arrives verified (OAuth), or when the person follows Better Auth's verification
+  link.
+- If the person has a verified account while still `pending` or `rejected`, the entry links to the
+  user but its status does not change and no hook fires.
+- An unverified email is only a claim: anyone can sign up with an invitee's address. Until the
+  email is verified the kit neither links nor completes the entry. Configure
+  [email verification](https://www.better-auth.com/docs/concepts/email#email-verification) (for
+  example `emailVerification.sendOnSignUp`), or the entries of email/password users never
+  complete. `requireVerifiedEmail: false` restores the old behaviour; use it only when every
+  account's email is trusted some other way.
 
 ## Endpoints
 

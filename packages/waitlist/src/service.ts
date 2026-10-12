@@ -54,6 +54,8 @@ export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
   hooks: LifecycleHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
+  /** Only a verified email links or completes an entry. Default: true. */
+  requireVerifiedEmail?: boolean
 }
 
 const DEFAULT_LIMIT = 50
@@ -63,7 +65,12 @@ export const MAX_LIMIT = 200
  * The waitlist rules, written against the host adapter only. Admin checks are
  * the caller's job (the endpoint layer); this layer never reads a session.
  */
-export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConfig<Ctx>) {
+export function createWaitlistService<Ctx>({
+  host,
+  hooks,
+  actions,
+  requireVerifiedEmail = true,
+}: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, WAITLIST_MODEL)
   const hookCtx = (ctx: Ctx): HookContext => ({
     request: host.request(ctx),
@@ -204,10 +211,14 @@ export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConf
   }
 
   /**
-   * Called when a user account is created. An entry with the same email links
-   * to the user; an approved one also completes (and fires `onComplete`).
+   * Called when a user account is created or updated. An entry with the same
+   * email links to the user; an approved one also completes (and fires
+   * `onComplete`). Nothing happens until the email is verified, unless
+   * `requireVerifiedEmail` is off: the address is only proof of identity once
+   * the person showed they receive mail there.
    */
   async function userSignedUp(ctx: Ctx, user: HostUser): Promise<void> {
+    if (requireVerifiedEmail && user.emailVerified !== true) return
     const entries = store(ctx)
     const entry = await entries.findOne([{ field: 'email', value: normalizeEmail(user.email) }])
     if (!entry) return

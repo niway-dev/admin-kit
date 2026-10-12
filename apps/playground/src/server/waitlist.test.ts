@@ -32,12 +32,12 @@ describe('playground waitlist, end to end', () => {
   let app: App
   let db: Db
   let adminCookie: string
+  let auth: ReturnType<typeof createAuth>
 
   beforeAll(async () => {
     db = await createDb('file::memory:')
-    app = createApp(
-      createAuth(db, { baseURL: ORIGIN, secret: 'test-secret-test-secret-test-secret' }),
-    )
+    auth = createAuth(db, { baseURL: ORIGIN, secret: 'test-secret-test-secret-test-secret' })
+    app = createApp(auth)
     const res = await call(app, 'POST', '/sign-up/email', {
       name: 'Boss',
       email: 'boss@example.com',
@@ -90,12 +90,15 @@ describe('playground waitlist, end to end', () => {
     )
     expect(await run.json()).toEqual({ results: [{ id: entries[0]!.id, ok: true }] })
 
-    // Signing up with the same email completes the entry and links the user.
+    // Signing up with the same email, once it is verified, completes the entry
+    // and links the user.
     await call(app, 'POST', '/sign-up/email', {
       name: 'Ada',
       email: 'ada@example.com',
       password: PASSWORD,
     })
+    const context = await auth.$context
+    await context.internalAdapter.updateUserByEmail('ada@example.com', { emailVerified: true })
 
     const stats = await call(app, 'GET', '/waitlist/stats', undefined, adminCookie)
     expect(await stats.json()).toEqual({
