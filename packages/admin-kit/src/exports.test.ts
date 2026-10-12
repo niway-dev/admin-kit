@@ -102,6 +102,23 @@ const builtJs = () =>
 describe('precompiled stylesheet', () => {
   const css = readFileSync(join(pkgDir, 'dist', 'admin.css'), 'utf8')
 
+  it('self-hosts its fonts: every url() is a relative file that ships, and none is remote', () => {
+    const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]!.replace(/["']/g, ''))
+    expect(urls.length).toBeGreaterThanOrEqual(4)
+    for (const url of urls) {
+      expect(url, 'remote font').not.toMatch(/^(https?:)?\/\//)
+      expect(existsSync(join(pkgDir, 'dist', url)), `${url} is missing from dist`).toBe(true)
+    }
+    expect(css).toContain('AdminKit Geist')
+    expect(css).not.toMatch(/font-family:\s*["']?Geist\b/)
+  })
+
+  it('bundles the icon set instead of asking the host to install it', () => {
+    for (const file of readdirSync(join(pkgDir, 'dist')).filter((f) => f.endsWith('.js'))) {
+      expect(readFileSync(join(pkgDir, 'dist', file), 'utf8'), file).not.toContain('"lucide-react"')
+    }
+  })
+
   // Every rule must belong to the kit: a class with the kit's prefix, or the
   // `:root` that holds the design tokens. A bare `button {}` or `* {}` would
   // restyle the host app, which is exactly what the panel promises not to do.

@@ -5,19 +5,54 @@ import type { WaitlistFields } from '@admin-kit/waitlist/client'
 import type { AdminKitClient } from '../client'
 import { Button } from '../primitives/button'
 import { Checkbox } from '../primitives/checkbox'
-import { Skeleton, Text } from '../primitives/display'
+import { Skeleton } from '../primitives/display'
+import { Icon, type IconName } from '../primitives/icon'
 import { FormField, Input } from '../primitives/input'
 import { Select } from '../primitives/select'
 import { useAdminKit } from '../context'
 import { ThemeRoot } from '../theme'
-import { space } from '../tokens.stylex'
+import { color, font, space, typeScale } from '../tokens.stylex'
 
 const styles = stylex.create({
   form: { display: 'flex', flexDirection: 'column', gap: space.lg, margin: 0, maxWidth: 420 },
   trap: { position: 'absolute', insetInlineStart: -10000, width: 1, height: 1, overflow: 'hidden' },
-  checkRow: { display: 'flex', alignItems: 'center', gap: space.sm },
   loading: { display: 'flex', flexDirection: 'column', gap: space.lg, maxWidth: 420 },
+  status: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: space.sm,
+    margin: 0,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    lineHeight: typeScale.bodySmLine,
+    color: color.textPrimary,
+  },
+  statusSuccess: { color: color.positiveText },
+  statusDanger: { color: color.dangerText },
 })
+
+function Status({
+  icon,
+  tone,
+  children,
+}: {
+  icon: IconName
+  tone?: 'success' | 'danger'
+  children: string
+}) {
+  return (
+    <p
+      {...stylex.props(
+        styles.status,
+        tone === 'success' && styles.statusSuccess,
+        tone === 'danger' && styles.statusDanger,
+      )}
+    >
+      <Icon name={icon} size={16} />
+      {children}
+    </p>
+  )
+}
 
 export type WaitlistFormProps = {
   /** Defaults to the client of the nearest `AdminKitProvider`. */
@@ -46,7 +81,7 @@ function toPayload(field: FieldDescriptor, value: string | boolean | undefined) 
  */
 export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistFormProps) {
   const kit = useAdminKit()
-  const { t, locale, accent } = kit
+  const { t, locale, accent, theme } = kit
   const waitlist = (clientProp ?? kit.client)?.waitlist
 
   const [schema, setSchema] = useState<WaitlistFields | null>(null)
@@ -112,7 +147,7 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
 
   if (!schema) {
     return (
-      <ThemeRoot accent={accent}>
+      <ThemeRoot accent={accent} theme={theme}>
         <div {...stylex.props(styles.loading)} aria-busy="true" aria-label={t('common.loading')}>
           <Skeleton height={36} />
           <Skeleton height={36} />
@@ -123,7 +158,7 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
 
   const sending = state === 'sending'
   return (
-    <ThemeRoot accent={accent}>
+    <ThemeRoot accent={accent} theme={theme}>
       <form onSubmit={(e) => void submit(e)} noValidate {...stylex.props(styles.form)}>
         <FormField label={t('form.email')} name="email" error={errors.email}>
           <Input
@@ -161,14 +196,24 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
           </label>
         </div>
 
-        <Button type="submit" variant="primary" disabled={sending}>
+        <Button type="submit" variant="primary" loading={sending} fullWidth>
           {sending ? t('form.submitting') : t('form.submit')}
         </Button>
 
         <div role="status" aria-live="polite">
-          {state === 'joined' ? <Text tone="success">{t('form.joined', { position })}</Text> : null}
-          {state === 'already' ? <Text>{t('form.alreadyJoined', { position })}</Text> : null}
-          {state === 'failed' ? <Text tone="danger">{t('form.failed')}</Text> : null}
+          {state === 'joined' ? (
+            <Status icon="circle-check" tone="success">
+              {t('form.joined', { position })}
+            </Status>
+          ) : null}
+          {state === 'already' ? (
+            <Status icon="info">{t('form.alreadyJoined', { position })}</Status>
+          ) : null}
+          {state === 'failed' ? (
+            <Status icon="circle-alert" tone="danger">
+              {t('form.failed')}
+            </Status>
+          ) : null}
         </div>
       </form>
     </ThemeRoot>
@@ -192,15 +237,12 @@ function FieldInput({
 
   if (field.type === 'boolean') {
     return (
-      <FormField label={field.label} name={field.name} error={error}>
-        <div {...stylex.props(styles.checkRow)}>
-          <Checkbox
-            name={field.name}
-            checked={value === true}
-            onCheckedChange={(checked) => onChange(checked)}
-          />
-        </div>
-      </FormField>
+      <Checkbox
+        name={field.name}
+        label={field.label}
+        checked={value === true}
+        onCheckedChange={(checked) => onChange(checked)}
+      />
     )
   }
 

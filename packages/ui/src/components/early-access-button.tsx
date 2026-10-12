@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AdminKitClient } from '../client'
 import { Button } from '../primitives/button'
+import type { IconName } from '../primitives/icon'
 import { useAdminKit } from '../context'
 import { ThemeRoot } from '../theme'
 
@@ -13,6 +14,17 @@ type State =
   | 'rejected'
   | 'revoked'
   | 'failed'
+
+const ICON: Record<State, IconName | undefined> = {
+  loading: undefined,
+  none: 'sparkles',
+  requesting: undefined,
+  pending: 'clock',
+  approved: 'circle-check',
+  rejected: 'ban',
+  revoked: 'ban',
+  failed: 'refresh-cw',
+}
 
 export type EarlyAccessButtonProps = {
   /** The named feature the user asks for, e.g. `new-editor`. */
@@ -65,9 +77,11 @@ export function EarlyAccessButton({ feature, client: clientProp }: EarlyAccessBu
   const idle = state === 'none' || state === 'failed'
 
   return (
-    <ThemeRoot accent={kit.accent}>
+    <ThemeRoot accent={kit.accent} theme={kit.theme}>
       <Button
         variant={idle ? 'primary' : 'secondary'}
+        iconLeft={ICON[state]}
+        loading={state === 'loading' || state === 'requesting'}
         disabled={!idle}
         aria-live="polite"
         onClick={() => void request()}
