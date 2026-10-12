@@ -1,7 +1,7 @@
 import {
   type AdditionalFields,
   type BetterAuthCtx,
-  additionalFieldsValidator,
+  assertNoRequiredReferences,
   assertNoReservedFields,
   assertValidActions,
   betterAuthHost,
@@ -14,6 +14,8 @@ import {
   requireAdmin,
   betterAuthAdminCheck,
   toApiError,
+  untrustedFieldsShape,
+  untrustedInputFields,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -46,6 +48,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
   assertNoReservedFields(additionalFields, BASE_FIELDS)
+  assertNoRequiredReferences(additionalFields, 'the public /waitlist/join')
   assertValidActions(actions as never)
 
   const honeypotField = options.honeypotField ?? 'website'
@@ -71,7 +74,9 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     source: z.string().trim().min(1).max(100).optional(),
     locale: z.string().trim().min(1).max(35).optional(),
     [honeypotField]: z.string().max(500).optional(),
-    ...additionalFieldsValidator(additionalFields).shape,
+    // Reference fields are refused: the kit cannot check that an anonymous
+    // caller may point the entry at that organization or team.
+    ...untrustedFieldsShape(additionalFields),
   })
 
   /** Runs an admin endpoint body: 401/403 first, then the work, with kit errors mapped to HTTP. */
@@ -172,7 +177,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
             }
             const honeypot = rest[honeypotField]
             const fields = Object.fromEntries(
-              Object.keys(additionalFields)
+              Object.keys(untrustedInputFields(additionalFields))
                 .filter((name) => rest[name] !== undefined)
                 .map((name) => [name, rest[name]]),
             )
@@ -221,7 +226,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
       // carries labels and types, never actions, counts or the honeypot name
       // (a bot that read it could skip the trap).
       waitlistFields: createAuthEndpoint('/waitlist/fields', { method: 'GET' }, (c) =>
-        c.json({ fields: describeFields(additionalFields) }),
+        c.json({ fields: describeFields(untrustedInputFields(additionalFields)) }),
       ),
 
       waitlistConfig: createAuthEndpoint('/waitlist/config', { method: 'GET' }, (c) =>

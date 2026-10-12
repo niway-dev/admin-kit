@@ -747,3 +747,41 @@ describe('admin actions', () => {
     ).toThrow(/kebab-case/)
   })
 })
+
+describe('reference fields', () => {
+  const withReference = () =>
+    earlyAccess({
+      features: FEATURES,
+      additionalFields: { teamId: { type: 'string', references: { model: 'user' } } },
+    })
+
+  it('refuses a reference field on a user request but lets an admin grant set it', async () => {
+    const h = await setup(withReference())
+    const bobId = h.idOf('bob@example.com')
+
+    const asked = await h.post(
+      '/early-access/request',
+      { feature: 'alpha', teamId: bobId },
+      { origin: h.ORIGIN, cookie: h.ada.get('cookie')! },
+    )
+    expect(asked.status).toBe(400)
+    expect((await h.auth.api.earlyAccessStats({ headers: h.adminHeaders })).total).toBe(0)
+
+    const granted = await h.auth.api.earlyAccessGrant({
+      headers: h.adminHeaders,
+      body: { feature: 'alpha', email: 'ada@example.com', teamId: bobId } as never,
+    })
+    expect(granted.entry).toMatchObject({ teamId: bobId })
+  })
+
+  it('refuses a required reference field at startup', () => {
+    expect(() =>
+      earlyAccess({
+        features: FEATURES,
+        additionalFields: {
+          teamId: { type: 'string', required: true, references: { model: 'user' } },
+        },
+      }),
+    ).toThrow(/untrusted input/)
+  })
+})

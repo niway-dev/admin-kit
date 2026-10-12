@@ -257,6 +257,34 @@ describe('additional fields', () => {
     expect(await join({ plan: 'free' })).toBe(200)
   })
 
+  it('refuses a reference field on the public join, and keeps it out of the public form', async () => {
+    const h = await withAdmin(plugin())
+    const userId = (h.sqlite.prepare('SELECT id FROM user').get() as { id: string }).id
+
+    const res = await h.post('/waitlist/join', {
+      email: 'x@example.com',
+      plan: 'free',
+      orgId: userId,
+    })
+
+    expect(res.status).toBe(400)
+    expect((await h.auth.api.waitlistStats({ headers: h.adminHeaders })).total).toBe(0)
+    const { fields } = await h.auth.api.waitlistFields({})
+    expect(fields.map((field) => field.name)).not.toContain('orgId')
+    const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })
+    expect(config.fields.map((field) => field.name)).toContain('orgId')
+  })
+
+  it('refuses a required reference field at startup', () => {
+    expect(() =>
+      waitlist({
+        additionalFields: {
+          orgId: { type: 'string', required: true, references: { model: 'user' } },
+        },
+      }),
+    ).toThrow(/untrusted input/)
+  })
+
   it('describes the fields to the panel through the config endpoint', async () => {
     const h = await withAdmin(plugin())
     const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })

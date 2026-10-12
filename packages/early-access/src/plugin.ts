@@ -3,6 +3,7 @@ import {
   type BetterAuthCtx,
   type HostUser,
   additionalFieldsValidator,
+  assertNoRequiredReferences,
   assertNoReservedFields,
   assertValidActions,
   betterAuthHost,
@@ -14,6 +15,8 @@ import {
   requireAdmin,
   betterAuthAdminCheck,
   toApiError,
+  untrustedFieldsShape,
+  untrustedInputFields,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
@@ -76,6 +79,7 @@ export const earlyAccess = <
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
   assertNoReservedFields(additionalFields, EARLY_ACCESS_RESERVED_FIELDS)
+  assertNoRequiredReferences(additionalFields, '/early-access/request')
   assertValidActions(actions as never)
 
   const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
@@ -104,9 +108,12 @@ export const earlyAccess = <
   const noteSchema = z.string().trim().min(1).max(MAX_NOTE).optional()
 
   /** Splits a request body into its fixed part and the validated `additionalFields` values. */
-  const extraFields = (body: Record<string, unknown>) =>
+  const extraFields = (
+    body: Record<string, unknown>,
+    allowed: AdditionalFields = additionalFields,
+  ) =>
     Object.fromEntries(
-      Object.keys(additionalFields)
+      Object.keys(allowed)
         .filter((name) => body[name] !== undefined)
         .map((name) => [name, body[name]]),
     )
@@ -150,11 +157,14 @@ export const earlyAccess = <
     return { entry: result.updated[0] }
   }
 
+  // A signed-in user's request may not set a reference field: the kit cannot
+  // check that the user may point the entry at that record. `grant` (admin) can.
   const requestBody = z.object({
     feature: featureSchema,
     note: noteSchema,
-    ...fieldsShape,
+    ...untrustedFieldsShape(additionalFields),
   })
+  const userFields = untrustedInputFields(additionalFields)
 
   const grantBody = z
     .object({
@@ -202,7 +212,11 @@ export const earlyAccess = <
               note?: string
             }
             return c.json(
-              await service.request(ctx, user, { feature, note, fields: extraFields(rest) }),
+              await service.request(ctx, user, {
+                feature,
+                note,
+                fields: extraFields(rest, userFields),
+              }),
             )
           }),
       ),
