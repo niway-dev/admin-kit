@@ -152,7 +152,7 @@ const plugin = (onJoin = vi.fn()) =>
       seats: { type: 'number' },
       newsletter: { type: 'boolean' },
       invitedAt: { type: 'date' },
-      orgId: { type: 'string', references: { model: 'user' } },
+      orgId: { type: 'string', references: { model: 'session' } },
     },
     hooks: { onJoin },
   })

@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { assertValidActions } from './actions'
 import { createHttpClient } from './client'
 import { normalizeEmail } from './email'
-import { additionalFieldsValidator, describeFields, toDbField } from './fields'
+import {
+  additionalFieldsValidator,
+  assertDistinctReferences,
+  describeFields,
+  toDbField,
+} from './fields'
 import { fireHook } from './hooks'
 import { roleAdminCheck } from './host'
 import { canTransition } from './lifecycle'
@@ -56,6 +61,60 @@ describe('additional fields', () => {
         onDelete: 'set null',
       },
     )
+  })
+
+  it('cascades a required reference by default, so the NOT NULL column survives a delete', () => {
+    expect(
+      toDbField({ type: 'string', required: true, references: { model: 'organization' } })
+        .references?.onDelete,
+    ).toBe('cascade')
+    expect(
+      toDbField({
+        type: 'string',
+        required: true,
+        references: { model: 'organization', onDelete: 'restrict' },
+      }).references?.onDelete,
+    ).toBe('restrict')
+  })
+
+  it('rejects a required reference that would be set to null or default on delete', () => {
+    for (const onDelete of ['set null', 'set default'] as const) {
+      expect(() =>
+        toDbField({
+          type: 'string',
+          required: true,
+          references: { model: 'organization', onDelete },
+        }),
+      ).toThrow(/required|set default/)
+    }
+    expect(
+      toDbField({
+        type: 'string',
+        references: { model: 'organization', onDelete: 'set null' },
+      }).references?.onDelete,
+    ).toBe('set null')
+  })
+
+  it('rejects two references to one model, which Prisma cannot express', () => {
+    expect(() =>
+      assertDistinctReferences({ owner: { type: 'string', references: { model: 'user' } } }, [
+        'user',
+      ]),
+    ).toThrow(/already references/)
+    expect(() =>
+      assertDistinctReferences(
+        {
+          a: { type: 'string', references: { model: 'organization' } },
+          b: { type: 'string', references: { model: 'organization' } },
+        },
+        ['user'],
+      ),
+    ).toThrow(/"organization"/)
+    expect(() =>
+      assertDistinctReferences({ a: { type: 'string', references: { model: 'organization' } } }, [
+        'user',
+      ]),
+    ).not.toThrow()
   })
 
   it('describes fields for the panel', () => {

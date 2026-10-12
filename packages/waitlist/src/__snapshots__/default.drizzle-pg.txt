@@ -85,17 +85,29 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const waitlistEntry = pgTable("waitlist_entry", {
-  id: text("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  source: text("source"),
-  locale: text("locale"),
-  status: text("status").default("pending").notNull(),
-  position: integer("position").notNull(),
-  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  decidedAt: timestamp("decided_at"),
-});
+export const waitlistEntry = pgTable(
+  "waitlist_entry",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    source: text("source"),
+    locale: text("locale"),
+    status: text("status").default("pending").notNull(),
+    position: integer("position").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => [
+    index("waitlistEntry_status_position_idx").on(table.status, table.position),
+    index("waitlistEntry_source_idx").on(table.source),
+    index("waitlistEntry_locale_idx").on(table.locale),
+    index("waitlistEntry_position_idx").on(table.position),
+    index("waitlistEntry_userId_idx").on(table.userId),
+    index("waitlistEntry_createdAt_idx").on(table.createdAt),
+    index("waitlistEntry_decidedAt_idx").on(table.decidedAt),
+  ],
+);
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

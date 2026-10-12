@@ -6,6 +6,7 @@ import {
   type HookContext,
   type HostUser,
   type InferFields,
+  assertDistinctReferences,
   toDbField,
 } from '@admin-kit/core'
 
@@ -110,6 +111,7 @@ export type EarlyAccessOptions<
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
 export function buildSchema(additionalFields: AdditionalFields) {
+  assertDistinctReferences(additionalFields, ['user'])
   const extra = Object.fromEntries(
     Object.entries(additionalFields).map(([name, def]) => [name, toDbField(def)]),
   )
@@ -122,9 +124,10 @@ export function buildSchema(additionalFields: AdditionalFields) {
           type: 'string' as const,
           required: true,
           input: false,
+          index: true,
           references: { model: 'user', field: 'id', onDelete: 'cascade' as const },
         },
-        feature: { type: 'string' as const, required: true },
+        feature: { type: 'string' as const, required: true, index: true },
         status: {
           type: 'string' as const,
           required: true,
@@ -138,10 +141,14 @@ export function buildSchema(additionalFields: AdditionalFields) {
           type: 'date' as const,
           required: true,
           input: false,
+          index: true,
           defaultValue: () => new Date(),
         },
-        decidedAt: { type: 'date' as const, required: false, input: false },
+        decidedAt: { type: 'date' as const, required: false, input: false, index: true },
       },
+      // The panel filters by status and sorts by createdAt: one index serves the
+      // filtered list, and its `status` prefix serves the per-status counts.
+      indexes: [{ fields: ['status', 'createdAt'] as [string, ...string[]] }],
     },
   }
 }

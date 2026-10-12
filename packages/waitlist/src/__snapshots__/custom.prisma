@@ -29,16 +29,17 @@ model User {
 }
 
 model Session {
-  id             String   @id
+  id             String       @id
   expiresAt      DateTime
   token          String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
   ipAddress      String?
   userAgent      String?
   userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   impersonatedBy String?
+  early_lists    Early_list[]
 
   @@unique([token])
   @@index([userId])
@@ -85,16 +86,24 @@ model Early_list {
   status        String    @default("pending")
   position      Int
   account_id    String?
-  user          User?     @relation(fields: [account_id], references: [id], onDelete: SetNull) @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user          User?     @relation(fields: [account_id], references: [id], onDelete: SetNull)
   plan          String
   company       String?
   seats         Int?
   newsletter    Boolean?
   invitedAt     DateTime?
   orgId         String?
+  session       Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   joined_at     DateTime  @default(now())
   decidedAt     DateTime?
 
   @@unique([email_address])
+  @@index([status, position], map: "early_list_status_position_idx")
+  @@index([source])
+  @@index([locale])
+  @@index([position])
+  @@index([account_id])
+  @@index([joined_at])
+  @@index([decidedAt])
   @@map("early_list")
 }

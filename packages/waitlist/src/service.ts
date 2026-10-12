@@ -146,6 +146,8 @@ export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConf
     return { entries: items, total, limit, offset }
   }
 
+  // One COUNT per status, run in parallel: Better Auth's adapter has no grouped query,
+  // and each COUNT is served by the (status, ...) index.
   async function stats(ctx: Ctx) {
     const entries = store(ctx)
     const counts = await Promise.all(

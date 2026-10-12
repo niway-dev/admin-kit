@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 // The tables Better Auth expects, plus the columns its `admin` plugin adds
 // (user.role/banned/banReason/banExpires, session.impersonatedBy). Timestamps
@@ -58,33 +58,58 @@ export const verification = sqliteTable('verification', {
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
 })
 
-// The kit's waitlist model, as `auth generate` writes it for this host. Column
-// names here are the defaults; `waitlist({ schema })` renames them in step with
-// this file. `company` is the playground's one `additionalFields` entry.
-export const waitlistEntry = sqliteTable('waitlistEntry', {
-  id: text('id').primaryKey(),
-  email: text('email').notNull().unique(),
-  source: text('source'),
-  locale: text('locale'),
-  status: text('status').notNull().default('pending'),
-  position: integer('position').notNull(),
-  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-  company: text('company'),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
-})
+// The kit's waitlist model, as `auth generate` writes it for Drizzle: physical
+// table `waitlist_entry`, export `waitlistEntry` (the model key the adapter
+// looks up). Column names are the defaults; `waitlist({ schema })` renames them
+// in step with this file. `company` is the playground's one `additionalFields`
+// entry. The indexes cover what the panel filters and sorts by.
+export const waitlistEntry = sqliteTable(
+  'waitlist_entry',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull().unique(),
+    source: text('source'),
+    locale: text('locale'),
+    status: text('status').notNull().default('pending'),
+    position: integer('position').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    company: text('company'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('waitlistEntry_status_position_idx').on(table.status, table.position),
+    index('waitlistEntry_source_idx').on(table.source),
+    index('waitlistEntry_locale_idx').on(table.locale),
+    index('waitlistEntry_position_idx').on(table.position),
+    index('waitlistEntry_userId_idx').on(table.userId),
+    index('waitlistEntry_createdAt_idx').on(table.createdAt),
+    index('waitlistEntry_decidedAt_idx').on(table.decidedAt),
+  ],
+)
 
-// The kit's early-access model, as `auth generate` writes it for this host.
-// `requestKey` (`userId:feature`) is the unique key that makes a request idempotent.
-export const earlyAccess = sqliteTable('earlyAccess', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  feature: text('feature').notNull(),
-  status: text('status').notNull().default('pending'),
-  note: text('note'),
-  requestKey: text('request_key').notNull().unique(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
-})
+// The kit's early-access model, as `auth generate` writes it for Drizzle:
+// physical table `early_access`. `requestKey` (`userId:feature`) is the unique
+// key that makes a request idempotent.
+export const earlyAccess = sqliteTable(
+  'early_access',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    feature: text('feature').notNull(),
+    status: text('status').notNull().default('pending'),
+    note: text('note'),
+    requestKey: text('request_key').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('earlyAccess_status_createdAt_idx').on(table.status, table.createdAt),
+    index('earlyAccess_userId_idx').on(table.userId),
+    index('earlyAccess_feature_idx').on(table.feature),
+    index('earlyAccess_createdAt_idx').on(table.createdAt),
+    index('earlyAccess_decidedAt_idx').on(table.decidedAt),
+  ],
+)
