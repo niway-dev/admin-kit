@@ -1,4 +1,4 @@
-# ADR 0005: An append-only `ak_audit_log` without foreign keys, plus a plain `decidedBy` on entries
+# ADR 0505: An append-only `ak_audit_log` without foreign keys, plus a plain `decidedBy` on entries
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
@@ -8,7 +8,7 @@
 ## Context
 
 Entries record `decidedAt` and nothing else about a decision: not who made it, not whether the host's
-hook ran, not why an action failed. Once hosts pass methods that can veto or fail (ADR 0004), "why
+hook ran, not why an action failed. Once hosts pass methods that can veto or fail (ADR 0504), "why
 did this not happen" needs an answer the admin can see in the panel, and "who approved this" is a
 question every admin tool gets asked. Better Auth ships no audit table; Supabase's
 `auth.audit_log_entries` (append-only, JSON payload, no FK to users; from memory) and Auth0/Clerk log
@@ -17,8 +17,8 @@ streams are the shapes in the field. Better Auth 1.7.7 declares a `json` field t
 
 ## Decision
 
-1. The core plugin (ADR 0002) contributes `auditLog`, physical `ak_audit_log` under the prefix
-   (ADR 0001), unless `adminKit({ audit: false })`, in which case no schema is contributed and the
+1. The core plugin (ADR 0502) contributes `auditLog`, physical `ak_audit_log` under the prefix
+   (ADR 0501), unless `adminKit({ audit: false })`, in which case no schema is contributed and the
    panel hides the timeline.
 2. One row per: transition attempt (`ok` or `vetoed`), `on*` hook outcome (`ok` or `hook_failed`),
    action run (`ok` or `action_failed`). Columns: `id`, `addon`, `entryId`, `subjectModel`,
@@ -33,7 +33,7 @@ streams are the shapes in the field. Better Auth 1.7.7 declares a `json` field t
    column with no FK**. An FK to `user` would put two FKs to `user` on one kit model whenever the
    subject is `user`, which NIW2-304's ADR-0102 forbids (the Prisma generator writes no relation
    names). The panel resolves it in the same batched query it uses for subjects.
-6. The row id doubles as `KitContext.event.id` (ADR 0004): the audit row is created before `before*`
+6. The row id doubles as `KitContext.event.id` (ADR 0504): the audit row is created before `before*`
    runs and updated with the outcome; it is the only row the kit ever updates in this table, and only
    within the same operation.
 7. `GET /admin-kit/audit?addon&entryId&subjectId&limit&cursor` lists rows for the panel's timeline;
@@ -60,7 +60,7 @@ streams are the shapes in the field. Better Auth 1.7.7 declares a `json` field t
 - A table that grows with every decision and action in the host's database; disabled with one flag;
   bounded payloads; retention explicitly the host's until a `prune` command exists.
 - The panel can show an entry timeline and a per-admin activity view without host code.
-- Hook and action failures become visible to admins, which is the contract ADR 0004 relies on.
+- Hook and action failures become visible to admins, which is the contract ADR 0504 relies on.
 - `json` output per generator and dialect is unverified (SQLite `text`, pg `jsonb` expected); Phase D
   starts with that snapshot, with `text` plus kit-side serialization as the fallback.
 - One more table in the breaking 0.x release and in the uninstall migration (`DELETE FROM
@@ -81,7 +81,7 @@ ak_audit_log WHERE addon = …`).
   default sink.
 - Audit growth is the top operational complaint and `audit: false` is the common answer: then build
   `prune` and per-add-on sampling before hosts turn it off wholesale.
-- The kit gains the outbox from ADR 0004's reopen condition: the audit row and the job row may then
+- The kit gains the outbox from ADR 0504's reopen condition: the audit row and the job row may then
   merge into one event table.
 - The Prisma generator learns to name relations (or ADR-0102 is superseded): `decidedBy` may then
   become a real FK with `set null`.

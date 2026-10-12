@@ -1,4 +1,4 @@
-# ADR 0001: Kit tables live under a configurable prefix, spelled snake_case through `modelName`
+# ADR 0501: Kit tables live under a configurable prefix, spelled snake_case through `modelName`
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
@@ -26,7 +26,7 @@ first push" (`general-knowledge/api/centralized-auth-service.md`).
 1. Every table the kit contributes gets a physical name `${tablePrefix}${snake_case(modelKey)}`:
    `ak_waitlist_entry`, `ak_early_access`, `ak_audit_log`. The kit sets this as the plugin schema's
    `modelName`, already snake_cased, so Drizzle, Prisma and Kysely emit the identical string.
-2. `tablePrefix` is a core option (`adminKit({ tablePrefix })`, ADR 0002), default `'ak_'`, `''`
+2. `tablePrefix` is a core option (`adminKit({ tablePrefix })`, ADR 0502), default `'ak_'`, `''`
    allowed. A host `schema.<model>.modelName` override wins over the prefix.
 3. Model keys (`waitlistEntry`, `earlyAccess`, `auditLog`) and endpoint paths do not change; only the
    physical names do.

@@ -1,4 +1,4 @@
-# ADR 0004: Host methods get a typed context; `before*` hooks veto, `on*` hooks run after commit, at most once, with no queue
+# ADR 0504: Host methods get a typed context; `before*` hooks veto, `on*` hooks run after commit, at most once, with no queue
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
@@ -24,7 +24,7 @@ costs: a relay, a retry schedule and an inbox of processed ids on the consumer s
 
 ## Decision
 
-1. **One context for hooks and actions**, `KitContext`: `entry`, `subject` (resolved, ADR 0003),
+1. **One context for hooks and actions**, `KitContext`: `entry`, `subject` (resolved, ADR 0503),
    `actor` (the admin, or null for system transitions), `transition { name, from, to }`,
    `event { id, type, at }`, `db` (`store(model)`, the Better Auth adapter or its transaction adapter,
    `inTransaction`), `request`, `logger`, `audit(note, data)`.
@@ -33,7 +33,9 @@ costs: a relay, a retry schedule and an inbox of processed ids on the consumer s
    a code, a public message), which the endpoint returns as that HTTP error; any other throw is a 500.
    It may return `{ patch }` to add fields to the write. A veto is recorded in the audit log
    (`outcome: 'vetoed'`). `before*` exists for every transition, including system ones
-   (`beforeComplete`, auto-approve).
+   (`beforeComplete`, auto-approve). The kit's own safety rules run first and are not delegated to
+   hooks: NIW2-303 ADR-0001 (verified email) still gates `complete` and auto-approve before
+   `beforeComplete` or `beforeApprove` is consulted; a hook can only make the kit stricter.
 3. **`on<Transition>(payload, ctx)`** runs after the write committed (after the transaction when one
    is enabled), awaited, **at most once** per transition, **never retried**. A throw is logged, recorded
    (`outcome: 'hook_failed'`, message only) and does not change the response or the row. Bulk

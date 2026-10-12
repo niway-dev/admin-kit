@@ -3,7 +3,7 @@
 > **Proposed spec, not approved.** Design only: nothing in this document is implemented, and the
 > current `main` schema is the one described under "Current state".
 > Path: `docs/specs/NIW2-308-ak-14-data-model.md` · Linear: https://linear.app/niway/issue/NIW2-308 ·
-> Epic: NIW2-245 (Admin Kit v0.1) · ADRs: `docs/adr/0001`–`0005` (Proposed)
+> Epic: NIW2-245 (Admin Kit v0.1) · ADRs: `docs/adr/0501`–`0505` (Proposed; NIW2-308 owns the 0501+ range, NIW2-303 uses 0001+, NIW2-304 uses 0101+)
 
 ## One-minute block
 
@@ -21,13 +21,13 @@ the playground and the example, and `userId` kept as a read alias for one minor.
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                                      | Why                                                                                                                                                                                                                                                                                                        | ADR                                                   |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| D1  | Namespace: configurable `tablePrefix`, default `ak_`; physical names are explicit snake_case set through Better Auth's `modelName`; no kit-only Postgres schema.                                                                                                                                                                                                              | The owner's own rule is "decide the prefix before the first push". Better Auth's `schemaName` moves _all_ auth tables, so a kit-only schema is not reachable through its generators; an explicit snake_case `modelName` is the one spelling every generator (Drizzle, Prisma, Kysely) reproduces verbatim. | [0001](../adr/0001-kit-table-namespace.md)            |
-| D1b | A core plugin `adminKit()` owns the shared pieces: the prefix, the audit log table, the default admin check.                                                                                                                                                                                                                                                                  | Two add-ons cannot each own a shared table or agree on a prefix without a third party; Better Auth's `mergeSchema` would silently let the last plugin win.                                                                                                                                                 | [0002](../adr/0002-core-plugin-owns-shared-config.md) |
-| D2  | Subject: one typed subject per add-on instance, chosen by the host (`subject: { model, field, onDelete, authorize, display }`), stored in `subjectId` with a real FK. No polymorphic `subjectType` column on entries.                                                                                                                                                         | FK integrity and explicit cascade are what "never in the way" means for the host's data; polymorphism gives up both (Rails, Django). Better Auth's api-key plugin already does exactly this (`referenceId` + config-level `references`).                                                                   | [0003](../adr/0003-typed-subject-per-addon.md)        |
-| D3  | Uniqueness: composite unique index `(subjectId, feature)` on early access; `requestKey` is removed. Waitlist keeps `email` unique.                                                                                                                                                                                                                                            | Better Auth 1.7.7 supports table-level `indexes: [{ fields, unique }]` (its own `device-authorization` plugin uses one, as NIW2-304 verified); the "no composite unique" premise behind `requestKey` is stale. One fewer column the host has to understand.                                                | in 0003                                               |
-| D4  | Host methods: one `KitContext` for hooks and actions (db, transaction when the host enabled it, resolved subject, actor, event id, logger, audit); `before*` hooks veto by throwing `KitError`; `on*` hooks run after commit, awaited, at most once, never retried; actions get `authorize`, typed public errors, and optional `input` schema. No queue or outbox in the kit. | The missing context is most of the gap; veto is what "triggered from our side" needs for rules such as "only verified emails"; a queue is a product of its own and hosts that have one enqueue inside the hook.                                                                                            | [0004](../adr/0004-host-methods-context-and-veto.md)  |
-| D5  | Audit: append-only `ak_audit_log` (one row per transition, hook outcome and action run; no FK to entries; actor snapshot) plus `decidedBy` on entries (plain indexed column, no FK, to stay inside NIW2-304's ADR-0102).                                                                                                                                                      | "Who did what, and did the host's method succeed" is unanswerable today; the panel needs it to show hook and action failures without the host reading logs.                                                                                                                                                | [0005](../adr/0005-append-only-audit-log.md)          |
-| D6  | Lifecycle: install through Better Auth's `generate`/`migrate` as today; upgrade through the same plus `doctor`; `admin-kit uninstall <addon>` prints a reviewed drop migration and removes the plugin from the config, never runs SQL.                                                                                                                                        | `auth migrate` never drops; dropping data is the host's decision and should be in their migration history. Covered by ADR 0001.                                                                                                                                                                            | in 0001                                               |
+| D1  | Namespace: configurable `tablePrefix`, default `ak_`; physical names are explicit snake_case set through Better Auth's `modelName`; no kit-only Postgres schema.                                                                                                                                                                                                              | The owner's own rule is "decide the prefix before the first push". Better Auth's `schemaName` moves _all_ auth tables, so a kit-only schema is not reachable through its generators; an explicit snake_case `modelName` is the one spelling every generator (Drizzle, Prisma, Kysely) reproduces verbatim. | [0501](../adr/0501-kit-table-namespace.md)            |
+| D1b | A core plugin `adminKit()` owns the shared pieces: the prefix, the audit log table, the default admin check.                                                                                                                                                                                                                                                                  | Two add-ons cannot each own a shared table or agree on a prefix without a third party; Better Auth's `mergeSchema` would silently let the last plugin win.                                                                                                                                                 | [0502](../adr/0502-core-plugin-owns-shared-config.md) |
+| D2  | Subject: one typed subject per add-on instance, chosen by the host (`subject: { model, field, onDelete, authorize, display }`), stored in `subjectId` with a real FK. No polymorphic `subjectType` column on entries.                                                                                                                                                         | FK integrity and explicit cascade are what "never in the way" means for the host's data; polymorphism gives up both (Rails, Django). Better Auth's api-key plugin already does exactly this (`referenceId` + config-level `references`).                                                                   | [0503](../adr/0503-typed-subject-per-addon.md)        |
+| D3  | Uniqueness: composite unique index `(subjectId, feature)` on early access; `requestKey` is removed. Waitlist keeps `email` unique.                                                                                                                                                                                                                                            | Better Auth 1.7.7 supports table-level `indexes: [{ fields, unique }]` (its own `device-authorization` plugin uses one, as NIW2-304 verified); the "no composite unique" premise behind `requestKey` is stale. One fewer column the host has to understand.                                                | in 0503                                               |
+| D4  | Host methods: one `KitContext` for hooks and actions (db, transaction when the host enabled it, resolved subject, actor, event id, logger, audit); `before*` hooks veto by throwing `KitError`; `on*` hooks run after commit, awaited, at most once, never retried; actions get `authorize`, typed public errors, and optional `input` schema. No queue or outbox in the kit. | The missing context is most of the gap; veto is what "triggered from our side" needs for rules such as "only verified emails"; a queue is a product of its own and hosts that have one enqueue inside the hook.                                                                                            | [0504](../adr/0504-host-methods-context-and-veto.md)  |
+| D5  | Audit: append-only `ak_audit_log` (one row per transition, hook outcome and action run; no FK to entries; actor snapshot) plus `decidedBy` on entries (plain indexed column, no FK, to stay inside NIW2-304's ADR-0102).                                                                                                                                                      | "Who did what, and did the host's method succeed" is unanswerable today; the panel needs it to show hook and action failures without the host reading logs.                                                                                                                                                | [0505](../adr/0505-append-only-audit-log.md)          |
+| D6  | Lifecycle: install through Better Auth's `generate`/`migrate` as today; upgrade through the same plus `doctor`; `admin-kit uninstall <addon>` prints a reviewed drop migration and removes the plugin from the config, never runs SQL.                                                                                                                                        | `auth migrate` never drops; dropping data is the host's decision and should be in their migration history. Covered by ADR 0501.                                                                                                                                                                            | in 0501                                               |
 | D7  | Status integrity: `status` stays `text`, validated in the kit and protected by compare-and-set; docs offer an optional `CHECK` snippet. No enum.                                                                                                                                                                                                                              | Better Auth has no enum column type and cannot emit `CHECK`; the kit never writes an out-of-set value. Reversible default: no ADR.                                                                                                                                                                         | none                                                  |
 
 **Open questions for the owner** (recommended answers in "Open questions"; none is decided here):
@@ -113,8 +113,14 @@ playground and example migrations, and Better Auth 1.7.7's dist:
   generator), ADR-0101 (reference defaults: optional → `set null`, required → `cascade`, required +
   `set null` rejected) and ADR-0102 (at most one FK per host model per kit model, because the Prisma
   generator writes no relation names). NIW2-303 (in flight) adds verified-email linking, a fresh admin
-  check and action error handling. This spec builds on all of it and does not restate it; where it
-  bends to ADR-0102 (`decidedBy` without FK) it says so.
+  check and action error handling, recorded as ADR-0001 (email trust: only a verified email links or
+  completes an entry, never auto-approve an unverified one), ADR-0002 (status privacy: public
+  endpoints do not reveal membership) and ADR-0003 (rate limiting in the kit, per email, never trusting
+  forwarded headers alone). This spec builds on all of it and does not restate it; where it bends to
+  ADR-0102 (`decidedBy` without FK) it says so, and where a decision here depends on a NIW2-303 ADR it
+  names it (D2 `beforeComplete` and the waitlist `link` endpoint on ADR-0001; the `subject` object in
+  admin responses only, never in public ones, on ADR-0002; `authorize` running after the rate limit,
+  on ADR-0003).
 
 ### What Better Auth 1.7.7 gives us (read from `node_modules`, not from memory)
 
@@ -127,7 +133,7 @@ playground and example migrations, and Better Auth 1.7.7's dist:
 | `database.schemaName` (Postgres)                                      | `init-options.d.mts`; Drizzle generator emits `pgSchema(...)`                      | Applies to **every** Better Auth table, host's included. Not usable as a kit-only namespace.                                                                                                                                                                                                                                                                |
 | `adapter.transaction(cb)`                                             | `DBAdapter.transaction`; Drizzle adapter: `config.transaction ?? false`            | Transactions exist but are opt-in per host. Host methods receive a transaction only when the host enabled one.                                                                                                                                                                                                                                              |
 | `findMany({ join })`                                                  | `JoinOption`/`JoinConfig`, `advanced.database.joins`                               | Subject resolution can use a join when the host enabled joins; otherwise the two-query fallback the early-access `list` already does.                                                                                                                                                                                                                       |
-| `databaseHooks.*.before` returns `false` to abort                     | `better-auth/dist/db/with-hooks.mjs`                                               | Precedent for veto-by-return; `organizationHooks.before*` vetoes by throwing. D4 picks throwing, see ADR 0004.                                                                                                                                                                                                                                              |
+| `databaseHooks.*.before` returns `false` to abort                     | `better-auth/dist/db/with-hooks.mjs`                                               | Precedent for veto-by-return; `organizationHooks.before*` vetoes by throwing. D4 picks throwing, see ADR 0504.                                                                                                                                                                                                                                              |
 | `migrate` only for Kysely; adds tables, columns, indexes; never drops | `get-migration.mjs`                                                                | Uninstall and destructive upgrades are the host's migration; the CLI can only print SQL.                                                                                                                                                                                                                                                                    |
 | `disableMigrations`, `order` per model                                | `BetterAuthDBSchema`                                                               | `ak_audit_log` can be ordered after the entry tables; a host that manages a table by hand can opt it out of `migrate`.                                                                                                                                                                                                                                      |
 
@@ -188,7 +194,7 @@ Fetched 2026-10-12 unless marked "from memory".
 - **Transactional outbox** ([microservices.io](https://microservices.io/patterns/data/transactional-outbox.html)):
   write the message in the same transaction, a relay publishes; at-least-once, so consumers must be
   idempotent; "it's easy for developers to forget to write the message". The kit would need to own a
-  relay to offer it: out of scope, reopen condition in ADR 0004.
+  relay to offer it: out of scope, reopen condition in ADR 0504.
 - **Stripe webhooks** ([docs](https://docs.stripe.com/webhooks)): retries for up to three days,
   duplicates possible, "track event IDs to identify duplicate deliveries", ordering not guaranteed,
   "return a 2xx quickly" and process asynchronously. The kit's hooks are in-process, so retries and
@@ -227,7 +233,7 @@ own its DDL (open question 1).
 **Strongest argument against.** The prefix is cosmetic: the host's schema file still declares the
 tables, `drizzle-kit push` still owns them, and nothing stops a host from editing them. True; D1 does not
 claim isolation, only legibility, collision safety and a predictable name to grep for. The honest
-isolation path is recorded as ADR 0001's reopen condition.
+isolation path is recorded as ADR 0501's reopen condition.
 
 **Physical names.** `ak_waitlist_entry`, `ak_early_access`, `ak_audit_log`. Model keys (`waitlistEntry`,
 `earlyAccess`, `auditLog`) do not change, so existing `schema: { waitlistEntry: ... }` options keep
@@ -237,7 +243,7 @@ and Prisma sees a model `Ak_waitlist_entry` unless they rename (to be confirmed 
 is generated; if the variable naming is unacceptable the fallback is `modelName: 'akWaitlistEntry'`
 with `@@map`, at the cost of Kysely spelling it camelCase).
 
-**Where the prefix lives.** In the core plugin (D1b), read by the add-ons at `init`. See ADR 0002.
+**Where the prefix lives.** In the core plugin (D1b), read by the add-ons at `init`. See ADR 0502.
 
 ### D1b: A core plugin owns the shared pieces
 
@@ -284,7 +290,7 @@ users _and_ organizations to run two instances, and two instances of the same pl
 id and endpoint paths (`/early-access/request`) unless the kit adds an `instanceId` that prefixes both.
 This is real, and it is why open question 2 stays open. The recommendation accepts the limitation for
 0.x because no host has asked, and records the opt-in polymorphic design (option 4) as the reopen path
-in ADR 0003 so it is not reinvented.
+in ADR 0503 so it is not reinvented.
 
 **How a host points an add-on at a table.**
 
@@ -309,11 +315,16 @@ earlyAccess({
   (`subjectId === user.id`) and ignores any `subjectId` in the request body, exactly as today. For any
   other model the host must supply it; the kit refuses to start otherwise.
 - **Waitlist** has an optional subject (anonymous join by email). Email-based auto-linking at sign-up
-  only makes sense when `model === 'user'`; for another model the host links through an admin endpoint
-  `POST /waitlist/link { id, subjectId }` or in `onJoin`. The spec says so instead of pretending the
-  waitlist is subject-agnostic.
+  only makes sense when `model === 'user'`, and it keeps NIW2-303's ADR-0001 rule: only a **verified**
+  email links or completes an entry; `beforeComplete` runs after that check, never instead of it. For
+  another model the host links through an admin endpoint `POST /waitlist/link { id, subjectId }` or in
+  `onJoin`. The spec says so instead of pretending the waitlist is subject-agnostic. The resolved
+  `subject` object appears in admin responses only; public `join`/`status` responses stay as ADR-0002
+  (status privacy) defines them.
 - **Early access** has a required subject; `request` takes `subjectId` from the body only when
-  `model !== 'user'`, and runs `authorize` before anything else.
+  `model !== 'user'`, and runs `authorize` before any read or write, after the endpoint's rate limit
+  (NIW2-303 ADR-0003), so a failing `authorize` cannot be used to probe subjects faster than the limit
+  allows. A refused `authorize` answers 403 without saying whether the subject exists.
 
 **Cascade semantics.** `onDelete` may be given per add-on; when omitted, NIW2-304's ADR-0101 defaults
 apply and happen to be what each add-on wants: `set null` for the waitlist (optional subject; the entry
@@ -357,7 +368,7 @@ and the spec is amended.
    optional action input.**
 3. Option 2 plus an `ak_job` outbox table and a relay.
 
-**Recommendation: 2.** Option 3 is ADR 0004's reopen condition.
+**Recommendation: 2.** Option 3 is ADR 0504's reopen condition.
 
 **Why.** The audit found the gap is context, not delivery: hosts cannot read or write related rows,
 cannot know who acted, cannot refuse a transition, cannot tell the panel why something failed. All of
@@ -467,7 +478,7 @@ code keys off it.
    asks for a dedicated schema.
 2. **Several subject types per add-on?** _Recommend: no for 0.x._ The documented workaround (two
    instances) needs an `instanceId` that prefixes plugin id and endpoint paths; that is a small, honest
-   feature to add when asked. The opt-in polymorphic column is designed in ADR 0003 and not built.
+   feature to add when asked. The opt-in polymorphic column is designed in ADR 0503 and not built.
 3. **Rename stored `userId` to `subjectId` now?** _Recommend: yes._ Only the playground and the example
    exist; the rename rides the same breaking release as the prefix, so hosts migrate once. API and hook
    payloads keep `userId` as a read-only alias for one minor when `subject.model === 'user'`.
@@ -835,7 +846,7 @@ release PR is held until D lands (release-please's rolling PR makes this a matte
 - A job queue, outbox table, retry button or webhook delivery. Hosts with a queue enqueue in a hook.
 - Kit-owned migrations or a dedicated Postgres schema (open question 1).
 - Polymorphic subjects or several subject types per add-on instance (open question 2); designed as the
-  reopen path in ADR 0003, not built.
+  reopen path in ADR 0503, not built.
 - Retention, anonymization, GDPR export automation (open question 4).
 - Row-level security or per-tenant partitioning of kit tables.
 - Renaming the public model keys or the endpoint paths.

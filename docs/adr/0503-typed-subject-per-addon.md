@@ -1,4 +1,4 @@
-# ADR 0003: One typed subject per add-on instance, chosen by the host, with a real foreign key
+# ADR 0503: One typed subject per add-on instance, chosen by the host, with a real foreign key
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
@@ -43,7 +43,9 @@ kit knows who may request access for it; for any other model it cannot.
 3. There is **no** `subjectType` column on entry tables; the type is the instance's configuration.
 4. `authorize({ user, subjectId, db })` decides whether the signed-in user may act for a subject. The
    kit supplies it for `user` (`subjectId === user.id`, body value ignored) and **requires** it for
-   any other model; construction fails otherwise.
+   any other model; construction fails otherwise. It runs after the endpoint's rate limit (NIW2-303
+   ADR-0003) and a refusal is a 403 that does not reveal whether the subject exists (NIW2-303
+   ADR-0002's privacy stance, applied to subjects).
 5. The panel never resolves subjects itself: `list` endpoints return `subject: { model, id, label,
 secondary, missing }`, resolved server-side in one batched query per page (or a join when the host
    enabled `advanced.database.joins`) using `display.fields` / `display.label`.
@@ -74,10 +76,10 @@ secondary, missing }`, resolved server-side in one batched query per page (or a 
   today collide on plugin id and endpoint paths. This is the known limitation; see "Reopen when".
 - `authorize` is one more mandatory piece of host code for non-user subjects. It is the honest cost of
   "any table".
-- Waitlist's email-based auto-link at sign-up applies only to `model === 'user'`; other models link
-  through `POST /waitlist/link` or in `onJoin`.
+- Waitlist's email-based auto-link at sign-up applies only to `model === 'user'` and only for a
+  verified email (NIW2-303 ADR-0001); other models link through `POST /waitlist/link` or in `onJoin`.
 - Breaking schema change (`subjectId`, `decidedBy`, composite unique, `requestKey` dropped) riding the
-  same 0.x release as ADR 0001.
+  same 0.x release as ADR 0501.
 - The Prisma generator's emission of `@@unique([subjectId, feature])` is unverified; Phase B starts
   with that snapshot, with `requestKey` as `returned: false` fallback.
 

@@ -1,4 +1,4 @@
-# ADR 0002: A core plugin `adminKit()` owns what the add-ons share
+# ADR 0502: A core plugin `adminKit()` owns what the add-ons share
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
@@ -9,7 +9,7 @@
 
 Until now each add-on is a self-contained Better Auth plugin with its own options (`isAdmin`,
 `adminRoles`, `schema`, hooks, actions). The data-model redesign introduces things no single add-on
-can own: the table prefix (ADR 0001), the audit log table (ADR 0005) and, with NIW2-303, the default
+can own: the table prefix (ADR 0501), the audit log table (ADR 0505) and, with NIW2-303, the default
 admin check. If two add-ons each declared the `auditLog` model, Better Auth's `mergeSchema` would merge
 their fields and let the last `modelName` win silently; a prefix given to one add-on and not the other
 would split the kit's tables across two namespaces with no error. `packages/core` exists as a
