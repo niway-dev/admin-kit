@@ -61,7 +61,9 @@ function Shell() {
         <Link to="/" className="brand">
           Admin Kit example
         </Link>
-        {session ? null : (
+        {session ? (
+          <Link to="/admin">Admin</Link>
+        ) : (
           <>
             <Link to="/sign-in">Sign in</Link>
             <Link to="/sign-up">Sign up</Link>

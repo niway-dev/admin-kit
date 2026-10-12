@@ -7,6 +7,12 @@ import { extname, join, normalize } from 'node:path'
 
 process.env.NODE_ENV ??= 'production'
 
+// Fail at startup, not on the first request, when the secret is missing.
+if (process.env.NODE_ENV === 'production' && !process.env.BETTER_AUTH_SECRET) {
+  console.error('BETTER_AUTH_SECRET is required when NODE_ENV=production (see .env.example)')
+  process.exit(1)
+}
+
 const root = join(process.cwd(), 'dist', 'client')
 const { default: server } = await import(join(process.cwd(), 'dist', 'server', 'server.js'))
 const port = Number(new URL(process.env.BETTER_AUTH_URL ?? 'http://localhost:3100').port || 3100)

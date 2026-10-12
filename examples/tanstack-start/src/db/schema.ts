@@ -57,3 +57,33 @@ export const verification = sqliteTable('verification', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
 })
+
+// The kit's waitlist model, in the shape the Better Auth schema generator
+// writes for this host. Column names are the defaults; `waitlist({ schema })`
+// renames them, and this file has to follow.
+export const waitlistEntry = sqliteTable('waitlistEntry', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  source: text('source'),
+  locale: text('locale'),
+  status: text('status').notNull().default('pending'),
+  position: integer('position').notNull(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+})
+
+// The kit's early-access model. `requestKey` (`userId:feature`) is the unique
+// key that makes a request idempotent.
+export const earlyAccess = sqliteTable('earlyAccess', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  feature: text('feature').notNull(),
+  status: text('status').notNull().default('pending'),
+  note: text('note'),
+  requestKey: text('request_key').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+})
