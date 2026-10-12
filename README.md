@@ -28,4 +28,6 @@ bun run dev       # playground: http://localhost:3000
 bun run verify    # lint, format, build, types, tests: the CI gate
 ```
 
+**Try it in a real app:** [`examples/tanstack-start`](examples/tanstack-start) installs the packed package into a TanStack Start app (`bun run example:install`).
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
