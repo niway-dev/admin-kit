@@ -35,8 +35,8 @@ export type WaitlistConfig = {
   actions: ActionDescriptor[]
 }
 
-/** What a join form needs to render itself: the inputs and the hidden bot trap. */
-export type WaitlistFields = { fields: FieldDescriptor[]; honeypotField: string }
+/** What a join form needs to render its inputs. */
+export type WaitlistFields = { fields: FieldDescriptor[] }
 
 export type WaitlistStats = { total: number } & Record<WaitlistEntry['status'], number>
 

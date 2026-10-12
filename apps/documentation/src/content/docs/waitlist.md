@@ -145,7 +145,9 @@ whatever addresses a stranger types. Keep it a double opt-in confirmation, never
 ## Anti-abuse
 
 - **Honeypot:** a hidden form field (`website` by default, `honeypotField` to rename). A request
-  that fills it gets a normal-looking success, and nothing is stored or fired.
+  that fills it gets a normal-looking success, and nothing is stored or fired. The name is not
+  published by `/waitlist/fields`; if you rename it, pass the same name to
+  `<WaitlistForm honeypotField="..." />`.
 - **Rate limit:** `/waitlist/join` allows 5 requests per minute per IP and `/waitlist/status` 30.
   Change them with `rateLimit: { join: { window, max } }`, or turn them off with `rateLimit: false`.
   Better Auth's limiter only runs when the host enables it (`rateLimit: { enabled: true }`, on by

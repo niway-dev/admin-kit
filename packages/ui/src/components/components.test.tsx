@@ -17,7 +17,6 @@ function waitlistApi(overrides: Partial<Record<keyof WaitlistApi, unknown>> = {}
   return {
     fields: vi.fn(() =>
       ok({
-        honeypotField: 'website',
         fields: [
           { name: 'company', label: 'Company', type: 'string', required: true },
           { name: 'seats', label: 'Seats', type: 'number', required: false },
@@ -104,6 +103,14 @@ describe('WaitlistForm', () => {
     expect(
       (screen.getByRole('button', { name: 'Join the waitlist' }) as HTMLButtonElement).disabled,
     ).toBe(false)
+  })
+
+  it('names the bot trap from its prop, since the backend no longer publishes it', async () => {
+    const waitlist = waitlistApi()
+    const { container } = render(<WaitlistForm client={{ waitlist }} honeypotField="homepage" />)
+    await screen.findByLabelText('Email')
+    expect(container.querySelector('input[name="homepage"]')).not.toBeNull()
+    expect(container.querySelector('input[name="website"]')).toBeNull()
   })
 
   it('renders nothing when the backend has no waitlist', () => {

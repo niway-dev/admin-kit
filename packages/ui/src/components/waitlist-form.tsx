@@ -60,6 +60,11 @@ export type WaitlistFormProps = {
   /** Stored with the entry, e.g. `landing` or `pricing`. */
   source?: string
   /**
+   * The hidden bot-trap field. Match the backend's `honeypotField` if you
+   * renamed it; the server does not publish it. Default: `website`.
+   */
+  honeypotField?: string
+  /**
    * Called after the server accepts the email. The server answers the same
    * whether the email is new or already on the list, so nobody can use the
    * form to learn who signed up.
@@ -83,7 +88,12 @@ function toPayload(field: FieldDescriptor, value: string | boolean | undefined) 
  * The public join form. Its inputs come from the `additionalFields` the
  * backend declared, so adding a field there adds an input here.
  */
-export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistFormProps) {
+export function WaitlistForm({
+  client: clientProp,
+  source,
+  honeypotField = 'website',
+  onJoined,
+}: WaitlistFormProps) {
   const kit = useAdminKit()
   const { t, locale, accent, theme } = kit
   const waitlist = (clientProp ?? kit.client)?.waitlist
@@ -99,7 +109,7 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
     void waitlist.fields().then((result) => {
       if (cancelled) return
       // A backend without the fields endpoint still gets an email-only form.
-      setSchema(result.data ?? { fields: [], honeypotField: 'website' })
+      setSchema(result.data ?? { fields: [] })
     })
     return () => {
       cancelled = true
@@ -129,7 +139,7 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
     const body: Record<string, unknown> = {
       email,
       locale,
-      [schema.honeypotField]: String(values[schema.honeypotField] ?? ''),
+      [honeypotField]: String(values[honeypotField] ?? ''),
     }
     if (source) body.source = source
     for (const field of schema.fields) {
@@ -191,9 +201,9 @@ export function WaitlistForm({ client: clientProp, source, onJoined }: WaitlistF
               type="text"
               tabIndex={-1}
               autoComplete="off"
-              name={schema.honeypotField}
-              value={String(values[schema.honeypotField] ?? '')}
-              onChange={(e) => set(schema.honeypotField, e.target.value)}
+              name={honeypotField}
+              value={String(values[honeypotField] ?? '')}
+              onChange={(e) => set(honeypotField, e.target.value)}
             />
           </label>
         </div>
