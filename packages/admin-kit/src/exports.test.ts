@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { transform } from 'lightningcss'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 // These tests check the *built* package, the thing consumers install. They run
@@ -166,9 +167,10 @@ describe('precompiled stylesheet', () => {
     ])
     const used = new Set<string>()
     for (const { code } of builtJs()) {
-      for (const match of code.matchAll(/from ["']([^."'][^"']*)["']/g)) {
-        const specifier = match[1]!
-        if (specifier.startsWith('node:')) continue
+      // The lexer reports real imports only. A regex would also match the
+      // `from '...'` text inside the CLI's route templates, which are strings.
+      for (const { fileName: specifier } of ts.preProcessFile(code, true, true).importedFiles) {
+        if (specifier.startsWith('.') || specifier.startsWith('node:')) continue
         const name = specifier.startsWith('@')
           ? specifier.split('/').slice(0, 2).join('/')
           : specifier.split('/')[0]!
