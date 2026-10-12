@@ -1,0 +1,226 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, posix } from 'node:path'
+import { ADDON_IDS, ADDONS, type Addon } from './addons'
+import { readIfExists, review, type FileChange } from './changes'
+import { configChange, CONFIG_FILE, readConfig } from './config'
+import { addPlugin, type ImportSpec } from './edits'
+import { checkSchema, drizzleSchemaDir, hostDeclaresAuthTables } from './schema'
+import { adminClientFile, adminRouteFile, waitlistExampleFile, type Scaffold } from './templates'
+import type { Io, KitConfig } from './types'
+
+/** The command that runs a package binary without installing it, picked from the lockfile. */
+export function packageRunner(root: string): string[] {
+  if (existsSync(join(root, 'bun.lock')) || existsSync(join(root, 'bun.lockb'))) return ['bunx']
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) return ['pnpm', 'dlx']
+  if (existsSync(join(root, 'yarn.lock'))) return ['yarn', 'dlx']
+  return ['npx', '--yes']
+}
+
+/** A step the CLI could not do safely: what to change, by hand, and where. */
+function manual(io: Io, file: string | null, title: string, snippet: string) {
+  io.write(`\nManual step: ${title}${file ? ` in ${file}` : ''}\n`)
+  io.write(snippet.replace(/^/gm, '  '))
+}
+
+function importLine(spec: ImportSpec) {
+  return `import { ${spec.name} } from '${spec.from}'`
+}
+
+type Pending = { changes: FileChange[]; manualSteps: number }
+
+/** Plans the edit of the Better Auth server or client file; prints manual steps when it cannot. */
+function planPluginEdit(
+  io: Io,
+  pending: Pending,
+  file: string | null,
+  factory: 'betterAuth' | 'createAuthClient',
+  plugin: ImportSpec,
+): boolean {
+  const what = factory === 'betterAuth' ? 'server plugin' : 'client plugin'
+  const snippet = `${importLine(plugin)}\n\n${factory}({\n  plugins: [..., ${plugin.name}()],\n})`
+  if (file === null) {
+    pending.manualSteps++
+    manual(io, null, `add the ${what} to your ${factory} config`, snippet)
+    return false
+  }
+  const before = readIfExists(io.cwd, file)
+  if (before === null) {
+    pending.manualSteps++
+    manual(io, file, `add the ${what}`, snippet)
+    return false
+  }
+  const edit = addPlugin(before, factory, plugin)
+  if (!edit.ok) {
+    pending.manualSteps++
+    io.write(`Could not edit ${file}: ${edit.reason}.`)
+    manual(io, file, `add the ${what}`, snippet)
+    return false
+  }
+  if (edit.changed) pending.changes.push({ file, before, after: edit.code })
+  else io.write(`${file} already has ${plugin.name}().`)
+  return true
+}
+
+function planScaffold(io: Io, pending: Pending, scaffold: Scaffold | null, label: string) {
+  if (!scaffold) return
+  const before = readIfExists(io.cwd, scaffold.file)
+  if (before === null)
+    pending.changes.push({ file: scaffold.file, before, after: scaffold.content })
+  else if (before !== scaffold.content)
+    io.write(`${scaffold.file} exists, so the ${label} was left alone.`)
+}
+
+/**
+ * Generates the add-on's schema with the Better Auth CLI into a temporary
+ * file, then shows it as a diff against the host's schema before writing.
+ */
+async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean> {
+  const authFile = config.authFile
+  if (authFile === null) return true
+  const runner = packageRunner(io.cwd)
+  const base = [...runner.slice(1), 'auth@latest']
+  const run = (args: string[]) => io.exec(runner[0]!, [...base, ...args], io.cwd)
+  const followUp = {
+    drizzle: 'Then create and apply the SQL migration: drizzle-kit generate && drizzle-kit migrate',
+    prisma: 'Then create and apply the SQL migration: prisma migrate dev',
+    kysely: '',
+    unknown: '',
+  }[config.orm]
+
+  if (config.orm === 'kysely') {
+    const command = `${runner.join(' ')} auth@latest migrate --config ${authFile} -y`
+    io.write(`\nKysely has no schema file: the Better Auth CLI applies the tables to the database.`)
+    if (!(io.yes || (await io.confirm(`Run \`${command}\`?`)))) {
+      io.write(`Skipped. Run it yourself when ready: ${command}`)
+      return false
+    }
+    const result = await run(['migrate', '--config', authFile, '-y'])
+    if (result.code !== 0) io.write(result.output)
+    return result.code === 0
+  }
+
+  if (config.orm !== 'drizzle' && config.orm !== 'prisma') {
+    manual(
+      io,
+      null,
+      `create the ${addon.label} tables`,
+      `Run the Better Auth CLI for your ORM: ${runner.join(' ')} auth@latest generate --config ${authFile}`,
+    )
+    return true
+  }
+
+  const declared = checkSchema(io.cwd, addon, config)
+  if (declared.status === 'ok') {
+    io.write(
+      `\nYour schema already declares ${addon.model} (${declared.file}); skipped the schema generation.`,
+    )
+    if (followUp) io.write(followUp)
+    return true
+  }
+
+  const target =
+    config.orm === 'drizzle'
+      ? posix.join(drizzleSchemaDir(io.cwd, config.srcDir), 'auth-schema.ts')
+      : 'prisma/schema.prisma'
+  const existing = readIfExists(io.cwd, target)
+  const dir = mkdtempSync(join(tmpdir(), 'admin-kit-'))
+  const output = join(dir, config.orm === 'prisma' ? 'schema.prisma' : 'auth-schema.ts')
+  try {
+    // Prisma merges into the file it is pointed at, so it starts from the host's schema.
+    if (config.orm === 'prisma' && existing !== null) writeFileSync(output, existing)
+    io.write(`\nGenerating the schema with the Better Auth CLI...`)
+    const result = await run(['generate', '--config', authFile, '--output', output, '-y'])
+    if (result.code !== 0 || !existsSync(output)) {
+      io.write(result.output)
+      io.write(
+        `The Better Auth CLI failed. Run it yourself: ${runner.join(' ')} auth@latest generate --config ${authFile}`,
+      )
+      return false
+    }
+    const generated = readFileSync(output, 'utf8')
+    if (config.orm === 'drizzle' && existing === null && hostDeclaresAuthTables(io.cwd)) {
+      // The host keeps the Better Auth tables in its own schema, so a second
+      // file declaring `user` and `session` would clash. Hand over only the model.
+      const block = new RegExp(`export const ${addon.model} = [\\s\\S]*?\\n\\}\\);`).exec(
+        generated,
+      )?.[0]
+      manual(io, null, `add the ${addon.label} table to your Drizzle schema`, block ?? generated)
+      io.write(followUp)
+      return true
+    }
+    const { declined } = await review(io, [{ file: target, before: existing, after: generated }])
+    if (declined.length > 0) return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  if (config.orm === 'drizzle') {
+    io.write(`Make sure drizzle.config.ts "schema" includes ${target}.`)
+  }
+  io.write(followUp)
+  return true
+}
+
+/** `add <addon>`: server and client plugin, schema, admin route and an example form. */
+export async function add(io: Io, addonId: string | undefined): Promise<number> {
+  const addon = addonId ? ADDONS[addonId] : undefined
+  if (!addon) {
+    io.write(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
+    return 1
+  }
+  const config = readConfig(io.cwd)
+  if (!config) {
+    io.write(`No ${CONFIG_FILE} here. Run \`admin-kit init\` first.`)
+    return 1
+  }
+
+  const pending: Pending = { changes: [], manualSteps: 0 }
+  const serverReady = planPluginEdit(io, pending, config.authFile, 'betterAuth', addon.server)
+  planPluginEdit(io, pending, config.authClientFile, 'createAuthClient', addon.client)
+
+  const client = adminClientFile(config.srcDir)
+  const route = adminRouteFile(config.framework, config.srcDir, client.file)
+  const example =
+    addon.id === 'waitlist'
+      ? waitlistExampleFile(config.framework, config.srcDir, client.file)
+      : null
+  planScaffold(io, pending, client, 'admin client')
+  planScaffold(io, pending, route, 'admin route')
+  planScaffold(io, pending, example, 'example form')
+  if (route === null) {
+    pending.manualSteps++
+    manual(
+      io,
+      null,
+      `mount the admin panel (${config.framework} has no route template)`,
+      `import { AdminPanel } from '@niway/admin-kit/admin'\nimport '@niway/admin-kit/admin.css'\n\n<AdminPanel client={adminClient} />`,
+    )
+  }
+
+  const next: KitConfig = {
+    ...config,
+    addons: [...new Set([...config.addons, addon.id])],
+    adminRoute: route?.file ?? config.adminRoute,
+  }
+  pending.changes.push(configChange(io.cwd, next))
+
+  const { declined } = await review(io, pending.changes)
+  if (declined.length > 0) {
+    io.write(
+      `\nNot written: ${declined.join(', ')}. ${addon.label} is not fully installed until they are.`,
+    )
+    return 1
+  }
+
+  // The schema comes from the Better Auth config, so it only has the add-on's
+  // tables once the server plugin is in that file.
+  let migrated = true
+  if (serverReady) migrated = await migrate(io, next, addon)
+  else
+    io.write(
+      `\nAfter you add the server plugin, generate the schema: ${packageRunner(io.cwd).join(' ')} auth@latest generate`,
+    )
+  if (addon.usage) io.write(`\nUse it in a component:\n\n${addon.usage.replace(/^/gm, '  ')}`)
+  io.write(`\nThen check the setup: admin-kit doctor`)
+  return migrated ? 0 : 1
+}
