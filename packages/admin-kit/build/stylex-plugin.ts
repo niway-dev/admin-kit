@@ -4,6 +4,7 @@ import syntaxTypescript from '@babel/plugin-syntax-typescript'
 import stylexBabelPlugin from '@stylexjs/babel-plugin'
 import { transform as minifyCss } from 'lightningcss'
 import type { Rolldown } from 'tsdown'
+import type { FontAssets } from './fonts.ts'
 
 /** The CSS file the panel ships as `@niway/admin-kit/admin.css`. */
 export const STYLESHEET = 'admin.css'
@@ -22,6 +23,11 @@ export type StylexPluginOptions = {
   rootDir: string
   /** Emit `STYLESHEET` into the bundle. Tests transform the code and skip the CSS. */
   emitCss?: boolean
+  /**
+   * Self-hosted fonts. Their `@font-face` rules go first in the stylesheet and
+   * the files are emitted next to it, so the relative URLs resolve for a consumer.
+   */
+  fonts?: FontAssets
 }
 
 type Rule = Parameters<typeof stylexBabelPlugin.processStylexRules>[0][number]
@@ -39,7 +45,11 @@ const STYLEX_IMPORT = /['"]@stylexjs\/stylex['"]/
  * the output depend on where the build was started. Here the same settings are
  * used for every module, so a class name in the JS always matches the CSS.
  */
-export function stylexPlugin({ rootDir, emitCss = true }: StylexPluginOptions): Rolldown.Plugin {
+export function stylexPlugin({
+  rootDir,
+  emitCss = true,
+  fonts,
+}: StylexPluginOptions): Rolldown.Plugin {
   const rulesByFile = new Map<string, Rule[]>()
 
   // `enforce` is a Vite option (vitest uses it); Rolldown ignores it.
@@ -91,13 +101,20 @@ export function stylexPlugin({ rootDir, emitCss = true }: StylexPluginOptions): 
 
     generateBundle() {
       if (!emitCss) return
-      this.emitFile({ type: 'asset', fileName: STYLESHEET, source: buildStylesheet(rulesByFile) })
+      for (const file of fonts?.files ?? []) {
+        this.emitFile({ type: 'asset', fileName: file.fileName, source: file.source })
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: STYLESHEET,
+        source: buildStylesheet(rulesByFile, fonts?.css ?? ''),
+      })
     },
   }
   return plugin
 }
 
-function buildStylesheet(rulesByFile: Map<string, Rule[]>): string {
+function buildStylesheet(rulesByFile: Map<string, Rule[]>, prelude: string): string {
   // A stable order keeps the file identical between builds, which keeps the
   // diff of a published version readable.
   const rules = [...rulesByFile.entries()]
@@ -106,7 +123,7 @@ function buildStylesheet(rulesByFile: Map<string, Rule[]>): string {
   const css = stylexBabelPlugin.processStylexRules(rules, { useLayers: false })
   const { code } = minifyCss({
     filename: STYLESHEET,
-    code: Buffer.from(css),
+    code: Buffer.from(prelude + css),
     minify: true,
     // Evergreen browsers from the last two years: the panel is a new product.
     targets: { chrome: 111 << 16, safari: (16 << 16) | (4 << 8), firefox: 113 << 16 },
