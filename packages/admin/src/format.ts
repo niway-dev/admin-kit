@@ -23,3 +23,11 @@ export function formatField(
   if (field.type === 'number') return new Intl.NumberFormat(locale).format(Number(value))
   return String(value)
 }
+
+/** `Oct 11`: the compact date the dense tables use. */
+export function formatShortDate(value: CellValue, locale: string): string | null {
+  if (value === null || value === undefined || value === '') return null
+  const date = value instanceof Date ? value : new Date(String(value))
+  if (Number.isNaN(date.getTime())) return String(value)
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date)
+}

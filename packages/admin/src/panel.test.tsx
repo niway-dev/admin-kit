@@ -77,19 +77,39 @@ const panel = (api: ReturnType<typeof fakeApi>, locale?: 'es' | 'en') =>
   )
 
 describe('AdminPanel', () => {
-  it('lists the entries with one column per backend field and a button per backend action', async () => {
+  it('lists the entries with one column per backend field and an icon button per backend action', async () => {
     panel(fakeApi())
 
     expect(await screen.findByText('person1@example.com')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Acme Admin' })).toBeTruthy()
+    // The sidebar: the app name, the section and its pending count.
+    expect(screen.getByText('Acme Admin')).toBeTruthy()
+    const nav = screen.getByRole('navigation')
+    expect(within(nav).getByRole('button', { name: /Waitlist/ }).textContent).toContain('2')
     // Columns come from `config.fields`; no UI code mentions "Company" or "Seats".
     expect(screen.getByRole('columnheader', { name: /Company/ })).toBeTruthy()
     expect(screen.getByRole('columnheader', { name: /Seats/ })).toBeTruthy()
     expect(screen.getByText('Acme')).toBeTruthy()
     expect(screen.getByText('12')).toBeTruthy()
-    // Each row gets every declared action as a button.
+    expect(
+      screen.getByText('3 people · 3 joined this week'.replace('3 joined', '0 joined')),
+    ).toBeTruthy()
+    // Each row gets every declared action as a labelled icon button.
     expect(screen.getAllByRole('button', { name: 'Log contact' })).toHaveLength(3)
     expect(screen.getAllByRole('button', { name: 'Send once' })).toHaveLength(3)
+  })
+
+  it('shows the signed-in user and a way back to the app', async () => {
+    render(
+      <AdminPanel
+        client={{ waitlist: fakeApi() as unknown as WaitlistApi }}
+        user={{ name: 'Ada', email: 'ada@example.com' }}
+        backHref="/home"
+        theme="dark"
+      />,
+    )
+    expect(await screen.findByText('ada@example.com')).toBeTruthy()
+    expect(screen.getByText('Ada')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back to app' }).getAttribute('href')).toBe('/home')
   })
 
   it('approves one entry straight from its row', async () => {
@@ -100,6 +120,7 @@ describe('AdminPanel', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Approve' }))
 
     await waitFor(() => expect(api.approve).toHaveBeenCalledWith('id-1'))
+    expect(await screen.findByText('Approved person1@example.com')).toBeTruthy()
     // Approved entries have no approve button: only pending ones do.
     const approvedRow = screen.getByText('person3@example.com').closest('tr')!
     expect(within(approvedRow).queryByRole('button', { name: 'Approve' })).toBeNull()
@@ -112,18 +133,47 @@ describe('AdminPanel', () => {
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select person1@example.com' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select person2@example.com' }))
-    expect(screen.getByText('2 selected')).toBeTruthy()
+    const toolbar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+    expect(within(toolbar).getByText('2')).toBeTruthy()
+    expect(within(toolbar).getByText('selected')).toBeTruthy()
 
-    const toolbar = screen.getByRole('toolbar')
     await userEvent.click(within(toolbar).getByRole('button', { name: 'Approve' }))
     expect(api.bulkApprove).not.toHaveBeenCalled()
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Approve 2 entries?')).toBeTruthy()
+    expect(within(dialog).getByText('Approve 2 people?')).toBeTruthy()
+    expect(within(dialog).getByText('They move to approved right away.')).toBeTruthy()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
 
     await waitFor(() => expect(api.bulkApprove).toHaveBeenCalledWith(['id-1', 'id-2']))
-    expect(await screen.findByText('Approved 2')).toBeTruthy()
+    expect(await screen.findByText('2 approved')).toBeTruthy()
+  })
+
+  it('says up front how many of the selection will be skipped and reports the partial result', async () => {
+    const api = fakeApi({
+      bulkApprove: vi.fn(() =>
+        ok({
+          updated: [entries[0]],
+          skipped: [{ id: 'id-3', status: 'approved' }],
+          notFound: [],
+        }),
+      ),
+    })
+    panel(api)
+    await screen.findByText('person1@example.com')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select person1@example.com' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select person3@example.com' }))
+
+    const toolbar = screen.getByRole('toolbar')
+    await userEvent.click(within(toolbar).getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('1 can be approved. 1 will be skipped, not pending.'),
+    ).toBeTruthy()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+
+    expect(await screen.findByText('1 approved')).toBeTruthy()
+    expect(await screen.findByText('1 skipped, not pending')).toBeTruthy()
   })
 
   it('offers only bulk actions for a multi-selection and runs them on every id', async () => {
@@ -136,12 +186,13 @@ describe('AdminPanel', () => {
     expect(within(toolbar).queryByRole('button', { name: 'Send once' })).toBeNull()
     await userEvent.click(within(toolbar).getByRole('button', { name: 'Log contact' }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Log contact: 3 people?')).toBeTruthy()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Log contact' }))
 
     await waitFor(() =>
       expect(api.runAction).toHaveBeenCalledWith('log-contact', ['id-1', 'id-2', 'id-3']),
     )
-    expect(await screen.findByText('“Log contact” ran on 3')).toBeTruthy()
+    expect(await screen.findByText('Log contact: 3 done')).toBeTruthy()
   })
 
   it('reports an action that failed for some entries', async () => {
@@ -158,10 +209,29 @@ describe('AdminPanel', () => {
 
     await userEvent.click(within(row).getByRole('button', { name: 'Send once' }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Runs “Send once” for person1@example.com.')).toBeTruthy()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send once' }))
 
     expect(await screen.findByText('Mailbox full')).toBeTruthy()
     expect(api.runAction).toHaveBeenCalledWith('send-once', ['id-1'])
+  })
+
+  it('rejects one entry only after a confirmation that names the person', async () => {
+    const api = fakeApi({
+      reject: undefined,
+      bulkReject: vi.fn(() => ok({ updated: [entries[0]], skipped: [], notFound: [] })),
+    })
+    panel(api)
+    const row = (await screen.findByText('person1@example.com')).closest('tr')!
+    await userEvent.click(within(row).getByRole('button', { name: 'Reject' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Reject this person?')).toBeTruthy()
+    expect(within(dialog).getByText('person1@example.com will be marked as rejected.')).toBeTruthy()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
+
+    await waitFor(() => expect(api.bulkReject).toHaveBeenCalledWith(['id-1']))
+    expect(await screen.findByText('Rejected person1@example.com')).toBeTruthy()
   })
 
   it('filters by status through the backend, not in the browser', async () => {
@@ -169,24 +239,113 @@ describe('AdminPanel', () => {
     panel(api)
     await screen.findByText('person1@example.com')
 
-    await userEvent.click(screen.getByRole('tab', { name: /^Approved/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Approved/ }))
 
     await waitFor(() =>
       expect(api.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: 'approved', offset: 0 }),
       ),
     )
+    expect(screen.getByRole('button', { name: /^Approved/ }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+  })
+
+  it('sorts through the backend and searches after a pause', async () => {
+    const api = fakeApi()
+    panel(api)
+    await screen.findByText('person1@example.com')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Joined' }))
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: 'createdAt', sortDirection: 'asc' }),
+      ),
+    )
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search by email' }), 'acme')
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'acme' })),
+    )
+    // Clearing brings the unfiltered list back.
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined })),
+    )
+  })
+
+  it('opens a drawer with the details of a row', async () => {
+    panel(fakeApi())
+    const cell = await screen.findByText('person1@example.com')
+    await userEvent.click(cell)
+
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('Position #1 · joined Oct 1')).toBeTruthy()
+    expect(within(drawer).getByText('Acme')).toBeTruthy()
+    expect(within(drawer).getByRole('button', { name: 'Approve' })).toBeTruthy()
+  })
+
+  it('exports every page of the current filter as CSV', async () => {
+    const created: Blob[] = []
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      created.push(blob)
+      return 'blob:test'
+    })
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const api = fakeApi()
+    panel(api)
+    await screen.findByText('person1@example.com')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+
+    expect(await screen.findByText('Exported 3 entries')).toBeTruthy()
+    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ limit: 200, offset: 0 }))
+    const text = await created[0]!.text()
+    expect(text.split('\r\n')[0]).toBe('Email,Status,#,Company,Seats,Source,Lang,Joined,Decided')
+    expect(text).toContain('person1@example.com,pending,1,Acme,12,landing,en,')
+  })
+
+  it('invites the first sign-up: an empty list offers the embed code', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    panel(
+      fakeApi({
+        list: vi.fn(() => ok({ entries: [], total: 0, limit: 25, offset: 0 })),
+        stats: vi.fn(() => ok({ total: 0, pending: 0, approved: 0, rejected: 0, completed: 0 })),
+      }),
+    )
+    expect(await screen.findByText('No one has joined yet')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy embed code' }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(String((writeText.mock.calls[0] as unknown[])[0])).toContain('<WaitlistForm />')
+    expect(await screen.findByText('Embed code copied')).toBeTruthy()
+  })
+
+  it('says so when no entry matches the filters', async () => {
+    const api = fakeApi()
+    panel(api)
+    await screen.findByText('person1@example.com')
+    const list = api.list as ReturnType<typeof vi.fn>
+    list.mockImplementation(() => ok({ entries: [], total: 0, limit: 25, offset: 0 }))
+
+    await userEvent.click(screen.getByRole('button', { name: /^Rejected/ }))
+
+    expect(await screen.findByText('No matches')).toBeTruthy()
   })
 
   it('shows no section when the backend does not have the add-on', async () => {
     panel(fakeApi({ config: vi.fn(() => failure(404)) }))
-    expect(await screen.findByText('Nothing is enabled yet')).toBeTruthy()
-    expect(screen.queryByRole('tab')).toBeNull()
+    expect(await screen.findByText('No add-ons installed')).toBeTruthy()
+    expect(screen.getByText(/plugins: \[waitlist\(\), earlyAccess\(\)\]/)).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull()
   })
 
   it.each([
     [401, 'Sign in to continue'],
-    [403, 'Admin access is required'],
+    [403, 'You don’t have admin access'],
   ])('explains a %s instead of showing an empty panel', async (status, title) => {
     panel(fakeApi({ config: vi.fn(() => failure(status)) }))
     expect(await screen.findByText(title)).toBeTruthy()
@@ -200,7 +359,7 @@ describe('AdminPanel', () => {
     panel(fakeApi({ config }))
 
     expect(await screen.findByText('Database is down')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByText('person1@example.com')).toBeTruthy()
     expect(config).toHaveBeenCalledTimes(2)
