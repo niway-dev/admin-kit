@@ -20,6 +20,7 @@ import {
   ThemeRoot,
   ToastProvider,
   createTranslator,
+  safeUrl,
   type AdminKitClient,
   type IconName,
   type Locale,
@@ -97,13 +98,18 @@ const SNIPPET = `betterAuth({
  */
 export function AdminPanel({
   client,
-  branding = {},
+  branding: brandingProp = {},
   locale = 'en',
   theme,
-  backHref,
-  signInHref,
+  backHref: backHrefProp,
+  signInHref: signInHrefProp,
   user,
 }: AdminPanelProps) {
+  // Unsafe URLs (`javascript:`, `data:`, protocol-relative) are ignored: the logo
+  // falls back to the app's initial and the links are not shown.
+  const backHref = safeUrl(backHrefProp)
+  const signInHref = safeUrl(signInHrefProp)
+  const branding = { ...brandingProp, logoUrl: safeUrl(brandingProp.logoUrl) }
   const t = useMemo(() => createTranslator(locale), [locale])
   const { state, retry } = useAddons(client)
   const narrow = useNarrow()

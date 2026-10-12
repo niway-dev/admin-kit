@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
 import { color, font, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Heading, Skeleton } from './display'
+import { safeUrl } from '../url'
 import { shared } from './shared'
 
 // The layout pieces of the admin panel: a sidebar and a main column that
@@ -394,8 +395,8 @@ export function Brand({
 }) {
   return (
     <div {...stylex.props(shellStyles.brand)}>
-      {logoUrl ? (
-        <img src={logoUrl} alt="" {...stylex.props(shellStyles.brandLogo)} />
+      {safeUrl(logoUrl) ? (
+        <img src={safeUrl(logoUrl)} alt="" {...stylex.props(shellStyles.brandLogo)} />
       ) : (
         <div aria-hidden="true" {...stylex.props(shellStyles.brandTile)}>
           {name.charAt(0).toUpperCase()}

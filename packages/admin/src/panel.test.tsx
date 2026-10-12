@@ -112,6 +112,19 @@ describe('AdminPanel', () => {
     expect(screen.getByRole('link', { name: 'Back to app' }).getAttribute('href')).toBe('/home')
   })
 
+  it('ignores unsafe backHref and logoUrl values', async () => {
+    const { container } = render(
+      <AdminPanel
+        client={{ waitlist: fakeApi() as unknown as WaitlistApi }}
+        backHref={'java\tscript:alert(1)'}
+        branding={{ appName: 'Acme', logoUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }}
+      />,
+    )
+    await screen.findByText('person1@example.com')
+    expect(screen.queryByRole('link', { name: 'Back to app' })).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+  })
+
   it('approves one entry straight from its row', async () => {
     const api = fakeApi()
     panel(api)
