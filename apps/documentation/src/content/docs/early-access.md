@@ -87,8 +87,13 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 - `grant` adds someone directly by `userId` or `email`, with or without a prior request. Granting
   someone who is already approved changes nothing (`changed: false`).
 - `autoApprove: true` approves every request as it arrives. Pass a function to decide per user and
-  feature: `autoApprove: ({ user, feature }) => user.email.endsWith('@niway.dev')`. A rule that
-  throws is logged and the request stays `pending`.
+  feature: `autoApprove: ({ user, feature }) => user.emailVerified && user.email.endsWith('@niway.dev')`.
+  A rule that throws is logged and the request stays `pending`.
+- Auto-approval only applies to a user whose email is **verified**. Anyone can sign up with an
+  address on your domain, so an email check is only meaningful after verification. For an
+  unverified user the rule is not called and the request waits for an admin. Configure Better
+  Auth's email verification, or use `requireVerifiedEmail: false` only if every account's email is
+  trusted some other way.
 
 ## Endpoints
 

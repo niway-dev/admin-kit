@@ -88,6 +88,14 @@ export type EarlyAccessOptions<
    */
   autoApprove?: AutoApprove<Features[number]>
   /**
+   * Never auto-approve a user whose email is not verified: the rule is not
+   * even called for them, and their request waits for an admin. An unverified
+   * email is only a claim, so a rule like `email.endsWith('@acme.com')` would
+   * let anyone in. Turn it off only if every account's email is trusted some
+   * other way. Default: `true`.
+   */
+  requireVerifiedEmail?: boolean
+  /**
    * Renames the model and its columns, Better Auth's `modelName` / `fields`
    * convention. The API shape does not change, only the schema and queries.
    */

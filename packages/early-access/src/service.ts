@@ -72,6 +72,8 @@ export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
   features: readonly string[]
   autoApprove?: AutoApprove
+  /** Only a verified email can be auto-approved. Default: true. */
+  requireVerifiedEmail?: boolean
   hooks: EarlyAccessHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
 }
@@ -92,6 +94,7 @@ export function createEarlyAccessService<Ctx>({
   host,
   features,
   autoApprove,
+  requireVerifiedEmail = true,
   hooks,
   actions,
 }: ServiceConfig<Ctx>) {
@@ -108,6 +111,8 @@ export function createEarlyAccessService<Ctx>({
   }
 
   async function shouldAutoApprove(ctx: Ctx, user: HostUser, feature: string) {
+    if (!autoApprove) return false
+    if (requireVerifiedEmail && user.emailVerified !== true) return false
     if (typeof autoApprove !== 'function') return autoApprove === true
     try {
       return (await autoApprove({ user, feature })) === true

@@ -19,8 +19,8 @@ async function setup<const P extends ReturnType<typeof earlyAccess<any, any>>>(
 ) {
   const h = await createHarness(plugin, authOptions)
   const adminHeaders = await h.sessionFor('boss@example.com', 'admin')
-  const ada = await h.sessionFor('ada@example.com')
-  const bob = await h.sessionFor('bob@example.com')
+  const ada = await h.verifiedSessionFor('ada@example.com')
+  const bob = await h.verifiedSessionFor('bob@example.com')
   const idOf = (email: string) =>
     (h.sqlite.prepare('SELECT id FROM user WHERE email = ?').get(email) as { id: string }).id
   return { ...h, adminHeaders, ada, bob, idOf }
@@ -182,6 +182,60 @@ describe('autoApprove', () => {
     expect((await request(h.bob, 'alpha')).status).toBe('pending')
     expect(await plugin.hasEarlyAccess(h.idOf('ada@example.com'), 'alpha')).toBe(true)
     expect(await plugin.hasEarlyAccess(h.idOf('bob@example.com'), 'alpha')).toBe(false)
+  })
+})
+
+describe('autoApprove and unverified emails', () => {
+  it('never auto-approves an unverified email, and does not even ask the rule', async () => {
+    const rule = vi.fn(({ user }: { user: { email: string } }) => user.email.endsWith('@niway.dev'))
+    const plugin = earlyAccess({ features: FEATURES, autoApprove: rule })
+    const h = await setup(plugin)
+    // Anyone can sign up with an address on the company domain.
+    const claimer = await h.sessionFor('attacker-claims@niway.dev')
+
+    const res = await h.auth.api.earlyAccessRequest({
+      headers: claimer,
+      body: { feature: 'alpha' },
+    })
+
+    expect(res.status).toBe('pending')
+    expect(rule).not.toHaveBeenCalled()
+    expect(await plugin.hasEarlyAccess(h.idOf('attacker-claims@niway.dev'), 'alpha')).toBe(false)
+  })
+
+  it('passes emailVerified to the rule and approves a verified user', async () => {
+    const rule = vi.fn((_input: { user: { email: string; emailVerified?: boolean } }) => true)
+    const h = await setup(earlyAccess({ features: FEATURES, autoApprove: rule }))
+    const staff = await h.verifiedSessionFor('ops@niway.dev')
+
+    const res = await h.auth.api.earlyAccessRequest({ headers: staff, body: { feature: 'alpha' } })
+
+    expect(res.status).toBe('approved')
+    expect(rule.mock.calls[0]![0]).toMatchObject({
+      user: { email: 'ops@niway.dev', emailVerified: true },
+    })
+  })
+
+  it('applies to autoApprove: true as well, unless the host opts out', async () => {
+    const strict = await setup(earlyAccess({ features: FEATURES, autoApprove: true }))
+    const unverified = await strict.sessionFor('new@example.com')
+    expect(
+      (
+        await strict.auth.api.earlyAccessRequest({
+          headers: unverified,
+          body: { feature: 'alpha' },
+        })
+      ).status,
+    ).toBe('pending')
+
+    const lax = await setup(
+      earlyAccess({ features: FEATURES, autoApprove: true, requireVerifiedEmail: false }),
+    )
+    const other = await lax.sessionFor('new@example.com')
+    expect(
+      (await lax.auth.api.earlyAccessRequest({ headers: other, body: { feature: 'alpha' } }))
+        .status,
+    ).toBe('approved')
   })
 })
 

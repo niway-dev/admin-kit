@@ -83,6 +83,7 @@ export const earlyAccess = <
     host: betterAuthHost,
     features,
     autoApprove: options.autoApprove as never,
+    requireVerifiedEmail: options.requireVerifiedEmail !== false,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
   })
