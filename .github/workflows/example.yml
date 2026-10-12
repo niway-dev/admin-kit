@@ -54,12 +54,17 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=12288
 
-      # The CLI only prints --help today (init, add and doctor are NIW2-250).
-      # Running the packed bin proves the tarball ships a working executable;
-      # replace this with `admin-kit doctor` when that command lands.
-      - name: Run the packed CLI
+      # `admin-kit init`, `add` and `doctor` (PR #5, commit 247a044) are on main
+      # but not in this branch stack yet: the packed bin is only a --help stub.
+      # Run the bin so the tarball is still proven to ship an executable, and
+      # say out loud that doctor was NOT run, so this never reads as a pass.
+      # Once the stack is rebased on main, replace both lines with
+      # `bunx admin-kit doctor`.
+      - name: Run the packed CLI (doctor is skipped until the stack is rebased on main)
         working-directory: examples/tanstack-start
-        run: bunx admin-kit --help
+        run: |
+          bunx admin-kit --help
+          echo "::warning title=admin-kit doctor skipped::The CLI in this branch stack is a --help stub. doctor runs once the stack is rebased on main."
 
       - name: Check types
         working-directory: examples/tanstack-start
