@@ -4,8 +4,8 @@ import { createTranslator } from './i18n'
 describe('createTranslator', () => {
   it('fills placeholders and leaves unknown ones visible', () => {
     const t = createTranslator('en')
-    expect(t('waitlist.page', { from: 1, to: 25, total: 130 })).toBe('1–25 of 130')
-    expect(t('waitlist.page', { from: 1 })).toBe('1–{to} of {total}')
+    expect(t('common.range', { from: 1, to: 25, total: 130 })).toBe('1–25 of 130')
+    expect(t('common.range', { from: 1 })).toBe('1–{to} of {total}')
   })
 
   it('translates to Spanish', () => {

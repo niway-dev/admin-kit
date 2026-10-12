@@ -20,6 +20,20 @@ const styles = stylex.create({
     boxShadow: color.shadowXs,
   },
   scroll: { overflowX: 'auto' },
+  footer: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingBlock: 10,
+    paddingInline: 16,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: color.borderSubtle,
+    fontSize: typeScale.captionSize,
+    color: color.textSecondary,
+  },
   table: {
     width: '100%',
     borderCollapse: 'collapse',
@@ -49,6 +63,7 @@ const styles = stylex.create({
     borderTopColor: color.borderSubtle,
     verticalAlign: 'middle',
   },
+  tall: { height: 56 },
   mono: {
     fontFamily: font.mono,
     fontSize: typeScale.captionSize,
@@ -82,8 +97,15 @@ const styles = stylex.create({
   sortIcon: { display: 'inline-flex', opacity: 0.55 },
 })
 
-/** A card-framed table; it scrolls sideways inside its frame, the page itself never does. */
-export function Table({ children, ...rest }: Omit<ComponentProps<'table'>, 'className' | 'style'>) {
+/**
+ * A card-framed table; it scrolls sideways inside its frame, the page itself
+ * never does. `footer` sits inside the frame under the rows, e.g. pagination.
+ */
+export function Table({
+  children,
+  footer,
+  ...rest
+}: { footer?: ReactNode } & Omit<ComponentProps<'table'>, 'className' | 'style'>) {
   return (
     <div {...stylex.props(styles.frame)}>
       <div {...stylex.props(styles.scroll)}>
@@ -91,6 +113,7 @@ export function Table({ children, ...rest }: Omit<ComponentProps<'table'>, 'clas
           {children}
         </table>
       </div>
+      {footer ? <div {...stylex.props(styles.footer)}>{footer}</div> : null}
     </div>
   )
 }
@@ -121,15 +144,21 @@ export function TableRow({
 export function TableCell({
   mono,
   muted,
+  tall,
   children,
   ...rest
 }: {
   /** Numbers, emails and IDs: Geist Mono, tabular. */
   mono?: boolean
   muted?: boolean
+  /** A 56px row, for a cell with two lines. */
+  tall?: boolean
 } & Omit<ComponentProps<'td'>, 'className' | 'style'>) {
   return (
-    <td {...rest} {...stylex.props(styles.td, mono && styles.mono, muted && styles.muted)}>
+    <td
+      {...rest}
+      {...stylex.props(styles.td, tall && styles.tall, mono && styles.mono, muted && styles.muted)}
+    >
       {children}
     </td>
   )
