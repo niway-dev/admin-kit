@@ -12,7 +12,7 @@ import {
   fromEndpoint,
   KitError,
   requireAdmin,
-  roleAdminCheck,
+  betterAuthAdminCheck,
   toApiError,
 } from '@admin-kit/core'
 import * as z from 'zod'
@@ -53,7 +53,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     throw new Error(`honeypotField "${honeypotField}" collides with a field of the model`)
   }
 
-  const isAdmin = options.isAdmin ?? (roleAdminCheck(options.adminRoles) as never)
+  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createWaitlistService<BetterAuthCtx>({
     host: betterAuthHost,
     hooks: (options.hooks ?? {}) as never,

@@ -63,8 +63,10 @@ approved -> completed
 | `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                        |
 
 Admin endpoints answer `401` without a session and `403` for a signed-in non-admin. By default an
-admin is a user whose `role` contains `admin` (the Better Auth `admin` plugin). Change the roles
-with `adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`.
+admin is a user listed in the `admin` plugin's `adminUserIds`, or whose `role` contains one of
+`adminRoles` (the kit option, else the `admin` plugin's `adminRoles`, else `admin`). The check
+re-reads the session and the user row on every admin request, so a demoted admin loses access
+at once even with `session.cookieCache` on. Replace the rule with `isAdmin: ({ user }) => ...`.
 
 ## Customize in the backend
 

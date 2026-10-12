@@ -301,6 +301,48 @@ describe('admin access', () => {
     expect((await h.auth.api.waitlistStats({ headers: staff })).total).toBe(0)
     expect(await statusOf(h.auth.api.waitlistStats({ headers: other }))).toBe(403)
   })
+
+  it('honours the admin plugin adminUserIds for a user without the admin role', async () => {
+    const h = await createHarness(waitlist(), {}, { adminUserIds: ['listed-admin'] })
+    const listed = await h.sessionFor('ops@example.com')
+    const other = await h.sessionFor('other@example.com')
+    // Give the signed-up user the id the admin plugin lists.
+    h.sqlite.exec('PRAGMA foreign_keys = OFF')
+    for (const table of ['session', 'account']) {
+      h.sqlite
+        .prepare(
+          `UPDATE ${table} SET userId = 'listed-admin' WHERE userId = (SELECT id FROM user WHERE email = ?)`,
+        )
+        .run('ops@example.com')
+    }
+    h.sqlite.prepare("UPDATE user SET id = 'listed-admin' WHERE email = ?").run('ops@example.com')
+
+    expect((await h.auth.api.waitlistStats({ headers: listed })).total).toBe(0)
+    expect(await statusOf(h.auth.api.waitlistStats({ headers: other }))).toBe(403)
+  })
+
+  it('reads the role fresh, so a demoted admin loses access despite the cookie cache', async () => {
+    const h = await createHarness(waitlist(), {
+      session: { cookieCache: { enabled: true, maxAge: 300 } },
+    })
+    await h.signUp('boss@example.com')
+    h.sqlite.prepare("UPDATE user SET role = 'admin' WHERE email = ?").run('boss@example.com')
+    const signIn = await h.post('/sign-in/email', {
+      email: 'boss@example.com',
+      password: h.PASSWORD,
+    })
+    const headers = new Headers({
+      cookie: signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; '),
+    })
+    expect((await h.auth.api.waitlistStats({ headers })).total).toBe(0)
+
+    h.sqlite.prepare("UPDATE user SET role = 'user' WHERE email = ?").run('boss@example.com')
+
+    expect(await statusOf(h.auth.api.waitlistStats({ headers }))).toBe(403)
+  })
 })
 
 async function seeded(options: Parameters<typeof waitlist>[0] = {}, count = 3) {

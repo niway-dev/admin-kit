@@ -12,7 +12,7 @@ import {
   fromEndpoint,
   KitError,
   requireAdmin,
-  roleAdminCheck,
+  betterAuthAdminCheck,
   toApiError,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -78,7 +78,7 @@ export const earlyAccess = <
   assertNoReservedFields(additionalFields, EARLY_ACCESS_RESERVED_FIELDS)
   assertValidActions(actions as never)
 
-  const isAdmin = options.isAdmin ?? (roleAdminCheck(options.adminRoles) as never)
+  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createEarlyAccessService<BetterAuthCtx>({
     host: betterAuthHost,
     features,

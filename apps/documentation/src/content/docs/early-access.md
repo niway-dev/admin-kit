@@ -107,8 +107,10 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
 
 User endpoints answer `401` without a session. Admin endpoints answer `401` without a session and
-`403` for a signed-in non-admin; by default an admin is a user whose `role` contains `admin`.
-Change the roles with `adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
+`403` for a signed-in non-admin; by default an admin is a user listed in the `admin` plugin's
+`adminUserIds`, or whose `role` contains one of `adminRoles` (the kit option, else the `admin`
+plugin's, else `admin`), read fresh from the user row on every request. Change the roles with
+`adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
 listed entry carries a `user` with the account's id, email and name.
 
 ## Customize in the backend
