@@ -110,8 +110,7 @@ Commits on the branch, oldest first (merged with the AK-07 branch in `09bc6bb`):
 
 Triggers on pull requests that touch `packages/**`, `examples/**`, `bun.lock` or the workflow, and
 on `workflow_dispatch`; skips release-please branches; `contents: read` only; cancels superseded
-runs. Steps: `bun install --frozen-lockfile` (bun 1.3.14), `bun run example:install` under the
-same 12 GB heap ceiling as the kit's build, run the packed CLI (`bunx admin-kit --help`) and emit
+runs. Steps: `bun install --frozen-lockfile` (bun 1.3.14), `bun run example:install` (no heap flag; the build peaks under 1 GB), run the packed CLI (`bunx admin-kit --help`) and emit
 `::warning title=admin-kit doctor skipped::...`, `check-types`, `build`, then start the production
 server with a CI-only secret, wait for `/api/health`, and run `bun run smoke` (server log printed on
 failure).

@@ -30,7 +30,7 @@ browser.**
 | UI-only scope: no change to `core`, `waitlist`, `early-access`                                                 | Keeps the review to one layer and lets the backend tickets (AK-09, AK-10) move independently; the panel renders what the backend already exposes                                        | none                                                                     |
 | Self-host Geist and Geist Mono under the kit's own family names; bundle `lucide-react` into the package        | An embeddable panel must not make third-party requests from the host's page, and must not ask the host to install UI dependencies; own family names prevent collisions with a host font | [ADR-0401](../adr/0401-self-hosted-fonts-and-bundled-icons.md) (created) |
 | WCAG AA (4.5:1) wins over exact Niway token values                                                             | Status text on tints and the solid danger button were below 4.5:1 with the design's values; `tokens.test.ts` enforces the ratio in both schemes                                         | none                                                                     |
-| One TypeScript program for the whole workspace in `packages/admin-kit/tsconfig.json`                           | Adding any module to `@admin-kit/ui` pushed the declaration build past its 12 GB heap because every workspace module got its own program; one program fits and builds faster            | none (build detail, reversible)                                          |
+| One TypeScript program for the whole workspace in `packages/admin-kit/tsconfig.json`                           | The old `include` used brace globs, which TypeScript does not expand, so the declaration bundler opened a program per module (16 programs, 8 GB); one program builds in under 1 GB      | none (build detail, reversible)                                          |
 | Early access lists client-side, up to 5,000 rows (25 pages of 200)                                             | The early-access `list` endpoint has no search; a UI-only change cannot add it. Loading everything keeps search, filters and sort consistent in the browser                             | none (follow-up noted)                                                   |
 | Source and Language filter options come from the newest 200 waitlist entries                                   | There is no distinct-values endpoint; one page of recent entries approximates the options without a second table scan                                                                   | none (follow-up noted)                                                   |
 | Custom-action icons are inferred from the action id (`send`, `mail`, `note`, `export`, `copy`, fallback `zap`) | Backend actions carry only `id` and `label`; adding an `icon` field is a backend change, out of scope here                                                                              | none                                                                     |
@@ -167,9 +167,9 @@ Commits on the branch, oldest first (all 2026-10-11, merged with the base on 202
    darker than the design's values so they reach 4.5:1 in both schemes. `textTertiary` is below
    4.5:1 on white and is documented as icons and decoration only.
 4. **Declaration build memory.** The old `tsconfig.json` built one TypeScript program per
-   workspace module; adding any module to `@admin-kit/ui` blew the 12 GB heap. One program covers
-   the six private packages. The 12 GB ceiling in the `build` script stays (AGENTS.md), and the PR
-   notes this is probably also why the `Validate` job on #4 was being cancelled.
+   workspace module because its brace-glob `include` matched nothing. One program covers the six
+   private packages and the build needs no heap flag (see AGENTS.md); this was why the `Validate`
+   job on #4 was being killed.
 5. **Client-side early access.** `list` for early access caps `limit` at 200 and has no search.
    The section loads pages until it reaches `total` or 25 pages (5,000 rows) and then filters,
    sorts and searches in the browser. A slow earlier request cannot overwrite a newer one.
@@ -258,8 +258,8 @@ rest are candidates for the manual pass or a later test.
 14. The grant dialog accepts an empty or malformed email. Owned: early-access section tests.
 15. A string missing from `es` falls back silently to English. Partially owned (`i18n.test.ts`
     checks fallback behavior, not key parity between `en` and `es`); a parity test is a follow-up.
-16. The declaration build exceeds the 12 GB heap when a module is added to `@admin-kit/ui`. Not
-    owned by a test; CI's build step is the detector.
+16. The declaration build opens more than one TypeScript program. Owned by `exports.test.ts`
+    (every bundled source is a root of the one program).
 17. The sidebar does not collapse below 900px, or the page scrolls sideways at phone width. Not
     owned; manual browser pass.
 
