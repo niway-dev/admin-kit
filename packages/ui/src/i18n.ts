@@ -24,6 +24,13 @@ const en = {
   'panel.unauthorized.body': 'The admin panel needs a signed-in admin.',
   'panel.forbidden.title': 'Admin access is required',
   'panel.forbidden.body': 'Your account is signed in, but it is not an admin of this app.',
+  'panel.forbidden.admin-since': 'Your account is not an admin.',
+  'panel.forbidden.role': 'Your account does not have an admin role.',
+  'panel.forbidden.users': 'Your account is not on the list of admins.',
+  'panel.forbidden.email-domains': 'Your email domain is not allowed.',
+  'panel.forbidden.ip-allowlist': 'Your network address is not allowed.',
+  'panel.forbidden.url-token': 'The access token is missing or wrong.',
+  'panel.forbidden.sso-group': 'Your single sign-on group is not allowed.',
   'panel.error.title': 'Something went wrong',
 
   'waitlist.title': 'Waitlist',
@@ -108,6 +115,13 @@ const es: Record<MessageKey, string> = {
   'panel.unauthorized.body': 'El panel necesita una sesión de administrador.',
   'panel.forbidden.title': 'Se requiere acceso de administrador',
   'panel.forbidden.body': 'Tu cuenta tiene sesión, pero no es administradora de esta app.',
+  'panel.forbidden.admin-since': 'Tu cuenta no es administradora.',
+  'panel.forbidden.role': 'Tu cuenta no tiene un rol de administrador.',
+  'panel.forbidden.users': 'Tu cuenta no está en la lista de administradores.',
+  'panel.forbidden.email-domains': 'El dominio de tu correo no está permitido.',
+  'panel.forbidden.ip-allowlist': 'Tu dirección de red no está permitida.',
+  'panel.forbidden.url-token': 'Falta el token de acceso o es incorrecto.',
+  'panel.forbidden.sso-group': 'Tu grupo de inicio de sesión único no está permitido.',
   'panel.error.title': 'Algo salió mal',
 
   'waitlist.title': 'Lista de espera',
@@ -179,4 +193,14 @@ export function createTranslator(locale: string): Translate {
     catalog[key].replace(/\{(\w+)\}/g, (match, name: string) =>
       values && name in values ? String(values[name]) : match,
     )
+}
+
+/**
+ * The message key that explains why `policy` denied the request, or `null` when
+ * the policy is not a built-in (a host's `custom` id) so the generic text shows.
+ */
+export function forbiddenReasonKey(policy: string | undefined): MessageKey | null {
+  if (!policy) return null
+  const key = `panel.forbidden.${policy}`
+  return Object.hasOwn(en, key) ? (key as MessageKey) : null
 }

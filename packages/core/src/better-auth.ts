@@ -64,6 +64,13 @@ function storeFor<Row>(ctx: BetterAuthCtx, model: string): RecordStore<Row> {
   }
 }
 
+/** A date column comes back as a `Date` or, from some adapters, an ISO string. */
+function toDate(value: Date | string | number | null | undefined): Date | null {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
   id: 'better-auth',
   store: storeFor,
@@ -72,7 +79,16 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
     const session = await getSessionFromCtx(ctx.endpoint)
     if (!session) return null
     const { id, email, name } = session.user
-    return { id, email, name, role: (session.user as { role?: string | null }).role ?? null }
+    const { emailVerified } = session.user
+    const extra = session.user as { role?: string | null; adminSince?: Date | string | null }
+    return {
+      id,
+      email,
+      name,
+      emailVerified,
+      role: extra.role ?? null,
+      adminSince: toDate(extra.adminSince),
+    }
   },
   request: (ctx) => ctx.request,
   logger: (ctx) => ctx.logger,
@@ -81,7 +97,11 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
 /** Turns a `KitError` into the HTTP error Better Auth sends; rethrows anything else. */
 export function toApiError(error: unknown): never {
   if (error instanceof KitError) {
-    throw APIError.from(error.status, { code: error.code, message: error.message })
+    throw APIError.fromStatus(error.status, {
+      ...error.details,
+      code: error.code,
+      message: error.message,
+    })
   }
   throw error
 }

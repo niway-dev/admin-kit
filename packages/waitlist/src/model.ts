@@ -1,4 +1,5 @@
 import {
+  type AccessConfig,
   type AdditionalFields,
   type BetterAuthCtx,
   type AdminAction,
@@ -60,8 +61,14 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
   hooks?: LifecycleHooks<WaitlistEntry<F>>
   /** Named admin actions, rendered by the panel as buttons. */
   actions?: AdminAction<WaitlistEntry<F>>[]
-  /** Replaces the default admin check (the `admin` role). */
+  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
+  /**
+   * A policy chain that decides who is an admin, with the reason on a denial.
+   * Replaces the default check. Not combinable with `isAdmin`. It moves into
+   * `adminKit()` once that plugin exists.
+   */
+  access?: AccessConfig
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
   /** A hidden form field that humans leave empty. Default: `website`. */
