@@ -1,7 +1,8 @@
 import type { EarlyAccessApi } from '@admin-kit/early-access/client'
+import type { FeaturesApi } from '@admin-kit/features/client'
 import type { WaitlistApi } from '@admin-kit/waitlist/client'
 
-export type { EarlyAccessApi }
+export type { EarlyAccessApi, FeaturesApi }
 
 /**
  * The typed client the components talk to. A key is present when the matching
@@ -10,4 +11,5 @@ export type { EarlyAccessApi }
 export type AdminKitClient = {
   waitlist?: WaitlistApi
   earlyAccess?: EarlyAccessApi
+  features?: FeaturesApi
 }

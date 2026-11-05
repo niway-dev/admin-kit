@@ -13,6 +13,7 @@
     "../core/src/**/*",
     "../waitlist/src/**/*",
     "../early-access/src/**/*",
+    "../features/src/**/*",
     "../ui/src/**/*",
     "../admin/src/**/*",
     "../cli/src/**/*"
