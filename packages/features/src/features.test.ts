@@ -560,6 +560,7 @@ describe('service reads', () => {
     })
     const host: HostAdapter<null> = {
       id: 'fake',
+      secret: () => 'test-secret',
       store: (_ctx, model) => store(model),
       getUser: async () => null,
       request: () => null,
