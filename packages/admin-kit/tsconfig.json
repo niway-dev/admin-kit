@@ -1,5 +1,21 @@
 {
   "extends": "../config/tsconfig.base.json",
   "compilerOptions": { "types": ["node"], "allowImportingTsExtensions": true },
-  "include": ["src/**/*", "tsdown.config.ts", "build/**/*"]
+  // Every workspace source is a root of this ONE program. The declaration
+  // build (rolldown-plugin-dts, `dts.eager`) spawns a fresh TypeScript program
+  // for any module that is not a root and keeps every program alive, so six
+  // missing packages once meant 16 programs and an 8 GB build. One glob per
+  // package: TypeScript does not expand `{a,b}` braces in `include`.
+  "include": [
+    "src/**/*",
+    "tsdown.config.ts",
+    "build/**/*",
+    "../core/src/**/*",
+    "../waitlist/src/**/*",
+    "../early-access/src/**/*",
+    "../ui/src/**/*",
+    "../admin/src/**/*",
+    "../cli/src/**/*"
+  ],
+  "exclude": ["../*/src/**/*.test.ts", "../*/src/**/*.test.tsx"]
 }
