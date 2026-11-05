@@ -60,13 +60,15 @@ export async function verifyToken(
 ): Promise<Record<string, string> | null> {
   const [body, signature, ...rest] = token.split('.')
   if (!body || !signature || rest.length > 0) return null
-  const signatureBytes = fromBase64Url(signature)
-  if (!signatureBytes) return null
-  const key = await hmacKey(secret, purpose)
-  // `verify` compares in constant time.
-  const valid = await crypto.subtle.verify('HMAC', key, signatureBytes, encoder.encode(body))
-  if (!valid) return null
+  // Any decoding failure (for example `atob` throwing on a length that is 1
+  // mod 4) is an invalid token, never an exception.
   try {
+    const signatureBytes = fromBase64Url(signature)
+    if (!signatureBytes) return null
+    const key = await hmacKey(secret, purpose)
+    // `verify` compares in constant time.
+    const valid = await crypto.subtle.verify('HMAC', key, signatureBytes, encoder.encode(body))
+    if (!valid) return null
     const bodyBytes = fromBase64Url(body)
     if (!bodyBytes) return null
     const { exp, ...payload } = JSON.parse(decoder.decode(bodyBytes)) as Record<string, unknown>

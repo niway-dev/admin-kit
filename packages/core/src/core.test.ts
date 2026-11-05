@@ -144,4 +144,29 @@ describe('signed tokens', () => {
     const expired = await signToken('secret-a', 'purpose', { entryId: 'e1' }, -1)
     expect(await verifyToken('secret-a', 'purpose', expired)).toBeNull()
   })
+
+  it('treats malformed base64 as invalid instead of throwing', async () => {
+    // A length of 1 mod 4 makes `atob` throw.
+    await expect(verifyToken('secret-a', 'purpose', 'x.A')).resolves.toBeNull()
+    await expect(verifyToken('secret-a', 'purpose', 'A.x')).resolves.toBeNull()
+  })
+
+  it('rejects a tampered signature', async () => {
+    const token = await signToken('secret-a', 'purpose', { entryId: 'e1' }, 60)
+    const [body, signature] = token.split('.')
+    const flipped = signature!.startsWith('A')
+      ? `B${signature!.slice(1)}`
+      : `A${signature!.slice(1)}`
+    await expect(verifyToken('secret-a', 'purpose', `${body}.${flipped}`)).resolves.toBeNull()
+  })
+
+  it('rejects a token signed for another purpose', async () => {
+    const token = await signToken('secret-a', 'purpose', { entryId: 'e1' }, 60)
+    await expect(verifyToken('secret-a', 'other', token)).resolves.toBeNull()
+  })
+
+  it('rejects an expired token', async () => {
+    const token = await signToken('secret-a', 'purpose', { entryId: 'e1' }, -1)
+    await expect(verifyToken('secret-a', 'purpose', token)).resolves.toBeNull()
+  })
 })
