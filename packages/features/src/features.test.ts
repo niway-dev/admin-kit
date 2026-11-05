@@ -383,7 +383,7 @@ describe('admin endpoints', () => {
       query: { key: 'new-editor' },
     })
     expect(total).toBe(2)
-    expect(grants.map((g: any) => g.user.email).sort()).toEqual([
+    expect(grants.map((g: any) => g.user.email).toSorted()).toEqual([
       'ada@example.com',
       'bob@example.com',
     ])
@@ -497,7 +497,11 @@ describe('early-access read-through (spec D5)', () => {
       body: { feature: 'unrelated', email: 'ada@example.com' },
     })
     const flags = (await h.api.featuresMe({ headers: h.ada })).flags
-    expect(Object.keys(flags).sort()).toEqual(['bypass-login', 'maintenance-banner', 'new-editor'])
+    expect(Object.keys(flags).toSorted()).toEqual([
+      'bypass-login',
+      'maintenance-banner',
+      'new-editor',
+    ])
   })
 
   it('works without the early-access plugin installed', async () => {

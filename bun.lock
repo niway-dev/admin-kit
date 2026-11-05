@@ -60,6 +60,7 @@
       "dependencies": {
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
+        "@admin-kit/features": "workspace:*",
         "@admin-kit/ui": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
       },
@@ -89,6 +90,7 @@
         "@admin-kit/cli": "workspace:*",
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
+        "@admin-kit/features": "workspace:*",
         "@admin-kit/ui": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
         "@babel/core": "^7.29.0",
@@ -180,6 +182,7 @@
       "dependencies": {
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
+        "@admin-kit/features": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
         "@base-ui/react": "^1.9.0",
         "@stylexjs/stylex": "^0.19.1",

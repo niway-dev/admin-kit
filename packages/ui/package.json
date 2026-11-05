@@ -14,6 +14,7 @@
   "dependencies": {
     "@admin-kit/core": "workspace:*",
     "@admin-kit/early-access": "workspace:*",
+    "@admin-kit/features": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",
     "@base-ui/react": "^1.9.0",
     "@stylexjs/stylex": "^0.19.1"

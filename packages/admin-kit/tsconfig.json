@@ -5,7 +5,7 @@
     "src/**/*",
     "tsdown.config.ts",
     "build/**/*",
-    "../{core,waitlist,early-access,ui,admin,cli}/src/**/*"
+    "../{core,waitlist,early-access,features,ui,admin,cli}/src/**/*"
   ],
   "exclude": ["../*/src/**/*.test.ts", "../*/src/**/*.test.tsx"]
 }

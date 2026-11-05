@@ -32,6 +32,7 @@ describe('published package exports', () => {
       '.',
       './waitlist',
       './early-access',
+      './features',
       './client',
       './react',
       './admin',
