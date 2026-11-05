@@ -15,6 +15,8 @@ It has sign up, sign in and sign out, a home page with the public
 The kit is private on GitHub Packages. The tarball needs no registry token and
 no `.npmrc`, which is why the example uses it.
 
+TanStack versions are pinned exactly: 1.169 broke `vite build`, and the example has no lockfile.
+
 ## Run it
 
 From a fresh clone, at the repository root:
