@@ -19,7 +19,7 @@ export default defineConfig({
         },
         {
           label: 'Add-ons',
-          items: [{ slug: 'waitlist' }, { slug: 'early-access' }],
+          items: [{ slug: 'waitlist' }, { slug: 'early-access' }, { slug: 'features' }],
         },
         {
           label: 'Interface',
