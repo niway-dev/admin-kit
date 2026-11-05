@@ -159,7 +159,7 @@ Packaging and tooling:
 
 - `bun pm pack` resolves `catalog:` ranges in the packed `package.json`; `npm pack` does not.
 - Bun 1.3.14 reads a lockfile written by Bun 1.4.2 unchanged under `--frozen-lockfile`.
-- The declaration build ran out of a 12 GB heap when it built one TypeScript program per workspace module; one program for the whole workspace fixes it and is faster (applied on #4).
+- The declaration build was killed on CI because the `include` brace globs matched nothing, so the bundler opened 16 TypeScript programs (8 GB). One glob per package gives one program and a build under 1 GB; no heap flag is needed (fixed in #23).
 - TanStack Start builds a fetch handler, not a server; the example's `start` wraps it in `Bun.serve`.
 - Oxfmt reads only the root `.gitignore`; lefthook passes staged spec files to oxfmt explicitly, so files under `docs/specs/` get formatted on commit despite `.prettierignore`.
 
