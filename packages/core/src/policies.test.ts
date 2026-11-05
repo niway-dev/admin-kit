@@ -55,14 +55,25 @@ describe('emailDomains', () => {
   const policy = policies.emailDomains(['Niway.dev', ' @uni.edu '])
   it('matches the exact domain case-insensitively', async () => {
     expect(policy.id).toBe('email-domains')
-    expect(await run(policy, user({ email: 'Ada@NIWAY.dev' }))).toBe(true)
-    expect(await run(policy, user({ email: 'a@uni.edu' }))).toBe(true)
+    expect(await run(policy, user({ emailVerified: true, email: 'Ada@NIWAY.dev' }))).toBe(true)
+    expect(await run(policy, user({ emailVerified: true, email: 'a@uni.edu' }))).toBe(true)
   })
   it('does not match subdomains, suffix tricks or a missing @', async () => {
-    expect(await run(policy, user({ email: 'a@mail.niway.dev' }))).toBe(false)
-    expect(await run(policy, user({ email: 'a@evilniway.dev' }))).toBe(false)
-    expect(await run(policy, user({ email: 'a@niway.dev.evil.com' }))).toBe(false)
-    expect(await run(policy, user({ email: 'niway.dev' }))).toBe(false)
+    expect(await run(policy, user({ emailVerified: true, email: 'a@mail.niway.dev' }))).toBe(false)
+    expect(await run(policy, user({ emailVerified: true, email: 'a@evilniway.dev' }))).toBe(false)
+    expect(await run(policy, user({ emailVerified: true, email: 'a@niway.dev.evil.com' }))).toBe(
+      false,
+    )
+    expect(await run(policy, user({ emailVerified: true, email: 'niway.dev' }))).toBe(false)
+  })
+  it('grants a verified email in the domain', async () => {
+    expect(await run(policy, user({ email: 'ada@niway.dev', emailVerified: true }))).toBe(true)
+  })
+  it('denies an unverified email in the domain', async () => {
+    expect(await run(policy, user({ email: 'ada@niway.dev', emailVerified: false }))).toBe(false)
+  })
+  it('denies when emailVerified is missing', async () => {
+    expect(await run(policy, user({ email: 'ada@niway.dev' }))).toBe(false)
   })
   it('throws on an empty list', () => expect(() => policies.emailDomains([' '])).toThrow())
 })

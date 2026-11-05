@@ -234,7 +234,11 @@ export const policies = {
     return { id: 'users', check: ({ user }) => user.id !== '' && allowed.has(user.id) }
   },
 
-  /** Grants emails whose domain (after the last `@`) equals a listed one. No subdomain wildcard. */
+  /**
+   * Grants emails whose domain (after the last `@`) equals a listed one. No
+   * subdomain wildcard. The email must be verified (`emailVerified === true`):
+   * with Better Auth's default, anyone can sign up with any address.
+   */
   emailDomains(domains: readonly string[]): Policy {
     const allowed = new Set(clean(domains).map((domain) => domain.replace(/^@/, '').toLowerCase()))
     if (allowed.size === 0) {
@@ -243,6 +247,7 @@ export const policies = {
     return {
       id: 'email-domains',
       check: ({ user }) => {
+        if (user.emailVerified !== true) return false
         const at = user.email.lastIndexOf('@')
         return (
           at > 0 &&

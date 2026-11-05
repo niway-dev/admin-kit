@@ -46,16 +46,16 @@ The 403 body is `{ "code": "POLICY_DENIED", "message": "Access policy denied", "
 
 Each built-in has a stable id; the panel has a reason text for every one in English and Spanish. A `custom` policy shows the generic text.
 
-| Policy                                                        | Id              | Grants when                                                                                                |
-| ------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `policies.adminSince()`                                       | `admin-since`   | `user.adminSince` is a timestamp that is not in the future. `null` is not an admin.                        |
-| `policies.role(roles = ['admin'])`                            | `role`          | the user's comma-separated `role` holds one of `roles`.                                                    |
-| `policies.users(ids)`                                         | `users`         | the user id is in the list. Entries are trimmed and empty ones dropped; an empty list throws.              |
-| `policies.emailDomains(domains)`                              | `email-domains` | the part after the `@` equals a listed domain, ignoring case. `niway.dev` does not match `mail.niway.dev`. |
-| `policies.ipAllowlist(cidrs, { trustedProxies, ipResolver })` | `ip-allowlist`  | the client IP is inside a listed IPv4 or IPv6 CIDR.                                                        |
-| `policies.urlToken({ header, query, hash })`                  | `url-token`     | the request carries a token whose SHA-256 equals `hash`.                                                   |
-| `policies.ssoGroup({ claim, groups, getClaims? })`            | `sso-group`     | the claim lists one of the groups.                                                                         |
-| `policies.custom(id, fn)`                                     | your id         | `fn({ user, ctx, request })` returns `true`.                                                               |
+| Policy                                                        | Id              | Grants when                                                                                                                                                                                            |
+| ------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `policies.adminSince()`                                       | `admin-since`   | `user.adminSince` is a timestamp that is not in the future. `null` is not an admin.                                                                                                                    |
+| `policies.role(roles = ['admin'])`                            | `role`          | the user's comma-separated `role` holds one of `roles`.                                                                                                                                                |
+| `policies.users(ids)`                                         | `users`         | the user id is in the list. Entries are trimmed and empty ones dropped; an empty list throws.                                                                                                          |
+| `policies.emailDomains(domains)`                              | `email-domains` | the part after the `@` equals a listed domain, ignoring case. `niway.dev` does not match `mail.niway.dev`. The user's email must be verified (`emailVerified` is `true`), otherwise the policy denies. |
+| `policies.ipAllowlist(cidrs, { trustedProxies, ipResolver })` | `ip-allowlist`  | the client IP is inside a listed IPv4 or IPv6 CIDR.                                                                                                                                                    |
+| `policies.urlToken({ header, query, hash })`                  | `url-token`     | the request carries a token whose SHA-256 equals `hash`.                                                                                                                                               |
+| `policies.ssoGroup({ claim, groups, getClaims? })`            | `sso-group`     | the claim lists one of the groups.                                                                                                                                                                     |
+| `policies.custom(id, fn)`                                     | your id         | `fn({ user, ctx, request })` returns `true`.                                                                                                                                                           |
 
 ### IP allowlist needs trusted proxies
 

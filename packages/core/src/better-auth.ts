@@ -79,8 +79,16 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
     const session = await getSessionFromCtx(ctx.endpoint)
     if (!session) return null
     const { id, email, name } = session.user
+    const { emailVerified } = session.user
     const extra = session.user as { role?: string | null; adminSince?: Date | string | null }
-    return { id, email, name, role: extra.role ?? null, adminSince: toDate(extra.adminSince) }
+    return {
+      id,
+      email,
+      name,
+      emailVerified,
+      role: extra.role ?? null,
+      adminSince: toDate(extra.adminSince),
+    }
   },
   request: (ctx) => ctx.request,
   logger: (ctx) => ctx.logger,

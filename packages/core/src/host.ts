@@ -15,6 +15,8 @@ export type HostUser = {
   id: string
   email: string
   name?: string | null
+  /** Whether the identity provider verified the email. Missing means unverified. */
+  emailVerified?: boolean
   /** Comma-separated roles, the Better Auth `admin` plugin's convention. */
   role?: string | null
   /** When the user became an admin; `null` or missing means not an admin. */
