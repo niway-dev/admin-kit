@@ -1,20 +1,11 @@
 ---
 title: Getting started
-description: Install the private package from GitHub Packages and check the entry points.
+description: Install @niway/admin-kit from public npm and check the entry points.
 ---
 
-`@niway/admin-kit` is published to **GitHub Packages**, not to public npm.
+`@niway/admin-kit` is published on **public npm** under AGPL-3.0-only. No registry setup or token is needed.
 
-## 1. Point the scope at GitHub Packages
-
-Create a token with the `read:packages` scope, then add this to your project's `.npmrc`:
-
-```ini
-@niway:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
-
-## 2. Install
+## 1. Install
 
 ```bash
 bun add @niway/admin-kit better-auth react react-dom
@@ -22,7 +13,7 @@ bun add @niway/admin-kit better-auth react react-dom
 
 `better-auth` is the first supported host. `react` and `react-dom` are only needed for `/react` and `/admin`.
 
-## 3. Entry points
+## 2. Entry points
 
 | Import                          | What it is                            |
 | ------------------------------- | ------------------------------------- |

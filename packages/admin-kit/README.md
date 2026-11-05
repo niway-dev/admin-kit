@@ -2,17 +2,9 @@
 
 Opinionated product subsystems every app rebuilds (waitlist, early access), shipped as three layers that install together: an admin web panel, migrations and backend logic.
 
-This package is **private**. It is published to GitHub Packages, never to public npm.
+This package is published to public npm, under AGPL-3.0-only.
 
 ## Install
-
-Point the `@niway` scope at GitHub Packages, with a token that can read packages:
-
-```ini
-# .npmrc
-@niway:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
 
 ```bash
 bun add @niway/admin-kit
