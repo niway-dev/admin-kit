@@ -1,5 +1,6 @@
 import type { ApiError, ApiResult } from '@admin-kit/core/client'
 import type { EarlyAccessConfig } from '@admin-kit/early-access/client'
+import type { FeaturesConfig } from '@admin-kit/features/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 import type { WaitlistConfig } from '@admin-kit/waitlist/client'
 import { useCallback, useEffect, useState } from 'react'
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 export type Addon =
   | { id: 'waitlist'; config: WaitlistConfig; pending: number | null }
   | { id: 'earlyAccess'; config: EarlyAccessConfig; pending: number | null }
+  | { id: 'features'; config: FeaturesConfig; pending: null }
 
 export type AddonId = Addon['id']
 
@@ -64,6 +66,13 @@ export function useAddons(client: AdminKitClient) {
               client.earlyAccess.config(),
               async () => (await client.earlyAccess!.stats()).data?.pending ?? null,
               (config, pending): Addon => ({ id: 'earlyAccess', config, pending }),
+            )
+          : null,
+        client.features
+          ? probe(
+              client.features.config(),
+              async () => null,
+              (config): Addon => ({ id: 'features', config, pending: null }),
             )
           : null,
       ])

@@ -13,6 +13,7 @@ export default defineConfig({
     'src/index.ts',
     'src/waitlist.ts',
     'src/early-access.ts',
+    'src/features.ts',
     'src/client.ts',
     'src/react.ts',
     'src/admin.ts',

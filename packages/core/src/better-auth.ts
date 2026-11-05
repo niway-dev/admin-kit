@@ -77,6 +77,7 @@ function storeFor<Row>(ctx: BetterAuthCtx, model: string): RecordStore<Row> {
     count: (where) => adapter.count({ model, where: where ? toWhere(where) : undefined }),
     updateWhere: (where, patch) =>
       adapter.updateMany({ model, where: toWhere(where), update: patch }),
+    deleteWhere: (where) => adapter.deleteMany({ model, where: toWhere(where) }),
   }
 }
 

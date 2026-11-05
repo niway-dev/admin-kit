@@ -51,6 +51,8 @@ export interface RecordStore<Row> {
    * transition (and its hook) happen exactly once under concurrent requests.
    */
   updateWhere(where: Filter[], patch: Record<string, unknown>): Promise<number>
+  /** Deletes every row matching `where` and returns how many were removed. */
+  deleteWhere(where: Filter[]): Promise<number>
 }
 
 export interface HostAdapter<Ctx> {
