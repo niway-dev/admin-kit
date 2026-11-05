@@ -20,6 +20,7 @@ import {
   ThemeRoot,
   ToastProvider,
   createTranslator,
+  forbiddenReasonKey,
   safeUrl,
   type AdminKitClient,
   type IconName,
@@ -157,6 +158,7 @@ export function AdminPanel({
   if (state.status === 'loading') {
     content = <PanelSkeleton label={t('common.loading')} />
   } else if (state.status === 'blocked') {
+    const reason = state.reason === 'forbidden' ? forbiddenReasonKey(state.policy) : null
     content =
       state.reason === 'unauthorized'
         ? screen('lock', t('panel.unauthorized.title'), t('panel.unauthorized.body'), {
@@ -169,7 +171,7 @@ export function AdminPanel({
         : screen(
             'shield-off',
             t('panel.forbidden.title'),
-            t('panel.forbidden.body', { app: appName }),
+            reason ? t(reason) : t('panel.forbidden.body', { app: appName }),
             {
               action: backHref ? (
                 <Button variant="secondary" nativeButton={false} render={linkTo(backHref)}>

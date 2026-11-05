@@ -64,8 +64,8 @@ function fakeApi(overrides: Overrides = {}) {
   return api
 }
 
-const failure = (status: number, message = 'nope') =>
-  Promise.resolve({ data: null, error: { status, code: 'X', message } })
+const failure = (status: number, message = 'nope', policy?: string) =>
+  Promise.resolve({ data: null, error: { status, code: 'X', message, policy } })
 
 const panel = (api: ReturnType<typeof fakeApi>, locale?: 'es' | 'en') =>
   render(
@@ -362,6 +362,22 @@ describe('AdminPanel', () => {
   ])('explains a %s instead of showing an empty panel', async (status, title) => {
     panel(fakeApi({ config: vi.fn(() => failure(status)) }))
     expect(await screen.findByText(title)).toBeTruthy()
+  })
+
+  it('shows the reason of the policy that denied a 403', async () => {
+    panel(fakeApi({ config: vi.fn(() => failure(403, 'Access policy denied', 'email-domains')) }))
+    expect(await screen.findByText('You don’t have admin access')).toBeTruthy()
+    expect(screen.getByText('Your email domain is not allowed.')).toBeTruthy()
+  })
+
+  it('shows the reason in Spanish', async () => {
+    panel(fakeApi({ config: vi.fn(() => failure(403, 'x', 'admin-since')) }), 'es')
+    expect(await screen.findByText('Tu cuenta no es administradora.')).toBeTruthy()
+  })
+
+  it('falls back to the generic text for a policy without a reason string', async () => {
+    panel(fakeApi({ config: vi.fn(() => failure(403, 'x', 'ops-hours')) }))
+    expect(await screen.findByText('Ask an admin of Acme Admin to add your account.')).toBeTruthy()
   })
 
   it('shows a server failure with a retry that recovers', async () => {
