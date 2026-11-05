@@ -16,13 +16,15 @@ export type AddonId = Addon['id']
 export type AddonsState =
   | { status: 'loading' }
   | { status: 'ready'; addons: Addon[] }
-  | { status: 'blocked'; reason: 'unauthorized' | 'forbidden' }
+  | { status: 'blocked'; reason: 'unauthorized' }
+  | { status: 'blocked'; reason: 'forbidden'; policy?: string }
   | { status: 'error'; error: ApiError }
 
 type Probe =
   | { kind: 'found'; addon: Addon }
   | { kind: 'absent' }
-  | { kind: 'blocked'; reason: 'unauthorized' | 'forbidden' }
+  | { kind: 'blocked'; reason: 'unauthorized' }
+  | { kind: 'blocked'; reason: 'forbidden'; policy?: string }
   | { kind: 'error'; error: ApiError }
 
 async function probe<C>(
@@ -33,7 +35,8 @@ async function probe<C>(
   const result = await config
   if (!result.error) return { kind: 'found', addon: build(result.data, await pending()) }
   if (result.error.status === 401) return { kind: 'blocked', reason: 'unauthorized' }
-  if (result.error.status === 403) return { kind: 'blocked', reason: 'forbidden' }
+  if (result.error.status === 403)
+    return { kind: 'blocked', reason: 'forbidden', policy: result.error.policy }
   if (result.error.status === 404) return { kind: 'absent' }
   return { kind: 'error', error: result.error }
 }
@@ -79,7 +82,11 @@ export function useAddons(client: AdminKitClient) {
       if (cancelled) return
       const blocked = probes.find((item) => item?.kind === 'blocked')
       if (blocked?.kind === 'blocked')
-        return setState({ status: 'blocked', reason: blocked.reason })
+        return setState(
+          blocked.reason === 'forbidden'
+            ? { status: 'blocked', reason: 'forbidden', policy: blocked.policy }
+            : { status: 'blocked', reason: 'unauthorized' },
+        )
       const failed = probes.find((item) => item?.kind === 'error')
       if (failed?.kind === 'error') return setState({ status: 'error', error: failed.error })
       const addons: Addon[] = []
