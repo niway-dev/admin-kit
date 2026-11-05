@@ -46,6 +46,11 @@ function main() {
   for (const [name, version] of Object.entries(lowest)) console.log(`${name}@${version}`)
   if (process.argv.includes('--print')) return
   Object.assign(rootPkg.workspaces.catalog, lowest)
+  // The catalog only moves the workspace's own `react` and `react-dom`. A test
+  // library that peers on `react-dom` would still pull the newest pair and load
+  // a second copy of React ("Cannot read properties of null (reading 'useState')"),
+  // so every copy is forced to the lowest version.
+  rootPkg.overrides = { ...rootPkg.overrides, ...lowest }
   writeFileSync(rootFile, `${JSON.stringify(rootPkg, null, 2)}\n`)
 }
 
