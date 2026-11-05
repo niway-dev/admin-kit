@@ -1,0 +1,26 @@
+{
+  "name": "@admin-kit/features",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@admin-kit/core": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@admin-kit/early-access": "workspace:*",
+    "auth": "^1.7.7",
+    "better-auth": "catalog:"
+  },
+  "peerDependencies": {
+    "better-auth": "catalog:"
+  }
+}
