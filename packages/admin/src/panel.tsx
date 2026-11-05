@@ -14,6 +14,7 @@ import {
   ThemeRoot,
   ToastProvider,
   createTranslator,
+  forbiddenReasonKey,
   type AdminKitClient,
   type Locale,
 } from '@admin-kit/ui'
@@ -80,7 +81,7 @@ export function AdminPanel({ client, branding = {}, locale = 'en' }: AdminPanelP
                     description={t(
                       state.reason === 'unauthorized'
                         ? 'panel.unauthorized.body'
-                        : 'panel.forbidden.body',
+                        : (forbiddenReasonKey(state.policy) ?? 'panel.forbidden.body'),
                     )}
                   />
                 </Card>

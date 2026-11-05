@@ -9,7 +9,8 @@ export type Addon = { id: 'waitlist'; config: WaitlistConfig }
 export type AddonsState =
   | { status: 'loading' }
   | { status: 'ready'; addons: Addon[] }
-  | { status: 'blocked'; reason: 'unauthorized' | 'forbidden' }
+  | { status: 'blocked'; reason: 'unauthorized' }
+  | { status: 'blocked'; reason: 'forbidden'; policy?: string }
   | { status: 'error'; error: ApiError }
 
 /**
@@ -33,7 +34,11 @@ export function useAddons(client: AdminKitClient) {
         else if (result.error.status === 401)
           return setState({ status: 'blocked', reason: 'unauthorized' })
         else if (result.error.status === 403)
-          return setState({ status: 'blocked', reason: 'forbidden' })
+          return setState({
+            status: 'blocked',
+            reason: 'forbidden',
+            policy: result.error.policy,
+          })
         else if (result.error.status !== 404)
           return setState({ status: 'error', error: result.error })
       }
