@@ -9,7 +9,9 @@ import {
   toDbField,
 } from './fields'
 import { fireHook } from './hooks'
-import { roleAdminCheck } from './host'
+import { toApiError } from './better-auth'
+import { KitError, requireAdmin, roleAdminCheck, type HostAdapter, type HostUser } from './host'
+import { policies } from './policies'
 import { canTransition } from './lifecycle'
 
 describe('lifecycle', () => {
@@ -184,5 +186,78 @@ describe('createHttpClient', () => {
       data: null,
       error: { status: 403, code: 'NOT_AN_ADMIN', message: 'no' },
     })
+  })
+})
+
+describe('requireAdmin with an access config', () => {
+  const host = (user: HostUser | null) =>
+    ({
+      id: 'test',
+      getUser: async () => user,
+      request: () => null,
+      logger: () => ({ error: vi.fn(), warn: vi.fn() }),
+    }) as unknown as HostAdapter<unknown>
+  const ada: HostUser = { id: 'u1', email: 'ada@niway.dev', adminSince: new Date('2026-01-01') }
+
+  it('returns the user when the chain grants', async () => {
+    const access = { policies: [policies.adminSince()] }
+    expect(await requireAdmin(host(ada), {}, access)).toBe(ada)
+  })
+
+  it('throws 403 POLICY_DENIED with the denying policy id', async () => {
+    const access = { policies: [policies.users(['someone-else'])] }
+    const error = await requireAdmin(host(ada), {}, access).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(KitError)
+    expect(error).toMatchObject({
+      status: 'FORBIDDEN',
+      code: 'POLICY_DENIED',
+      message: 'Access policy denied',
+      details: { policy: 'users' },
+    })
+  })
+
+  it('still answers 401 without a session, before any policy runs', async () => {
+    const check = vi.fn(() => true)
+    const error = await requireAdmin(
+      host(null),
+      {},
+      {
+        policies: [policies.custom('x', check)],
+      },
+    ).catch((e: unknown) => e)
+    expect(error).toMatchObject({ status: 'UNAUTHORIZED' })
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  it('keeps the function check behaviour', async () => {
+    const error = await requireAdmin(host(ada), {}, () => false).catch((e: unknown) => e)
+    expect(error).toMatchObject({ status: 'FORBIDDEN', code: 'NOT_AN_ADMIN' })
+    expect((error as KitError).details).toBeUndefined()
+  })
+
+  it('passes the request to the policies', async () => {
+    const request = new Request('https://a.test')
+    const seen = vi.fn(() => true)
+    const h = { ...host(ada), request: () => request } as unknown as HostAdapter<unknown>
+    await requireAdmin(h, {}, { policies: [policies.custom('x', seen)] })
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ request }))
+  })
+})
+
+describe('toApiError', () => {
+  it('puts the denying policy in the response body', () => {
+    const error = new KitError('FORBIDDEN', 'POLICY_DENIED', 'Access policy denied', {
+      policy: 'users',
+    })
+    try {
+      toApiError(error)
+      expect.unreachable()
+    } catch (thrown) {
+      expect((thrown as { body: unknown }).body).toMatchObject({
+        code: 'POLICY_DENIED',
+        message: 'Access policy denied',
+        policy: 'users',
+      })
+    }
   })
 })
