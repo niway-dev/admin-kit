@@ -18,5 +18,16 @@ export function createApp(auth: Auth) {
     return c.json({ feature: 'cloud-beta', message: 'Welcome to the cloud beta.' })
   })
 
+  // A route gated by a typed feature flag: 401 signed out, 403 while the flag is
+  // off for this person (not opted in, or an admin switched it off).
+  app.get('/features/demo', async (c) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    if (!session) return c.json({ code: 'UNAUTHORIZED', message: 'Sign in to continue' }, 401)
+    if (!(await auth.isFeatureEnabled(session.user.id, 'new-editor'))) {
+      return c.json({ code: 'FEATURE_DISABLED', message: 'new-editor is off for you' }, 403)
+    }
+    return c.json({ feature: 'new-editor', message: 'Welcome to the new editor.' })
+  })
+
   return app
 }

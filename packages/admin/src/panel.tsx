@@ -28,6 +28,7 @@ import {
 } from '@admin-kit/ui'
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { EarlyAccessSection } from './early-access-section'
+import { FeaturesSection } from './features-section'
 import { useAddons, type AddonId } from './use-addons'
 import { WaitlistSection } from './waitlist-section'
 
@@ -62,7 +63,14 @@ export type AdminPanelProps = {
 const SECTION_ICON: Record<AddonId, IconName> = {
   waitlist: 'list-ordered',
   earlyAccess: 'flask-conical',
+  features: 'sparkles',
 }
+
+const SECTION_TITLE = {
+  waitlist: 'waitlist.title',
+  earlyAccess: 'earlyAccess.title',
+  features: 'features.title',
+} as const satisfies Record<AddonId, string>
 
 /** Below this width the sidebar becomes a top bar (see `PanelSidebar`). */
 const NARROW = '(max-width: 899px)'
@@ -194,7 +202,7 @@ export function AdminPanel({
         <SidebarItem
           key={addon.id}
           icon={SECTION_ICON[addon.id]}
-          label={t(addon.id === 'waitlist' ? 'waitlist.title' : 'earlyAccess.title')}
+          label={t(SECTION_TITLE[addon.id])}
           badge={count === null ? undefined : String(count)}
           active={addon.id === active.id}
           onClick={() => setSection(addon.id)}
@@ -249,6 +257,9 @@ export function AdminPanel({
               toolbarOffset={toolbarOffset}
               onPendingChange={onPendingChange('earlyAccess')}
             />
+          ) : null}
+          {active.id === 'features' && client.features ? (
+            <FeaturesSection key="features" api={client.features} config={active.config} />
           ) : null}
         </PanelMain>
       </PanelLayout>
