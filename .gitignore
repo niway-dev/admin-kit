@@ -27,3 +27,6 @@ packages/admin-kit/LICENSE
 # Beads
 .beads/*
 !.beads/identity.toml
+
+# Agent worktrees
+.worktrees/
