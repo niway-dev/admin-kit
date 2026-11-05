@@ -42,6 +42,13 @@ const en = {
   'panel.unauthorized.body': 'The admin panel is only for signed-in admins.',
   'panel.forbidden.title': 'You don’t have admin access',
   'panel.forbidden.body': 'Ask an admin of {app} to add your account.',
+  'panel.forbidden.admin-since': 'Your account is not an admin.',
+  'panel.forbidden.role': 'Your account does not have an admin role.',
+  'panel.forbidden.users': 'Your account is not on the list of admins.',
+  'panel.forbidden.email-domains': 'Your email domain is not allowed.',
+  'panel.forbidden.ip-allowlist': 'Your network address is not allowed.',
+  'panel.forbidden.url-token': 'The access token is missing or wrong.',
+  'panel.forbidden.sso-group': 'Your single sign-on group is not allowed.',
   'panel.error.title': 'Couldn’t load the panel',
   'panel.error.body': 'The server didn’t respond. Check your connection and try again.',
   'panel.sectionError.title': 'Something went wrong',
@@ -280,6 +287,13 @@ const es: Record<MessageKey, string> = {
   'panel.unauthorized.body': 'El panel es solo para administradores con sesión iniciada.',
   'panel.forbidden.title': 'No tienes acceso de administrador',
   'panel.forbidden.body': 'Pide a un administrador de {app} que agregue tu cuenta.',
+  'panel.forbidden.admin-since': 'Tu cuenta no es administradora.',
+  'panel.forbidden.role': 'Tu cuenta no tiene un rol de administrador.',
+  'panel.forbidden.users': 'Tu cuenta no está en la lista de administradores.',
+  'panel.forbidden.email-domains': 'El dominio de tu correo no está permitido.',
+  'panel.forbidden.ip-allowlist': 'Tu dirección de red no está permitida.',
+  'panel.forbidden.url-token': 'Falta el token de acceso o es incorrecto.',
+  'panel.forbidden.sso-group': 'Tu grupo de inicio de sesión único no está permitido.',
   'panel.error.title': 'No se pudo cargar el panel',
   'panel.error.body': 'El servidor no respondió. Revisa tu conexión e inténtalo de nuevo.',
   'panel.sectionError.title': 'Algo salió mal',
@@ -488,4 +502,14 @@ export function createTranslator(locale: string): Translate {
     catalog[key].replace(/\{(\w+)\}/g, (match, name: string) =>
       values && name in values ? String(values[name]) : match,
     )
+}
+
+/**
+ * The message key that explains why `policy` denied the request, or `null` when
+ * the policy is not a built-in (a host's `custom` id) so the generic text shows.
+ */
+export function forbiddenReasonKey(policy: string | undefined): MessageKey | null {
+  if (!policy) return null
+  const key = `panel.forbidden.${policy}`
+  return Object.hasOwn(en, key) ? (key as MessageKey) : null
 }

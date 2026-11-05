@@ -81,6 +81,13 @@ function storeFor<Row>(ctx: BetterAuthCtx, model: string): RecordStore<Row> {
   }
 }
 
+/** A date column comes back as a `Date` or, from some adapters, an ISO string. */
+function toDate(value: Date | string | number | null | undefined): Date | null {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
   id: 'better-auth',
   store: storeFor,
@@ -104,6 +111,7 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
       name: typeof user.name === 'string' ? user.name : null,
       role: typeof user.role === 'string' ? user.role : null,
       emailVerified: user.emailVerified === true,
+      adminSince: toDate(user.adminSince as Date | string | null | undefined),
     }
   },
   secret: (ctx) => ctx.secret,
@@ -141,7 +149,11 @@ export function betterAuthAdminCheck(adminRoles?: readonly string[]): AdminCheck
 /** Turns a `KitError` into the HTTP error Better Auth sends; rethrows anything else. */
 export function toApiError(error: unknown): never {
   if (error instanceof KitError) {
-    throw APIError.from(error.status, { code: error.code, message: error.message })
+    throw APIError.fromStatus(error.status, {
+      ...error.details,
+      code: error.code,
+      message: error.message,
+    })
   }
   throw error
 }

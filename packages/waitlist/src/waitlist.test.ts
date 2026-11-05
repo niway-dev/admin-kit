@@ -1,4 +1,5 @@
 import { createEmailVerificationToken } from 'better-auth/api'
+import { adminSinceField, policies } from '@admin-kit/core'
 import { describe, expect, it, vi } from 'vitest'
 import { waitlist } from './plugin'
 import { createHarness } from './test-harness'
@@ -497,6 +498,63 @@ describe('admin access', () => {
     h.sqlite.prepare("UPDATE user SET role = 'user' WHERE email = ?").run('boss@example.com')
 
     expect(await statusOf(h.auth.api.waitlistStats({ headers }))).toBe(403)
+  })
+})
+
+describe('access policies', () => {
+  const bodyOf = async (promise: Promise<unknown>) => {
+    try {
+      await promise
+    } catch (error) {
+      return (error as { body?: Record<string, unknown> }).body
+    }
+    return undefined
+  }
+  const withSince = async (access: Parameters<typeof waitlist>[0] = {}) => {
+    const h = await createHarness(waitlist(access), {
+      user: { additionalFields: adminSinceField() },
+    })
+    return { ...h, adminHeaders: new Headers() }
+  }
+
+  it('grants a user whose adminSince is set and denies one where it is null', async () => {
+    const h = await withSince({ access: { policies: [policies.adminSince()] } })
+    const boss = await h.sessionFor('boss@example.com')
+    h.sqlite
+      .prepare('UPDATE user SET adminSince = ? WHERE email = ?')
+      .run(Date.now() - 1000, 'boss@example.com')
+    const member = await h.sessionFor('member@example.com')
+
+    expect((await h.auth.api.waitlistStats({ headers: boss })).total).toBe(0)
+    expect(await statusOf(h.auth.api.waitlistStats({ headers: member }))).toBe(403)
+  })
+
+  it('answers 403 with the denying policy in the body, on every admin endpoint', async () => {
+    const h = await withSince({ access: { policies: [policies.users(['nobody'])] } })
+    const member = await h.sessionFor('member@example.com')
+    for (const [name, call] of Object.entries(calls(h, member))) {
+      expect(await bodyOf(call()), name).toMatchObject({
+        code: 'POLICY_DENIED',
+        policy: 'users',
+      })
+    }
+  })
+
+  it('reaches the client as a 403 JSON body with policy', async () => {
+    const h = await withSince({ access: { policies: [policies.emailDomains(['niway.dev'])] } })
+    const member = await h.sessionFor('member@example.com')
+    const response = await h.auth.handler(
+      new Request(`${h.ORIGIN}/api/auth/waitlist/stats`, { headers: member }),
+    )
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'POLICY_DENIED', policy: 'email-domains' })
+  })
+
+  it('refuses isAdmin and access together, and an empty chain, at construction', () => {
+    expect(() =>
+      waitlist({ isAdmin: () => true, access: { policies: [policies.adminSince()] } }),
+    ).toThrow(/either/)
+    expect(() => waitlist({ access: { policies: [] } })).toThrow(/empty/)
   })
 })
 

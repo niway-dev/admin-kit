@@ -2,6 +2,7 @@ import {
   type AdditionalFields,
   type BetterAuthCtx,
   assertNoRequiredReferences,
+  assertValidAccess,
   assertNoReservedFields,
   assertValidActions,
   betterAuthHost,
@@ -59,7 +60,12 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     throw new Error(`honeypotField "${honeypotField}" collides with a field of the model`)
   }
 
-  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
+  if (options.access && options.isAdmin) {
+    throw new Error('waitlist: pass either access or isAdmin, not both')
+  }
+  if (options.access) assertValidAccess(options.access)
+  const isAdmin =
+    options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createWaitlistService<BetterAuthCtx>({
     host: betterAuthHost,
     hooks: (options.hooks ?? {}) as never,
