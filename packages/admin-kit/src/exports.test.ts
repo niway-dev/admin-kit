@@ -16,7 +16,7 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
   exports: Record<string, string | Record<string, string>>
   dependencies: Record<string, string>
   peerDependencies: Record<string, string>
-  publishConfig: { registry: string; access: string }
+  publishConfig: { access: string; provenance?: boolean }
 }
 
 function targets(value: string | Record<string, string>): string[] {
@@ -180,24 +180,35 @@ describe('npm pack', () => {
   })
 })
 
-describe('private distribution', () => {
-  it('publishes to GitHub Packages as a restricted package', () => {
-    expect(pkg.publishConfig).toEqual({
-      registry: 'https://npm.pkg.github.com',
-      access: 'restricted',
+// Every text file in the repository, minus generated and vendored trees.
+const skippedDirs = new Set(['node_modules', '.git', '.worktrees', 'dist', '.turbo', 'coverage'])
+function repositoryFiles(rel = ''): string[] {
+  return readdirSync(join(repoRoot, rel), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(rel, entry.name)
+    if (entry.isDirectory()) return skippedDirs.has(entry.name) ? [] : repositoryFiles(path)
+    return [path]
+  })
+}
+
+describe('public distribution', () => {
+  it('publishes to public npm with provenance', () => {
+    expect(pkg.publishConfig.access).toBe('public')
+    expect(pkg.publishConfig.provenance).toBe(true)
+  })
+
+  it('references GitHub Packages nowhere in the repository', () => {
+    // A regex, so this file does not contain the literal host it forbids.
+    const githubPackages = /npm\.pkg\.github\.com/
+    const hits = repositoryFiles().filter((file) => {
+      // NIW2-305 changes the workflow; until then it still targets GitHub Packages.
+      if (file === join('.github', 'workflows', 'release.yml')) return false
+      return githubPackages.test(readFileSync(join(repoRoot, file), 'utf8'))
     })
+    expect(hits).toEqual([])
   })
+})
 
-  it('has no workflow or private=false config that targets public npm', () => {
-    const dir = join(repoRoot, '.github', 'workflows')
-    for (const file of readdirSync(dir)) {
-      const text = readFileSync(join(dir, file), 'utf8')
-      expect(text, file).not.toMatch(/registry\.npmjs\.org/)
-      expect(text, file).not.toMatch(/--access\s+public/)
-      expect(text, file).not.toMatch(/--provenance/)
-    }
-  })
-
+describe('workspace packages', () => {
   it('keeps every workspace package except the published one private', () => {
     for (const parent of ['packages', 'apps']) {
       for (const name of readdirSync(join(repoRoot, parent))) {

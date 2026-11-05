@@ -47,8 +47,8 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "NODE_OPTIONS=--max-old-space-size=12288 tsdown",

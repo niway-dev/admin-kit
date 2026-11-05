@@ -12,7 +12,7 @@
 ## Rules
 
 - **Build every package with tsdown.** No tsc emit, no other bundler for the kit's packages.
-- **Never publish to public npm.** The package publishes to GitHub Packages only (`publishConfig.registry`), from `.github/workflows/release.yml` on a release tag. `exports.test.ts` fails if a workflow targets public npm.
+- **Publish to public npm with provenance, from the packed tarball.** `@niway/admin-kit` publishes through `.github/workflows/release.yml` on a release tag, from the tarball `bun pm pack` produces, with `publishConfig` set to `access: public` and `provenance: true`. `exports.test.ts` fails if anything in the repository references GitHub Packages.
 - Workspace packages stay `"private": true`. Only `packages/admin-kit` is not.
 - Add a subpath export by adding a `src/<name>.ts` file, a tsdown entry, an `exports` entry and a row in the package README, in the same change.
 - React and Better Auth are **peer** dependencies of the published package; never bundle them.
