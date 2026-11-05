@@ -1,0 +1,156 @@
+---
+title: Early access
+description: The early-access add-on - named features, the typed flag, endpoints, lifecycle, hooks and backend customization.
+---
+
+Early access lets signed-in users ask for a named feature (an alpha, a beta) and lets an admin
+decide. It is a Better Auth server plugin: one model in your own database, endpoints under
+`/api/auth/early-access/*`, and a typed flag your app checks. It reuses the same lifecycle, admin
+check, schema mapping and actions as the [waitlist](/waitlist/). Percentage rollouts and A/B tests
+are out of scope, and so are anonymous requests (use the waitlist for those).
+
+## Install
+
+```ts
+import { betterAuth } from 'better-auth'
+import { admin } from 'better-auth/plugins'
+import { earlyAccess } from '@niway/admin-kit/early-access'
+
+export const earlyAccessPlugin = earlyAccess({ features: ['cloud-beta', 'alpha'] })
+
+export const auth = betterAuth({
+  // ...
+  plugins: [admin(), earlyAccessPlugin],
+})
+```
+
+Then generate the schema with the Better Auth CLI (`npx auth generate`, or `npx auth migrate`).
+The model references `user`, so install it in an app that has sign-in. `admin()` is only needed for
+the default admin check.
+
+Browser side:
+
+```ts
+import { createAuthClient } from 'better-auth/react'
+import { earlyAccessClient } from '@niway/admin-kit/client'
+
+export const authClient = createAuthClient({ plugins: [earlyAccessClient()] })
+await authClient.earlyAccess.request({ feature: 'alpha', note: 'I run the beta program' })
+```
+
+## The typed flag
+
+`features` is the only list of names. Anything else is a type error, and a `400` over HTTP.
+
+```ts
+// Server: reads the database on every call, so approve, revoke and grant show up immediately.
+if (await earlyAccessPlugin.hasEarlyAccess(session.user.id, 'cloud-beta')) {
+  // ...
+}
+await earlyAccessPlugin.hasEarlyAccess(session.user.id, 'beta') // type error
+```
+
+`hasEarlyAccess` resolves once Better Auth has initialized, and rejects for an unknown feature name.
+It is `true` only while the person's entry for that feature is `approved`.
+
+```tsx
+// Client: typed from the same plugin. Import the type only, never the server module's code.
+import { createUseEarlyAccess } from '@niway/admin-kit/react'
+import type { earlyAccessPlugin } from '../server/auth'
+
+export const useEarlyAccess = createUseEarlyAccess<typeof earlyAccessPlugin>()
+
+function Editor() {
+  const { hasAccess, loading, status, request } = useEarlyAccess('cloud-beta')
+  if (loading) return null
+  return hasAccess ? <NewEditor /> : <button onClick={request}>Ask for access</button>
+}
+```
+
+The hook reads the client of the nearest `AdminKitProvider`, or takes `{ client }`. `status` is
+`none`, `pending`, `approved`, `rejected`, `revoked`, or `unavailable` when there is no client, the
+add-on is not installed or nobody is signed in. All of those mean no access. Hiding UI is a
+convenience; protect the real thing on the server with `hasEarlyAccess`.
+
+## Lifecycle
+
+```
+pending  -> approved | rejected
+approved -> revoked
+grant:  pending | rejected | revoked | (no entry) -> approved
+```
+
+- A person has one entry per feature. Asking again, even concurrently, returns the existing entry
+  and fires nothing. A rejected or revoked person cannot ask again; an admin can `grant` access.
+- Only a `pending` entry can be approved or rejected, and only an `approved` one can be revoked.
+  Any other attempt is a `409`.
+- `grant` adds someone directly by `userId` or `email`, with or without a prior request. Granting
+  someone who is already approved changes nothing (`changed: false`).
+- `autoApprove: true` approves every request as it arrives. Pass a function to decide per user and
+  feature: `autoApprove: ({ user, feature }) => user.email.endsWith('@niway.dev')`. A rule that
+  throws is logged and the request stays `pending`.
+
+## Endpoints
+
+| Route                           | Who   | What                                                    |
+| ------------------------------- | ----- | ------------------------------------------------------- |
+| `POST /early-access/request`    | user  | `{ feature, note?, ...additionalFields }`, idempotent   |
+| `GET /early-access/status`      | user  | `?feature=`, answers `none` when the person never asked |
+| `GET /early-access/config`      | admin | Features, statuses, declared fields and actions         |
+| `GET /early-access/list`        | admin | Filter by status, feature or user; sort and paginate    |
+| `GET /early-access/stats`       | admin | Totals per status                                       |
+| `POST /early-access/approve`    | admin | `{ id }`                                                |
+| `POST /early-access/reject`     | admin | `{ id }`                                                |
+| `POST /early-access/revoke`     | admin | `{ id }`                                                |
+| `POST /early-access/grant`      | admin | `{ feature, userId or email, note? }`                   |
+| `POST /early-access/bulk-*`     | admin | `bulk-approve`, `bulk-reject`, `bulk-revoke`: `{ ids }` |
+| `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
+
+User endpoints answer `401` without a session. Admin endpoints answer `401` without a session and
+`403` for a signed-in non-admin; by default an admin is a user whose `role` contains `admin`.
+Change the roles with `adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
+listed entry carries a `user` with the account's id, email and name.
+
+## Customize in the backend
+
+```ts
+earlyAccess({
+  features: ['cloud-beta', 'alpha'],
+  autoApprove: false,
+
+  // Rename the table and columns. The API shape does not change.
+  schema: { earlyAccess: { modelName: 'feature_access', fields: { feature: 'feature_name' } } },
+
+  // Extra typed fields: validated on request, stored, passed to hooks, listed in the panel.
+  additionalFields: {
+    plan: { type: ['free', 'pro'], required: true },
+    orgId: { type: 'string', references: { model: 'organization' } },
+  },
+
+  hooks: {
+    onRequest: ({ entry, user }) => {},
+    onApprove: ({ entry, actor }) => enableFeature(entry.userId, entry.feature),
+    onReject: ({ entry, actor }) => {},
+    onRevoke: ({ entry, actor }) => disableFeature(entry.userId, entry.feature),
+  },
+
+  // Rendered by the panel as buttons. `bulk` allows a multi-selection.
+  actions: [{ id: 'send-note', label: 'Send note', bulk: true, handler: (entry) => {} }],
+})
+```
+
+The model is `earlyAccess { id, userId, feature, status, note, requestKey, ...additionalFields,
+createdAt, decidedAt }`. `userId` references `user` and deletes the entry with the account.
+`requestKey` (`userId:feature`) is kit-owned and unique; it is what makes a request idempotent
+under concurrency, because Better Auth schemas have no composite unique index. Extra fields cannot
+reuse the kit's names (nor `email`).
+
+### Hooks
+
+- `onApprove` fires for an admin approval, for a `grant` that changes an entry, and for an
+  auto-approved request (`actor` is then `null`). `onRequest` also fires for an auto-approved
+  request, before `onApprove`.
+- Each hook fires **once** per transition, even when two admins decide the same entry at once: the
+  status check is part of the database update.
+- A hook runs after the transition is saved. If it throws, the error is logged and the transition
+  stays. The kit never retries a hook, so make the side effect safe to repeat or queue it.

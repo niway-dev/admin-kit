@@ -95,8 +95,7 @@ import '@niway/admin-kit/admin.css'
   and shows the person's place in line. It reads the fields from the public
   `GET /waitlist/fields` endpoint.
 - `<EarlyAccessButton feature="..." />` asks for access to one named feature and shows where the
-  request stands. It renders nothing when the backend has no early-access add-on. The add-on itself
-  is not part of this release yet; the button is written against the contract its client will
-  implement.
+  request stands. It renders nothing when the backend has no [early-access](/early-access/)
+  add-on. For your own gating logic, use the `useEarlyAccess(feature)` hook.
 
 Both components use the same `admin.css`.

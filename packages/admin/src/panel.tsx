@@ -19,6 +19,7 @@ import {
   type Locale,
 } from '@admin-kit/ui'
 import { useMemo, useState } from 'react'
+import { FeaturesSection } from './features-section'
 import { useAddons } from './use-addons'
 import { WaitlistSection } from './waitlist-section'
 
@@ -111,12 +112,18 @@ export function AdminPanel({ client, branding = {}, locale = 'en' }: AdminPanelP
                   value={active}
                   onValueChange={setSection}
                   aria-label={t('panel.nav')}
-                  items={addons.map((addon) => ({ value: addon.id, label: t('waitlist.title') }))}
+                  items={addons.map((addon) => ({
+                    value: addon.id,
+                    label: t(addon.id === 'waitlist' ? 'waitlist.title' : 'features.title'),
+                  }))}
                 >
                   {addons.map((addon) => (
                     <TabPanel key={addon.id} value={addon.id}>
-                      {client.waitlist ? (
+                      {addon.id === 'waitlist' && client.waitlist ? (
                         <WaitlistSection api={client.waitlist} config={addon.config} />
+                      ) : null}
+                      {addon.id === 'features' && client.features ? (
+                        <FeaturesSection api={client.features} config={addon.config} />
                       ) : null}
                     </TabPanel>
                   ))}

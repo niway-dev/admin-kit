@@ -1,10 +1,13 @@
 import type { ApiError } from '@admin-kit/core/client'
+import type { FeaturesConfig } from '@admin-kit/features/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 import type { WaitlistConfig } from '@admin-kit/waitlist/client'
 import { useCallback, useEffect, useState } from 'react'
 
 /** One add-on the backend answered for, with what the panel needs to render it. */
-export type Addon = { id: 'waitlist'; config: WaitlistConfig }
+export type Addon =
+  | { id: 'waitlist'; config: WaitlistConfig }
+  | { id: 'features'; config: FeaturesConfig }
 
 export type AddonsState =
   | { status: 'loading' }
@@ -27,10 +30,17 @@ export function useAddons(client: AdminKitClient) {
     async function probe() {
       setState({ status: 'loading' })
       const addons: Addon[] = []
-      if (client.waitlist) {
-        const result = await client.waitlist.config()
+      const probes = [
+        client.waitlist &&
+          (async () => ({ id: 'waitlist' as const, result: await client.waitlist!.config() })),
+        client.features &&
+          (async () => ({ id: 'features' as const, result: await client.features!.config() })),
+      ]
+      for (const probe of probes) {
+        if (!probe) continue
+        const { id, result } = await probe()
         if (cancelled) return
-        if (result.data) addons.push({ id: 'waitlist', config: result.data })
+        if (result.data) addons.push({ id, config: result.data } as Addon)
         else if (result.error.status === 401)
           return setState({ status: 'blocked', reason: 'unauthorized' })
         else if (result.error.status === 403)

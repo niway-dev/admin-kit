@@ -47,6 +47,8 @@ function Shell() {
           Admin Kit playground
         </Link>
         <Link to="/waitlist">Waitlist</Link>
+        <Link to="/early-access">Early access</Link>
+        <Link to="/labs">Labs</Link>
         <Link to="/admin">Admin</Link>
         {session ? null : (
           <>
