@@ -154,4 +154,3 @@ your sender reputation.
   checksum in CI.
 - Keep `better-auth` up to date: it is a peer dependency and carries most of the security
   surface.
-- Use a read-only `read:packages` token for installs, kept out of the repository.
