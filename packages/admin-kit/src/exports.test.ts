@@ -15,6 +15,7 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
   bin: Record<string, string>
   exports: Record<string, string | Record<string, string>>
   dependencies: Record<string, string>
+  devDependencies: Record<string, string>
   peerDependencies: Record<string, string>
   publishConfig: { registry: string; access: string }
 }
@@ -206,6 +207,37 @@ describe('private distribution', () => {
         const json = JSON.parse(readFileSync(file, 'utf8')) as { name: string; private?: boolean }
         if (json.name === pkg.name) continue
         expect(json.private, json.name).toBe(true)
+      }
+    }
+  })
+})
+
+describe('declaration build', () => {
+  // rolldown-plugin-dts (tsdown `dts.eager`) opens a fresh TypeScript program,
+  // and keeps it, for every module that is not a root of this tsconfig. With
+  // the six bundled packages missing from `include`, one build opened 16
+  // programs and needed 8 GB. A brace glob (`../{a,b}/src/**/*`) matches
+  // nothing: TypeScript does not expand braces. This checks what the compiler
+  // actually sees, not the text of the config.
+  it('types every bundled workspace source in the one program', () => {
+    const tsconfigPath = join(pkgDir, 'tsconfig.json')
+    const { config, error } = ts.readConfigFile(tsconfigPath, ts.sys.readFile)
+    expect(error).toBeUndefined()
+    const parsed = ts.parseJsonConfigFileContent(config, ts.sys, pkgDir)
+    const roots = new Set(parsed.fileNames.map((file) => resolve(file)))
+
+    const bundled = Object.keys(pkg.devDependencies).filter((name) =>
+      name.startsWith('@admin-kit/'),
+    )
+    expect(bundled.length).toBeGreaterThan(0)
+    for (const name of bundled) {
+      const srcDir = join(repoRoot, 'packages', name.slice('@admin-kit/'.length), 'src')
+      const sources = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+        .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+        .map((file) => resolve(srcDir, file))
+      expect(sources.length, `${name} has no sources`).toBeGreaterThan(0)
+      for (const source of sources) {
+        expect(roots.has(source), `${source} is not a root of ${tsconfigPath}`).toBe(true)
       }
     }
   })
