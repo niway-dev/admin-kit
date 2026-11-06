@@ -1,0 +1,106 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String           @id
+  name            String           @db.Text
+  email           String
+  emailVerified   Boolean          @default(false)
+  image           String?          @db.Text
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  role            String?          @db.Text
+  banned          Boolean?         @default(false)
+  banReason       String?          @db.Text
+  banExpires      DateTime?
+  sessions        Session[]
+  accounts        Account[]
+  feature_accesss Feature_access[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id              String           @id
+  expiresAt       DateTime
+  token           String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  ipAddress       String?          @db.Text
+  userAgent       String?          @db.Text
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  impersonatedBy  String?          @db.Text
+  feature_accesss Feature_access[]
+
+  @@unique([token])
+  @@index([userId(length: 191)])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @db.Text
+  providerId            String    @db.Text
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId(length: 191)])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String   @db.Text
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier(length: 191)])
+  @@map("verification")
+}
+
+model Feature_access {
+  id           String    @id
+  account_id   String
+  user         User      @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  feature_name String    @db.Text
+  status       String    @db.VarChar(191)
+  note         String?   @db.Text
+  requestKey   String
+  plan         String    @db.Text
+  company      String?   @db.Text
+  seats        Int?
+  newsletter   Boolean?
+  invitedAt    DateTime?
+  orgId        String?
+  session      Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  asked_at     DateTime  @default(now())
+  decidedAt    DateTime?
+
+  @@unique([requestKey])
+  @@index([status, asked_at], map: "feature_access_status_asked_at_idx")
+  @@index([account_id(length: 191)])
+  @@index([feature_name(length: 191)])
+  @@index([asked_at])
+  @@index([decidedAt])
+  @@map("feature_access")
+}

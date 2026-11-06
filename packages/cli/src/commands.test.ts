@@ -87,7 +87,7 @@ describe('scripted install on a fresh TanStack Start + Drizzle + Better Auth app
     expect(read(root, 'src/routes/waitlist.tsx')).toContain('<WaitlistForm')
     // Migration: the real Better Auth generator's output, written next to the schema.
     expect(read(root, 'src/db/auth-schema.ts')).toContain(
-      'export const waitlistEntry = sqliteTable("waitlist_entry"',
+      'export const waitlistEntry = sqliteTable(\n  "waitlist_entry"',
     )
     expect(io.calls[0]).toEqual([
       'bunx',
@@ -246,7 +246,7 @@ describe('add: unknown shapes and missing setup', () => {
     expect(await run(['add', 'waitlist', '-y'], io)).toBe(0)
     expect(existsSync(join(root, 'src/db/auth-schema.ts'))).toBe(false)
     expect(text(io)).toContain('add the Waitlist table to your Drizzle schema')
-    expect(text(io)).toContain('export const waitlistEntry = sqliteTable("waitlist_entry"')
+    expect(text(io)).toMatch(/export const waitlistEntry = sqliteTable\(\s+"waitlist_entry"/)
     expect(text(io)).not.toContain('export const session ')
   })
 })

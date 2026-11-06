@@ -93,7 +93,28 @@ waitlist({
 ```
 
 Field types are `string`, `number`, `boolean`, `date`, or a list of strings for an enum.
-`references` points a field at a host model id (default `onDelete: 'set null'`).
+`references` points a field at a host model id. The default `onDelete` is `set null` for an
+optional field and `cascade` for a required one. A required field with `onDelete: 'set null'` is
+rejected when the plugin is created, because a NOT NULL column cannot be nulled. A model cannot
+reference the same host model twice, and `user` is already taken by `userId`: Better Auth's Prisma
+generator writes no relation name, so two references would produce an invalid schema. Store the
+id as a plain field instead.
+
+### Table names and indexes
+
+The model key is `waitlistEntry`. The physical table name depends on the generator:
+
+| Generator                                        | Table name       |
+| ------------------------------------------------ | ---------------- |
+| `npx auth generate` for Drizzle and for Prisma   | `waitlist_entry` |
+| `npx auth migrate` (Kysely) and the test harness | `waitlistEntry`  |
+| `schema.waitlistEntry.modelName`                 | your own name    |
+
+The plugin declares indexes for what the panel filters and sorts by: `(status, position)`,
+`position`, `source`, `locale`, `userId`, `createdAt` and `decidedAt` (plus the unique `email`).
+They are part of the generated schema. If you maintain the schema by hand, copy them from the
+generated output. `stats` runs one indexed `COUNT` per status in parallel, because Better Auth's
+adapter has no grouped query.
 
 ### Hooks
 
