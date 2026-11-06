@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a8e32fb4-5586-4842-9310-6eb7eef957e1",
+  "id": "2e6fdea2-9337-4caf-bf0b-cd31e80fb4f8",
   "prevId": "a65cf600-39fa-491a-b5b9-8382ca4c21c6",
   "tables": {
     "account": {
@@ -115,8 +115,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "earlyAccess": {
-      "name": "earlyAccess",
+    "early_access": {
+      "name": "early_access",
       "columns": {
         "id": {
           "name": "id",
@@ -166,7 +166,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         },
         "decided_at": {
           "name": "decided_at",
@@ -177,16 +178,16 @@
         }
       },
       "indexes": {
-        "earlyAccess_request_key_unique": {
-          "name": "earlyAccess_request_key_unique",
+        "early_access_request_key_unique": {
+          "name": "early_access_request_key_unique",
           "columns": ["request_key"],
           "isUnique": true
         }
       },
       "foreignKeys": {
-        "earlyAccess_user_id_user_id_fk": {
-          "name": "earlyAccess_user_id_user_id_fk",
-          "tableFrom": "earlyAccess",
+        "early_access_user_id_user_id_fk": {
+          "name": "early_access_user_id_user_id_fk",
+          "tableFrom": "early_access",
           "tableTo": "user",
           "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
@@ -434,8 +435,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "waitlistEntry": {
-      "name": "waitlistEntry",
+    "waitlist_entry": {
+      "name": "waitlist_entry",
       "columns": {
         "id": {
           "name": "id",
@@ -492,7 +493,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         },
         "decided_at": {
           "name": "decided_at",
@@ -503,16 +505,16 @@
         }
       },
       "indexes": {
-        "waitlistEntry_email_unique": {
-          "name": "waitlistEntry_email_unique",
+        "waitlist_entry_email_unique": {
+          "name": "waitlist_entry_email_unique",
           "columns": ["email"],
           "isUnique": true
         }
       },
       "foreignKeys": {
-        "waitlistEntry_user_id_user_id_fk": {
-          "name": "waitlistEntry_user_id_user_id_fk",
-          "tableFrom": "waitlistEntry",
+        "waitlist_entry_user_id_user_id_fk": {
+          "name": "waitlist_entry_user_id_user_id_fk",
+          "tableFrom": "waitlist_entry",
           "tableTo": "user",
           "columnsFrom": ["user_id"],
           "columnsTo": ["id"],

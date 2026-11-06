@@ -10,7 +10,12 @@ export type EditResult =
   | { ok: true; code: string; changed: boolean }
   | { ok: false; reason: string }
 
-export type ImportSpec = { from: string; name: string }
+export type ImportSpec = {
+  from: string
+  name: string
+  /** The expression inserted into `plugins`, when the plugin needs options. Defaults to `name()`. */
+  call?: string
+}
 
 const SKIPPED_KEYS = new Set(['loc', 'start', 'end', 'original', 'tokens', 'comments', 'extra'])
 
@@ -75,13 +80,36 @@ function pluginsArray(
   return { plugins: value, options }
 }
 
+/**
+ * True when a `plugins` element is `callee(...)`, or an identifier bound to
+ * `const x = callee(...)` in the file (the typed-export pattern:
+ * `export const earlyAccessPlugin = earlyAccess({ features })`).
+ */
+function isPluginElement(program: unknown, element: unknown, callee: string): boolean {
+  if (!isNode(element)) return false
+  if (isCallTo(callee)(element)) return true
+  if (element.type !== 'Identifier') return false
+  return (
+    find(
+      program,
+      (node) =>
+        node.type === 'VariableDeclarator' &&
+        isNode(node.id) &&
+        node.id.name === element.name &&
+        isNode(node.init) &&
+        isCallTo(callee)(node.init),
+    ) !== null
+  )
+}
+
 /** True when `plugins` of `factory({...})` already contains a call to `callee`. */
 export function hasPluginCall(source: string, factory: string, callee: string): boolean {
   try {
-    const found = pluginsArray(parseModule(source).$ast, factory)
+    const program = parseModule(source).$ast
+    const found = pluginsArray(program, factory)
     if (typeof found === 'string' || !found.plugins) return false
-    return (found.plugins.elements as unknown[]).some(
-      (element) => isNode(element) && isCallTo(callee)(element),
+    return (found.plugins.elements as unknown[]).some((element) =>
+      isPluginElement(program, element, callee),
     )
   } catch {
     return false
@@ -106,14 +134,20 @@ function appendTo(source: string, container: Node, items: Node[], item: string):
   const open = num(container, 'start') + 1
   const last = items[items.length - 1]
   if (!last) {
-    return { pos: open, text: container.type === 'ObjectExpression' ? ` ${item} ` : item }
+    return {
+      pos: open,
+      text: container.type === 'ObjectExpression' ? ` ${item} ` : item,
+    }
   }
   const multiline = source.slice(num(container, 'start'), num(container, 'end')).includes('\n')
   const trailing = /^\s*,/.exec(source.slice(num(last, 'end'), num(container, 'end')))
   if (!multiline) return { pos: num(last, 'end'), text: `, ${item}` }
   const indent = lineIndent(source, num(last, 'start'))
   return trailing
-    ? { pos: num(last, 'end') + trailing[0].length, text: `\n${indent}${item},` }
+    ? {
+        pos: num(last, 'end') + trailing[0].length,
+        text: `\n${indent}${item},`,
+      }
     : { pos: num(last, 'end'), text: `,\n${indent}${item}` }
 }
 
@@ -162,17 +196,20 @@ export function addPlugin(source: string, factory: string, plugin: ImportSpec): 
   try {
     program = parseModule(source).$ast as Node
   } catch (error) {
-    return { ok: false, reason: `the file does not parse (${(error as Error).message})` }
+    return {
+      ok: false,
+      reason: `the file does not parse (${(error as Error).message})`,
+    }
   }
   const found = pluginsArray(program, factory)
   if (typeof found === 'string') return { ok: false, reason: found }
 
-  const call = `${plugin.name}()`
+  const call = plugin.call ?? `${plugin.name}()`
   const splices: Splice[] = []
   const present =
     found.plugins !== null &&
-    (found.plugins.elements as unknown[]).some(
-      (element) => isNode(element) && isCallTo(plugin.name)(element),
+    (found.plugins.elements as unknown[]).some((element) =>
+      isPluginElement(program, element, plugin.name),
     )
   if (!present) {
     if (found.plugins) {
@@ -199,7 +236,10 @@ export function addPlugin(source: string, factory: string, plugin: ImportSpec): 
 }
 
 /** Quote and semicolon style of the file, so an inserted line looks like its neighbours. */
-export function detectStyle(source: string): { quote: 'single' | 'double'; useSemi: boolean } {
+export function detectStyle(source: string): {
+  quote: 'single' | 'double'
+  useSemi: boolean
+} {
   const single = (source.match(/from '/g) ?? []).length
   const double = (source.match(/from "/g) ?? []).length
   const imports = source.match(/^import .*$/gm) ?? []

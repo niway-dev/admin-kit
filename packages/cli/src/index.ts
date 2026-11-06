@@ -60,15 +60,21 @@ export async function run(argv: readonly string[], overrides: Partial<Io> = {}):
     io.write(USAGE)
     return 0
   }
-  switch (command) {
-    case 'init':
-      return init(io)
-    case 'add':
-      return add(io, rest[0])
-    case 'doctor':
-      return doctor(io, values.url)
-    default:
-      io.write(`Unknown command: ${command}\n\n${USAGE}`)
-      return 1
+  try {
+    switch (command) {
+      case 'init':
+        return await init(io)
+      case 'add':
+        return await add(io, rest[0])
+      case 'doctor':
+        return await doctor(io, values.url)
+      default:
+        io.write(`Unknown command: ${command}\n\n${USAGE}`)
+        return 1
+    }
+  } catch (error) {
+    // An unsafe path or an invalid config: say so and exit, with nothing half-written.
+    io.write(`admin-kit: ${(error as Error).message}`)
+    return 1
   }
 }

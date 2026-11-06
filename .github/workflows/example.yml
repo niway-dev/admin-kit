@@ -50,17 +50,12 @@ jobs:
       - name: Build, pack and install the example from the tarball
         run: bun run example:install
 
-      # `admin-kit init`, `add` and `doctor` (PR #5, commit 247a044) are on main
-      # but not in this branch stack yet: the packed bin is only a --help stub.
-      # Run the bin so the tarball is still proven to ship an executable, and
-      # say out loud that doctor was NOT run, so this never reads as a pass.
-      # Once the stack is rebased on main, replace both lines with
-      # `bunx admin-kit doctor`.
-      - name: Run the packed CLI (doctor is skipped until the stack is rebased on main)
+      # The packed CLI checks the example's wiring: versions, plugins, tables,
+      # migration, admin role and admin route. The endpoint probe runs in the
+      # Smoke step, against the running server.
+      - name: Doctor (packed CLI)
         working-directory: examples/tanstack-start
-        run: |
-          bunx admin-kit --help
-          echo "::warning title=admin-kit doctor skipped::The CLI in this branch stack is a --help stub. doctor runs once the stack is rebased on main."
+        run: bunx admin-kit doctor
 
       - name: Check types
         working-directory: examples/tanstack-start
@@ -82,4 +77,5 @@ jobs:
             curl -sf http://localhost:3100/api/health && break
             sleep 1
           done
+          bunx admin-kit doctor --url http://localhost:3100 || { cat server.log; exit 1; }
           bun run smoke || { cat server.log; exit 1; }

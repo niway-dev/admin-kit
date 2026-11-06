@@ -115,3 +115,29 @@ describe('inspection', () => {
     expect(callsFunction(source, 'organization')).toBe(false)
   })
 })
+
+describe('a plugin kept in a variable', () => {
+  const source = `import { earlyAccess } from '@niway/admin-kit/early-access'
+import { betterAuth } from 'better-auth'
+
+export const earlyAccessPlugin = earlyAccess({ features: ['beta'] })
+
+export const auth = betterAuth({ plugins: [admin(), earlyAccessPlugin] })
+`
+  const spec = { from: '@niway/admin-kit/early-access', name: 'earlyAccess' }
+
+  it('counts as installed for doctor', () => {
+    expect(hasPluginCall(source, 'betterAuth', 'earlyAccess')).toBe(true)
+    expect(
+      hasPluginCall(source.replace('earlyAccess({', 'other({'), 'betterAuth', 'earlyAccess'),
+    ).toBe(false)
+  })
+
+  it('is not added a second time by add', () => {
+    expect(addPlugin(source, 'betterAuth', spec)).toEqual({
+      ok: true,
+      code: source,
+      changed: false,
+    })
+  })
+})

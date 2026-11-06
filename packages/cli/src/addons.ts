@@ -39,7 +39,12 @@ export const ADDONS: Record<string, Addon> = {
   'early-access': {
     id: 'early-access',
     label: 'Early access',
-    server: { from: '@niway/admin-kit/early-access', name: 'earlyAccess' },
+    // `features` is required: without it the plugin throws at startup.
+    server: {
+      from: '@niway/admin-kit/early-access',
+      name: 'earlyAccess',
+      call: "earlyAccess({ features: ['new-editor'] })",
+    },
     client: { from: '@niway/admin-kit/client', name: 'earlyAccessClient' },
     model: 'earlyAccess',
     columns: ['id', 'userId', 'feature', 'status', 'note', 'requestKey', 'createdAt', 'decidedAt'],
@@ -53,3 +58,8 @@ export const ADDONS: Record<string, Addon> = {
 }
 
 export const ADDON_IDS = Object.keys(ADDONS)
+
+/** The add-on with this id. Own keys only: `constructor` or `__proto__` must not resolve to a built-in. */
+export function getAddon(id: unknown): Addon | undefined {
+  return typeof id === 'string' && Object.hasOwn(ADDONS, id) ? ADDONS[id] : undefined
+}
