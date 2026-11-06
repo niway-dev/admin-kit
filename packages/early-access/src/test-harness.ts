@@ -20,6 +20,7 @@ const PASSWORD = 'correct-horse-battery'
 export async function createHarness<const P extends ReturnType<typeof earlyAccess<any, any>>>(
   plugin: P,
   authOptions: Omit<BetterAuthOptions, 'plugins' | 'database'> = {},
+  adminOptions: Parameters<typeof admin>[0] = {},
 ) {
   const sqlite = new DatabaseSync(':memory:')
   const options = {
@@ -29,7 +30,7 @@ export async function createHarness<const P extends ReturnType<typeof earlyAcces
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: false },
     logger: { disabled: true },
-    plugins: [admin(), plugin],
+    plugins: [admin(adminOptions), plugin],
     ...authOptions,
   }
   const { runMigrations } = await getMigrations(options)
@@ -62,7 +63,33 @@ export async function createHarness<const P extends ReturnType<typeof earlyAcces
     return new Headers({ cookie })
   }
 
-  return { auth, sqlite, signUp, sessionFor, post, ORIGIN, PASSWORD }
+  /**
+   * Marks the email verified through Better Auth's own user update, so the
+   * database hooks run as they do after a real verification link.
+   */
+  async function verifyEmail(email: string) {
+    const context = await auth.$context
+    await context.internalAdapter.updateUserByEmail(email, { emailVerified: true })
+  }
+
+  /** Signs up and verifies the email, like a person who clicked the verification link. */
+  async function verifiedSessionFor(email: string, role?: string) {
+    const headers = await sessionFor(email, role)
+    await verifyEmail(email)
+    return headers
+  }
+
+  return {
+    auth,
+    sqlite,
+    signUp,
+    sessionFor,
+    verifyEmail,
+    verifiedSessionFor,
+    post,
+    ORIGIN,
+    PASSWORD,
+  }
 }
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>

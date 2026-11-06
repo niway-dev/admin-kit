@@ -6,7 +6,7 @@ import {
   fromEndpoint,
   KitError,
   requireAdmin,
-  roleAdminCheck,
+  betterAuthAdminCheck,
   toApiError,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -89,7 +89,7 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
   validateRegistry(registry)
   const keys = Object.keys(registry)
 
-  const isAdmin = options.isAdmin ?? (roleAdminCheck(options.adminRoles) as never)
+  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
 
   // Both are filled in `init`, when Better Auth hands over its context.
   let provideContext!: (context: AuthContextArg) => void
