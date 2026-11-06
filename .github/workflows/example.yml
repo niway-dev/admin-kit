@@ -46,13 +46,9 @@ jobs:
       - run: bun install --frozen-lockfile
 
       # Builds the kit, packs it with `bun pm pack`, copies the tarball to
-      # examples/tanstack-start/vendor and installs the example from it. The
-      # kit's build bundles the type declarations, which peaks near 7 GB; the
-      # same 12 GB Node heap ceiling as `packages/admin-kit`'s build script.
+      # examples/tanstack-start/vendor and installs the example from it.
       - name: Build, pack and install the example from the tarball
         run: bun run example:install
-        env:
-          NODE_OPTIONS: --max-old-space-size=12288
 
       # The packed CLI checks the example's wiring: versions, plugins, tables,
       # migration, admin role and admin route. The endpoint probe runs in the
