@@ -41,17 +41,25 @@ approved -> completed
 ```
 
 - Only a `pending` entry can be approved or rejected. Deciding an entry twice is a `409`.
-- An entry completes when a user signs up with the same email **and** the entry is `approved`.
-  The entry then stores the user's id and `onComplete` fires.
-- If the person signs up while still `pending` or `rejected`, the entry links to the user but its
-  status does not change and no hook fires.
+- An entry completes when a user with the same **verified** email exists **and** the entry is
+  `approved`. The entry then stores the user's id and `onComplete` fires. This happens at sign-up
+  when the email arrives verified (OAuth), or when the person follows Better Auth's verification
+  link.
+- If the person has a verified account while still `pending` or `rejected`, the entry links to the
+  user but its status does not change and no hook fires.
+- An unverified email is only a claim: anyone can sign up with an invitee's address. Until the
+  email is verified the kit neither links nor completes the entry. Configure
+  [email verification](https://www.better-auth.com/docs/concepts/email#email-verification) (for
+  example `emailVerification.sendOnSignUp`), or the entries of email/password users never
+  complete. `requireVerifiedEmail: false` restores the old behaviour; use it only when every
+  account's email is trusted some other way.
 
 ## Endpoints
 
 | Route                         | Who    | What                                                       |
 | ----------------------------- | ------ | ---------------------------------------------------------- |
-| `POST /waitlist/join`         | public | Idempotent per normalized email. Returns status + position |
-| `GET /waitlist/status?email=` | public | Status and position, or `404` if not on the list           |
+| `POST /waitlist/join`         | public | Idempotent per normalized email. Always `{ ok: true }`     |
+| `GET /waitlist/status`        | owner  | `?token=` from the join email, or the signed-in user's own |
 | `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form  |
 | `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                 |
 | `GET /waitlist/list`          | admin  | Filter, search, sort and paginate                          |
@@ -62,9 +70,25 @@ approved -> completed
 | `POST /waitlist/bulk-reject`  | admin  | `{ ids }`                                                  |
 | `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                        |
 
+### Who can see an entry
+
+The public endpoints never reveal who is on the list. `join` answers `{ ok: true }` whether the
+email is new, already on the list (in any status) or caught by the honeypot. `status` does not take
+an email: it answers only someone who proved they own one.
+
+- **With the token from `onJoin`.** `onJoin` receives a `statusToken`, signed with your Better Auth
+  secret and valid for 30 days (`statusTokenExpiresIn`, in seconds). Email a link that carries it;
+  the page calls `authClient.waitlist.status({ query: { token } })` and gets
+  `{ email, status, position }`. An invalid or expired token is a `400`.
+- **Signed in.** Without a token, `status` answers the signed-in user about their own email, once
+  that email is verified (`403` before, unless `requireVerifiedEmail: false`), and `401` without a
+  session.
+
 Admin endpoints answer `401` without a session and `403` for a signed-in non-admin. By default an
-admin is a user whose `role` contains `admin` (the Better Auth `admin` plugin). Change the roles
-with `adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`.
+admin is a user listed in the `admin` plugin's `adminUserIds`, or whose `role` contains one of
+`adminRoles` (the kit option, else the `admin` plugin's `adminRoles`, else `admin`). The check
+re-reads the session and the user row on every admin request, so a demoted admin loses access
+at once even with `session.cookieCache` on. Replace the rule with `isAdmin: ({ user }) => ...`.
 
 ## Customize in the backend
 
@@ -81,7 +105,7 @@ waitlist({
   },
 
   hooks: {
-    onJoin: ({ entry }) => {},
+    onJoin: ({ entry, statusToken }) => sendConfirmation(entry.email, statusToken),
     onApprove: ({ entry, actor }) => sendInvite(entry.email),
     onReject: ({ entry, actor }) => {},
     onComplete: ({ entry, user }) => {},
@@ -125,10 +149,26 @@ adapter has no grouped query.
   queue it.
 - Email sending is the host's job; the kit has no mailer.
 
+### Sending mail from `onJoin` safely
+
+`join` is public, so anyone can submit anyone's address. If `onJoin` sends mail, your domain mails
+whatever addresses a stranger types. Keep it a double opt-in confirmation, never a newsletter:
+
+- `onJoin` fires **once per email, ever**: joining again with the same address fires nothing, so
+  one address gets at most one message from the waitlist.
+- Send a fixed template whose only variable is the link with `statusToken`. Never echo
+  `additionalFields` or `source` into the mail: they are attacker-controlled text.
+- Treat the address as unconfirmed until the link is opened. Your confirmation page (or a server
+  route calling `auth.api.waitlistStatus({ query: { token } })`) is the proof; record it in your
+  own data if you need it, and only then send anything else.
+- Keep the rate limits below on, and see the production checklist for the proxy setup they need.
+
 ## Anti-abuse
 
 - **Honeypot:** a hidden form field (`website` by default, `honeypotField` to rename). A request
-  that fills it gets a normal-looking success, and nothing is stored or fired.
+  that fills it gets a normal-looking success, and nothing is stored or fired. The name is not
+  published by `/waitlist/fields`; if you rename it, pass the same name to
+  `<WaitlistForm honeypotField="..." />`.
 - **Rate limit:** `/waitlist/join` allows 5 requests per minute per IP and `/waitlist/status` 30.
   Change them with `rateLimit: { join: { window, max } }`, or turn them off with `rateLimit: false`.
   Better Auth's limiter only runs when the host enables it (`rateLimit: { enabled: true }`, on by

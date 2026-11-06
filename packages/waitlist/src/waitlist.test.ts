@@ -1,3 +1,4 @@
+import { createEmailVerificationToken } from 'better-auth/api'
 import { adminSinceField, policies } from '@admin-kit/core'
 import { describe, expect, it, vi } from 'vitest'
 import { waitlist } from './plugin'
@@ -22,17 +23,18 @@ async function withAdmin<const P extends ReturnType<typeof waitlist<any>>>(
 }
 
 describe('join and status', () => {
-  it('is idempotent per normalized email and fires onJoin once', async () => {
+  it('is idempotent per normalized email and fires onJoin once, with a status token', async () => {
     const onJoin = vi.fn()
     const h = await withAdmin(waitlist({ hooks: { onJoin } }))
 
     const first = await h.auth.api.waitlistJoin({ body: { email: '  Ada@Example.COM ' } })
     const again = await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
 
-    expect(first).toEqual({ status: 'pending', position: 1, alreadyJoined: false })
-    expect(again).toEqual({ status: 'pending', position: 1, alreadyJoined: true })
+    expect(first).toEqual({ ok: true })
+    expect(again).toEqual({ ok: true })
     expect(onJoin).toHaveBeenCalledTimes(1)
     expect(onJoin.mock.calls[0]![0].entry).toMatchObject({ email: 'ada@example.com', position: 1 })
+    expect(onJoin.mock.calls[0]![0].statusToken).toEqual(expect.any(String))
 
     const { total } = await h.auth.api.waitlistStats({ headers: h.adminHeaders })
     expect(total).toBe(1)
@@ -48,24 +50,88 @@ describe('join and status', () => {
       ),
     )
 
-    expect(results.filter((r) => !r.alreadyJoined)).toHaveLength(1)
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ ok: true })))
     expect(onJoin).toHaveBeenCalledTimes(1)
     const { total } = await h.auth.api.waitlistStats({ headers: h.adminHeaders })
     expect(total).toBe(1)
   })
 
-  it('assigns positions in join order and reports status by email', async () => {
+  it('answers join the same for a new, a known and a decided email', async () => {
     const h = await withAdmin(waitlist())
+    const raw = async (email: string) => {
+      const res = await h.post('/waitlist/join', { email })
+      return { status: res.status, body: await res.text() }
+    }
+    await raw('known@example.com')
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistReject({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    const known = await raw('KNOWN@example.com')
+    const fresh = await raw('fresh@example.com')
+
+    expect(known).toEqual(fresh)
+    expect(JSON.parse(known.body)).toEqual({ ok: true })
+  })
+
+  it('does not answer status for an email, so it cannot be used to enumerate', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'known@example.com' } })
+    const get = (query: string) =>
+      h.auth.handler(new Request(`${h.ORIGIN}/api/auth/waitlist/status?${query}`))
+
+    const known = await get('email=known@example.com')
+    const unknown = await get('email=unknown@example.com')
+
+    expect(known.status).toBe(401)
+    expect(unknown.status).toBe(401)
+    expect(await known.text()).toEqual(await unknown.text())
+  })
+
+  it('reports status and position to the holder of the token sent on join', async () => {
+    const tokens: Record<string, string> = {}
+    const h = await withAdmin(
+      waitlist({
+        hooks: { onJoin: ({ entry, statusToken }) => void (tokens[entry.email] = statusToken) },
+      }),
+    )
     await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
     await h.auth.api.waitlistJoin({ body: { email: 'b@example.com' } })
 
-    expect(await h.auth.api.waitlistStatus({ query: { email: 'B@example.com' } })).toEqual({
+    expect(await h.auth.api.waitlistStatus({ query: { token: tokens['b@example.com']! } })).toEqual(
+      { email: 'b@example.com', status: 'pending', position: 2 },
+    )
+
+    const [body, signature] = tokens['a@example.com']!.split('.')
+    const forged = `${body!.slice(0, -2)}xx.${signature}`
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: forged } }))).toBe(400)
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: 'nonsense' } }))).toBe(400)
+  })
+
+  it('refuses an expired token', async () => {
+    const tokens: string[] = []
+    const h = await withAdmin(
+      waitlist({
+        statusTokenExpiresIn: -1,
+        hooks: { onJoin: ({ statusToken }) => void tokens.push(statusToken) },
+      }),
+    )
+    await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: tokens[0]! } }))).toBe(400)
+  })
+
+  it('reports a signed-in user their own entry once their email is verified', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const unverified = await h.sessionFor('ada@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: unverified, query: {} }))).toBe(403)
+
+    await h.verifyEmail('ada@example.com')
+    expect(await h.auth.api.waitlistStatus({ headers: unverified, query: {} })).toMatchObject({
+      email: 'ada@example.com',
       status: 'pending',
-      position: 2,
     })
-    expect(
-      await statusOf(h.auth.api.waitlistStatus({ query: { email: 'nobody@example.com' } })),
-    ).toBe(404)
+    const stranger = await h.verifiedSessionFor('stranger@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: stranger, query: {} }))).toBe(404)
   })
 
   it('rejects an invalid email', async () => {
@@ -80,7 +146,7 @@ describe('join and status', () => {
     const res = await h.post('/waitlist/join', { email: 'bot@example.com', website: 'http://spam' })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ status: 'pending', alreadyJoined: false })
+    expect(await res.json()).toEqual({ ok: true })
     expect(onJoin).not.toHaveBeenCalled()
     expect((await h.auth.api.waitlistStats({ headers: h.adminHeaders })).total).toBe(0)
   })
@@ -192,6 +258,34 @@ describe('additional fields', () => {
     expect(await join({ plan: 'free' })).toBe(200)
   })
 
+  it('refuses a reference field on the public join, and keeps it out of the public form', async () => {
+    const h = await withAdmin(plugin())
+    const userId = (h.sqlite.prepare('SELECT id FROM user').get() as { id: string }).id
+
+    const res = await h.post('/waitlist/join', {
+      email: 'x@example.com',
+      plan: 'free',
+      orgId: userId,
+    })
+
+    expect(res.status).toBe(400)
+    expect((await h.auth.api.waitlistStats({ headers: h.adminHeaders })).total).toBe(0)
+    const { fields } = await h.auth.api.waitlistFields({})
+    expect(fields.map((field) => field.name)).not.toContain('orgId')
+    const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })
+    expect(config.fields.map((field) => field.name)).toContain('orgId')
+  })
+
+  it('refuses a required reference field at startup', () => {
+    expect(() =>
+      waitlist({
+        additionalFields: {
+          orgId: { type: 'string', required: true, references: { model: 'user' } },
+        },
+      }),
+    ).toThrow(/untrusted input/)
+  })
+
   it('describes the fields to the panel through the config endpoint', async () => {
     const h = await withAdmin(plugin())
     const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })
@@ -216,8 +310,9 @@ describe('public fields endpoint', () => {
     const h = await withAdmin(plugin())
     const response = await h.auth.api.waitlistFields({})
     expect(response.fields.map((field) => field.name)).toContain('plan')
-    expect(Object.keys(response).toSorted()).toEqual(['fields', 'honeypotField'])
-    expect(response.honeypotField).toBe('website')
+    // The honeypot name stays out: a bot that read it could skip the trap.
+    expect(Object.keys(response)).toEqual(['fields'])
+    expect(JSON.stringify(response)).not.toContain('website')
   })
 })
 
@@ -230,6 +325,7 @@ describe('relation to the user on sign-up', () => {
     await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
 
     await h.signUp('Ada@Example.com', 'Ada')
+    await h.verifyEmail('ada@example.com')
 
     const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
     const user = h.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('ada@example.com') as {
@@ -249,11 +345,70 @@ describe('relation to the user on sign-up', () => {
     await h.auth.api.waitlistJoin({ body: { email: 'eve@example.com' } })
 
     await h.signUp('eve@example.com')
+    await h.verifyEmail('eve@example.com')
 
     const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
     expect(entries[0]!.status).toBe('pending')
     expect(entries[0]!.userId).toEqual(expect.any(String))
     expect(onComplete).not.toHaveBeenCalled()
+  })
+
+  it('does not let an unverified sign-up take an approved entry', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'victim@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    // Anyone can sign up with the invitee's address; the email is not verified.
+    await h.signUp('victim@example.com', 'Attacker')
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'approved', userId: null })
+    expect(onComplete).not.toHaveBeenCalled()
+  })
+
+  it('does not link a pending entry to an unverified sign-up', async () => {
+    const h = await withAdmin(waitlist())
+    await h.auth.api.waitlistJoin({ body: { email: 'eve@example.com' } })
+    await h.signUp('eve@example.com')
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(entries[0]!.userId).toBeNull()
+  })
+
+  it('completes the entry when the verification link is followed', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+    await h.signUp('ada@example.com', 'Ada')
+    expect(onComplete).not.toHaveBeenCalled()
+
+    const context = await h.auth.$context
+    const token = await createEmailVerificationToken(context.secret, 'ada@example.com')
+    const verified = await h.auth.handler(
+      new Request(`${h.ORIGIN}/api/auth/verify-email?token=${token}`),
+    )
+    expect(verified.status).toBeLessThan(400)
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'completed', userId: expect.any(String) })
+    expect(onComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the old behaviour when the host opts out of requireVerifiedEmail', async () => {
+    const onComplete = vi.fn()
+    const h = await withAdmin(waitlist({ requireVerifiedEmail: false, hooks: { onComplete } }))
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    await h.signUp('ada@example.com')
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]!.status).toBe('completed')
+    expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
   it('ignores sign-ups that are not on the waitlist', async () => {
@@ -301,6 +456,48 @@ describe('admin access', () => {
 
     expect((await h.auth.api.waitlistStats({ headers: staff })).total).toBe(0)
     expect(await statusOf(h.auth.api.waitlistStats({ headers: other }))).toBe(403)
+  })
+
+  it('honours the admin plugin adminUserIds for a user without the admin role', async () => {
+    const h = await createHarness(waitlist(), {}, { adminUserIds: ['listed-admin'] })
+    const listed = await h.sessionFor('ops@example.com')
+    const other = await h.sessionFor('other@example.com')
+    // Give the signed-up user the id the admin plugin lists.
+    h.sqlite.exec('PRAGMA foreign_keys = OFF')
+    for (const table of ['session', 'account']) {
+      h.sqlite
+        .prepare(
+          `UPDATE ${table} SET userId = 'listed-admin' WHERE userId = (SELECT id FROM user WHERE email = ?)`,
+        )
+        .run('ops@example.com')
+    }
+    h.sqlite.prepare("UPDATE user SET id = 'listed-admin' WHERE email = ?").run('ops@example.com')
+
+    expect((await h.auth.api.waitlistStats({ headers: listed })).total).toBe(0)
+    expect(await statusOf(h.auth.api.waitlistStats({ headers: other }))).toBe(403)
+  })
+
+  it('reads the role fresh, so a demoted admin loses access despite the cookie cache', async () => {
+    const h = await createHarness(waitlist(), {
+      session: { cookieCache: { enabled: true, maxAge: 300 } },
+    })
+    await h.signUp('boss@example.com')
+    h.sqlite.prepare("UPDATE user SET role = 'admin' WHERE email = ?").run('boss@example.com')
+    const signIn = await h.post('/sign-in/email', {
+      email: 'boss@example.com',
+      password: h.PASSWORD,
+    })
+    const headers = new Headers({
+      cookie: signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; '),
+    })
+    expect((await h.auth.api.waitlistStats({ headers })).total).toBe(0)
+
+    h.sqlite.prepare("UPDATE user SET role = 'user' WHERE email = ?").run('boss@example.com')
+
+    expect(await statusOf(h.auth.api.waitlistStats({ headers }))).toBe(403)
   })
 })
 

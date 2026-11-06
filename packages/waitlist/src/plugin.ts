@@ -1,7 +1,7 @@
 import {
   type AdditionalFields,
   type BetterAuthCtx,
-  additionalFieldsValidator,
+  assertNoRequiredReferences,
   assertValidAccess,
   assertNoReservedFields,
   assertValidActions,
@@ -13,8 +13,10 @@ import {
   fromEndpoint,
   KitError,
   requireAdmin,
-  roleAdminCheck,
+  betterAuthAdminCheck,
   toApiError,
+  untrustedFieldsShape,
+  untrustedInputFields,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -30,6 +32,9 @@ import { MAX_LIMIT, createWaitlistService } from './service'
 
 const MAX_IDS = 500
 
+/** The user row as Better Auth's database hooks pass it. */
+type HostUserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
+
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const idsSchema = z.array(z.string().min(1)).min(1).max(MAX_IDS)
 
@@ -44,6 +49,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
   assertNoReservedFields(additionalFields, BASE_FIELDS)
+  assertNoRequiredReferences(additionalFields, 'the public /waitlist/join')
   assertValidActions(actions as never)
 
   const honeypotField = options.honeypotField ?? 'website'
@@ -58,11 +64,14 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     throw new Error('waitlist: pass either access or isAdmin, not both')
   }
   if (options.access) assertValidAccess(options.access)
-  const isAdmin = options.access ?? options.isAdmin ?? (roleAdminCheck(options.adminRoles) as never)
+  const isAdmin =
+    options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createWaitlistService<BetterAuthCtx>({
     host: betterAuthHost,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
+    requireVerifiedEmail: options.requireVerifiedEmail !== false,
+    statusTokenExpiresIn: options.statusTokenExpiresIn,
   })
 
   const sortable = [...BASE_FIELDS, ...Object.keys(additionalFields)] as [string, ...string[]]
@@ -71,7 +80,9 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     source: z.string().trim().min(1).max(100).optional(),
     locale: z.string().trim().min(1).max(35).optional(),
     [honeypotField]: z.string().max(500).optional(),
-    ...additionalFieldsValidator(additionalFields).shape,
+    // Reference fields are refused: the kit cannot check that an anonymous
+    // caller may point the entry at that organization or team.
+    ...untrustedFieldsShape(additionalFields),
   })
 
   /** Runs an admin endpoint body: 401/403 first, then the work, with kit errors mapped to HTTP. */
@@ -128,31 +139,31 @@ export const waitlist = <const F extends AdditionalFields = {}>(
           ],
 
     // Sign-up is the trigger: an entry with the new user's email links to the
-    // user, and an approved one completes.
+    // user, and an approved one completes. With `requireVerifiedEmail` (the
+    // default) that waits for a verified email, so the user update that marks
+    // the email verified is a trigger too.
     init(authContext: Parameters<typeof fromAuthContext>[0]) {
+      const linkUser = async (
+        user: HostUserRow,
+        context: Parameters<typeof fromAuthContext>[1],
+      ) => {
+        try {
+          await service.userSignedUp(fromAuthContext(authContext, context), {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            emailVerified: user.emailVerified === true,
+          })
+        } catch (error) {
+          authContext.logger.error('admin-kit: completing the waitlist entry failed', error)
+        }
+      }
       return {
         options: {
           databaseHooks: {
             user: {
-              create: {
-                async after(
-                  user: { id: string; email: string; name?: string | null },
-                  context: Parameters<typeof fromAuthContext>[1],
-                ) {
-                  try {
-                    await service.userSignedUp(fromAuthContext(authContext, context), {
-                      id: user.id,
-                      email: user.email,
-                      name: user.name,
-                    })
-                  } catch (error) {
-                    authContext.logger.error(
-                      'admin-kit: completing the waitlist entry failed',
-                      error,
-                    )
-                  }
-                },
-              },
+              create: { after: linkUser },
+              update: { after: linkUser },
             },
           },
         },
@@ -172,7 +183,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
             }
             const honeypot = rest[honeypotField]
             const fields = Object.fromEntries(
-              Object.keys(additionalFields)
+              Object.keys(untrustedInputFields(additionalFields))
                 .filter((name) => rest[name] !== undefined)
                 .map((name) => [name, rest[name]]),
             )
@@ -191,12 +202,26 @@ export const waitlist = <const F extends AdditionalFields = {}>(
         },
       ),
 
+      // Public, but it only answers someone who proved they own the email:
+      // the holder of the token `onJoin` received, or the signed-in user about
+      // their own email. It never takes an email to look up.
       waitlistStatus: createAuthEndpoint(
         '/waitlist/status',
-        { method: 'GET', query: z.object({ email: emailSchema }) },
+        { method: 'GET', query: z.object({ token: z.string().min(1).max(2000).optional() }) },
         async (c) => {
           try {
-            return c.json(await service.status(fromEndpoint(c), c.query.email))
+            const ctx = fromEndpoint(c)
+            const token = c.query?.token
+            if (token) return c.json(await service.status(ctx, { token }))
+            const user = await betterAuthHost.getUser(ctx)
+            if (!user) {
+              throw new KitError(
+                'UNAUTHORIZED',
+                'UNAUTHORIZED',
+                'Sign in or open the link from your email',
+              )
+            }
+            return c.json(await service.status(ctx, { user }))
           } catch (error) {
             return toApiError(error)
           }
@@ -204,9 +229,10 @@ export const waitlist = <const F extends AdditionalFields = {}>(
       ),
 
       // Public on purpose: the join form renders its inputs from this. It
-      // carries labels and types and the honeypot name, never actions or counts.
+      // carries labels and types, never actions, counts or the honeypot name
+      // (a bot that read it could skip the trap).
       waitlistFields: createAuthEndpoint('/waitlist/fields', { method: 'GET' }, (c) =>
-        c.json({ fields: describeFields(additionalFields), honeypotField }),
+        c.json({ fields: describeFields(untrustedInputFields(additionalFields)) }),
       ),
 
       waitlistConfig: createAuthEndpoint('/waitlist/config', { method: 'GET' }, (c) =>
