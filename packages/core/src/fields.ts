@@ -165,3 +165,43 @@ export function assertNoReservedFields(fields: AdditionalFields, reserved: reado
     }
   }
 }
+
+/**
+ * The fields untrusted input may set. A field with `references` holds a host
+ * model id (an organization, a team): the kit cannot check that the caller
+ * owns that id, so public and user requests may not set it. Only the host's
+ * own code (or an admin endpoint) writes it.
+ */
+export function untrustedInputFields(fields: AdditionalFields): AdditionalFields {
+  return Object.fromEntries(Object.entries(fields).filter(([, def]) => !def.references))
+}
+
+/**
+ * Validates the `additionalFields` part of an untrusted request body: the
+ * fields `untrustedInputFields` allows, and a `400` for any reference field
+ * that is sent anyway.
+ */
+export function untrustedFieldsShape(fields: AdditionalFields): Record<string, z.ZodType> {
+  const shape: Record<string, z.ZodType> = {
+    ...additionalFieldsValidator(untrustedInputFields(fields)).shape,
+  }
+  for (const [name, def] of Object.entries(fields)) {
+    if (def.references) {
+      shape[name] = z
+        .never({ error: `${name} references another record and cannot be set by this request` })
+        .optional()
+    }
+  }
+  return shape
+}
+
+/** Fails fast on a reference field that untrusted input would have to fill. */
+export function assertNoRequiredReferences(fields: AdditionalFields, endpoint: string) {
+  for (const [name, def] of Object.entries(fields)) {
+    if (def.references && def.required) {
+      throw new Error(
+        `additionalFields.${name} is required but references ${def.references.model}: ${endpoint} cannot accept a reference from untrusted input, so it could never be filled`,
+      )
+    }
+  }
+}

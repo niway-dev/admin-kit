@@ -129,8 +129,8 @@ const join = await anonymous.json('/api/auth/waitlist/join', {
   body: { email: visitorEmail, source: 'smoke' },
 })
 check(
-  'public waitlist join is pending',
-  join.status === 200 && join.body.status === 'pending',
+  'public waitlist join is accepted',
+  join.status === 200 && join.body.ok === true,
   JSON.stringify(join.body),
 )
 const list = await bossSignIn.json<{ entries: { id: string; email: string }[] }>(
@@ -146,7 +146,15 @@ check('admin approves the entry', approve.status === 200, JSON.stringify(approve
 const status = await anonymous.json(
   `/api/auth/waitlist/status?email=${encodeURIComponent(visitorEmail)}`,
 )
-check('public status is approved', status.body.status === 'approved', JSON.stringify(status.body))
+check('public status does not answer for an email', status.status === 401, String(status.status))
+const decidedList = await bossSignIn.json<{ entries: { email: string; status: string }[] }>(
+  `/api/auth/waitlist/list?search=${encodeURIComponent(visitorEmail)}`,
+)
+check(
+  'admin list shows the entry approved',
+  decidedList.body.entries?.find((item) => item.email === visitorEmail)?.status === 'approved',
+  JSON.stringify(decidedList.body),
+)
 
 // Early access: request, approve, revoke, and the gated route follows
 const adaUp = await ada.json('/api/auth/sign-up/email', {

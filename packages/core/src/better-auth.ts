@@ -1,7 +1,15 @@
 import type { AuthContext, GenericEndpointContext } from 'better-auth'
-import { APIError, getSessionFromCtx } from 'better-auth/api'
-import type { Filter, HostAdapter, HostUser, Logger, RecordQuery, RecordStore } from './host'
-import { KitError } from './host'
+import { APIError, getAuthoritativeSessionFromCtx, getSessionFromCtx } from 'better-auth/api'
+import type {
+  AdminCheck,
+  Filter,
+  HostAdapter,
+  HostUser,
+  Logger,
+  RecordQuery,
+  RecordStore,
+} from './host'
+import { KitError, roleAdminCheck } from './host'
 
 /**
  * What the Better Auth host needs to serve one operation. It is built from an
@@ -14,6 +22,10 @@ export type BetterAuthCtx = {
   request: Request | null
   /** Present when the operation runs inside an endpoint; needed to read the session. */
   endpoint: GenericEndpointContext | null
+  /** Better Auth's server secret, used to sign the kit's tokens. */
+  secret: string
+  /** The host's Better Auth options, e.g. to find the `admin` plugin's settings. */
+  options: AuthContext['options']
 }
 
 export function fromEndpoint(ctx: GenericEndpointContext): BetterAuthCtx {
@@ -22,6 +34,8 @@ export function fromEndpoint(ctx: GenericEndpointContext): BetterAuthCtx {
     logger: ctx.context.logger,
     request: ctx.request ?? null,
     endpoint: ctx,
+    secret: ctx.context.secret,
+    options: ctx.context.options,
   }
 }
 
@@ -34,6 +48,8 @@ export function fromAuthContext(
     logger: context.logger,
     request: endpoint?.request ?? null,
     endpoint,
+    secret: context.secret,
+    options: context.options,
   }
 }
 
@@ -75,24 +91,59 @@ function toDate(value: Date | string | number | null | undefined): Date | null {
 export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
   id: 'better-auth',
   store: storeFor,
-  async getUser(ctx): Promise<HostUser | null> {
+  async getUser(ctx, options): Promise<HostUser | null> {
     if (!ctx.endpoint) return null
-    const session = await getSessionFromCtx(ctx.endpoint)
+    const session = options?.authoritative
+      ? await getAuthoritativeSessionFromCtx(ctx.endpoint)
+      : await getSessionFromCtx(ctx.endpoint)
     if (!session) return null
-    const { id, email, name } = session.user
-    const { emailVerified } = session.user
-    const extra = session.user as { role?: string | null; adminSince?: Date | string | null }
+    // The session's copy of the user may come from the cookie cache, so a
+    // demoted admin or a changed email would linger until it expires. Role and
+    // verification are read from the user row on every call.
+    const user = await ctx.adapter.findOne<Record<string, unknown>>({
+      model: 'user',
+      where: [{ field: 'id', value: session.user.id }],
+    })
+    if (!user) return null
     return {
-      id,
-      email,
-      name,
-      emailVerified,
-      role: extra.role ?? null,
-      adminSince: toDate(extra.adminSince),
+      id: String(user.id),
+      email: String(user.email),
+      name: typeof user.name === 'string' ? user.name : null,
+      role: typeof user.role === 'string' ? user.role : null,
+      emailVerified: user.emailVerified === true,
+      adminSince: toDate(user.adminSince as Date | string | null | undefined),
     }
   },
+  secret: (ctx) => ctx.secret,
   request: (ctx) => ctx.request,
   logger: (ctx) => ctx.logger,
+}
+
+type AdminPluginOptions = { adminUserIds?: string[]; adminRoles?: string | string[] }
+
+/** The options of the Better Auth `admin` plugin, when the host registered it. */
+function adminPluginOptions(ctx: BetterAuthCtx): AdminPluginOptions | undefined {
+  const plugin = ctx.options.plugins?.find((candidate) => candidate.id === 'admin') as
+    | { options?: AdminPluginOptions }
+    | undefined
+  return plugin?.options
+}
+
+/**
+ * The default admin check on Better Auth. A user is an admin when their id is
+ * in the `admin` plugin's `adminUserIds`, or their role list contains one of
+ * `adminRoles` (the kit option, else the `admin` plugin's `adminRoles`, else
+ * `['admin']`). Anything else, including a missing role, is not an admin.
+ */
+export function betterAuthAdminCheck(adminRoles?: readonly string[]): AdminCheck<BetterAuthCtx> {
+  return (input) => {
+    const plugin = adminPluginOptions(input.ctx)
+    if (plugin?.adminUserIds?.includes(input.user.id)) return true
+    const pluginRoles =
+      typeof plugin?.adminRoles === 'string' ? plugin.adminRoles.split(',') : plugin?.adminRoles
+    const roles = (adminRoles ?? pluginRoles ?? ['admin']).map((role) => role.trim())
+    return roleAdminCheck(roles)(input)
+  }
 }
 
 /** Turns a `KitError` into the HTTP error Better Auth sends; rethrows anything else. */

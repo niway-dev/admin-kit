@@ -27,7 +27,7 @@ export type HostUser = {
 
 export type Filter = {
   field: string
-  operator?: 'eq' | 'ne' | 'in' | 'contains'
+  operator?: 'eq' | 'ne' | 'in' | 'contains' | 'lt' | 'lte' | 'gt' | 'gte'
   value: string | number | boolean | Date | null | string[]
 }
 
@@ -62,8 +62,14 @@ export interface HostAdapter<Ctx> {
   readonly id: string
   /** The model's store. `model` is the kit's logical model key. */
   store<Row>(ctx: Ctx, model: string): RecordStore<Row>
-  /** The signed-in user of this request, or null. */
-  getUser(ctx: Ctx): Promise<HostUser | null>
+  /**
+   * The signed-in user of this request, or null. The user record is read
+   * fresh, never from a session cache. `authoritative` also re-validates the
+   * session itself against the server-side store (admin checks need it).
+   */
+  getUser(ctx: Ctx, options?: { authoritative?: boolean }): Promise<HostUser | null>
+  /** The host's server secret, used to sign the kit's tokens. */
+  secret(ctx: Ctx): string
   request(ctx: Ctx): Request | null
   logger(ctx: Ctx): Logger
 }
@@ -100,7 +106,7 @@ export async function requireAdmin<Ctx>(
   ctx: Ctx,
   check: AdminCheck<Ctx> | AccessConfig,
 ): Promise<HostUser> {
-  const user = await host.getUser(ctx)
+  const user = await host.getUser(ctx, { authoritative: true })
   if (!user) throw new KitError('UNAUTHORIZED', 'UNAUTHORIZED', 'Sign in to continue')
   if (isAccessConfig(check)) {
     const result = await evaluateAccess(
