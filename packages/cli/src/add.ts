@@ -142,7 +142,7 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
     if (config.orm === 'drizzle' && existing === null && hostDeclaresAuthTables(io.cwd)) {
       // The host keeps the Better Auth tables in its own schema, so a second
       // file declaring `user` and `session` would clash. Hand over only the model.
-      const block = new RegExp(`export const ${addon.model} = [\\s\\S]*?\\n\\}\\);`).exec(
+      const block = new RegExp(`export const ${addon.model} = [\\s\\S]*?\\n\\}?\\);`).exec(
         generated,
       )?.[0]
       manual(io, null, `add the ${addon.label} table to your Drizzle schema`, block ?? generated)

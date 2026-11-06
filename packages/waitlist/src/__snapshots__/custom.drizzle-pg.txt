@@ -85,38 +85,50 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const early_list = pgTable("early_list", {
-  id: text("id").primaryKey(),
-  email_address: text("email_address").notNull().unique(),
-  source: text("source"),
-  locale: text("locale"),
-  status: text("status").default("pending").notNull(),
-  position: integer("position").notNull(),
-  account_id: text("account_id").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  plan: text("plan", { enum: ["free", "pro"] }).notNull(),
-  company: text("company"),
-  seats: integer("seats"),
-  newsletter: boolean("newsletter"),
-  invitedAt: timestamp("invited_at"),
-  orgId: text("org_id").references(() => user.id, { onDelete: "cascade" }),
-  joined_at: timestamp("joined_at").defaultNow().notNull(),
-  decidedAt: timestamp("decided_at"),
-});
+export const early_list = pgTable(
+  "early_list",
+  {
+    id: text("id").primaryKey(),
+    email_address: text("email_address").notNull().unique(),
+    source: text("source"),
+    locale: text("locale"),
+    status: text("status").default("pending").notNull(),
+    position: integer("position").notNull(),
+    account_id: text("account_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    plan: text("plan", { enum: ["free", "pro"] }).notNull(),
+    company: text("company"),
+    seats: integer("seats"),
+    newsletter: boolean("newsletter"),
+    invitedAt: timestamp("invited_at"),
+    orgId: text("org_id").references(() => session.id, { onDelete: "cascade" }),
+    joined_at: timestamp("joined_at").defaultNow().notNull(),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => [
+    index("early_list_status_position_idx").on(table.status, table.position),
+    index("early_list_source_idx").on(table.source),
+    index("early_list_locale_idx").on(table.locale),
+    index("early_list_position_idx").on(table.position),
+    index("early_list_account_id_idx").on(table.account_id),
+    index("early_list_joined_at_idx").on(table.joined_at),
+    index("early_list_decidedAt_idx").on(table.decidedAt),
+  ],
+);
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
-  early_listsByUserId: many(early_list, { relationName: "early_list_userId" }),
-  early_listsByOrgId: many(early_list, { relationName: "early_list_orgId" }),
+  early_lists: many(early_list),
 }));
 
-export const sessionRelations = relations(session, ({ one }) => ({
+export const sessionRelations = relations(session, ({ one, many }) => ({
   user: one(user, {
     fields: [session.userId],
     references: [user.id],
   }),
+  early_lists: many(early_list),
 }));
 
 export const accountRelations = relations(account, ({ one }) => ({
@@ -130,11 +142,9 @@ export const early_listRelations = relations(early_list, ({ one }) => ({
   user: one(user, {
     fields: [early_list.account_id],
     references: [user.id],
-    relationName: "early_list_userId",
   }),
-  org: one(user, {
+  session: one(session, {
     fields: [early_list.orgId],
-    references: [user.id],
-    relationName: "early_list_orgId",
+    references: [session.id],
   }),
 }));

@@ -78,18 +78,28 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const earlyAccess = pgTable("early_access", {
-  id: text("id").primaryKey(),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  feature: text("feature").notNull(),
-  status: text("status").default("pending").notNull(),
-  note: text("note"),
-  requestKey: text("request_key").notNull().unique(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  decidedAt: timestamp("decided_at"),
-});
+export const earlyAccess = pgTable(
+  "early_access",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    feature: text("feature").notNull(),
+    status: text("status").default("pending").notNull(),
+    note: text("note"),
+    requestKey: text("request_key").notNull().unique(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => [
+    index("earlyAccess_status_createdAt_idx").on(table.status, table.createdAt),
+    index("earlyAccess_userId_idx").on(table.userId),
+    index("earlyAccess_feature_idx").on(table.feature),
+    index("earlyAccess_createdAt_idx").on(table.createdAt),
+    index("earlyAccess_decidedAt_idx").on(table.decidedAt),
+  ],
+);
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

@@ -89,5 +89,10 @@ model EarlyAccess {
   decidedAt  DateTime?
 
   @@unique([requestKey])
+  @@index([status, createdAt], map: "earlyAccess_status_createdAt_idx")
+  @@index([userId])
+  @@index([feature])
+  @@index([createdAt])
+  @@index([decidedAt])
   @@map("earlyAccess")
 }

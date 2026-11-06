@@ -90,5 +90,12 @@ model WaitlistEntry {
   decidedAt DateTime?
 
   @@unique([email])
+  @@index([status, position], map: "waitlistEntry_status_position_idx")
+  @@index([source])
+  @@index([locale])
+  @@index([position])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([decidedAt])
   @@map("waitlistEntry")
 }

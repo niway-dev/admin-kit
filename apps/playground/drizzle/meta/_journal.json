@@ -29,6 +29,13 @@
       "when": 1793908620164,
       "tag": "0003_features",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1791782548648,
+      "tag": "0004_schema_indexes",
+      "breakpoints": true
     }
   ]
 }
