@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
+import { buildFontAssets } from './build/fonts.ts'
 import { stylexPlugin } from './build/stylex-plugin.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -12,6 +13,7 @@ export default defineConfig({
     'src/index.ts',
     'src/waitlist.ts',
     'src/early-access.ts',
+    'src/features.ts',
     'src/client.ts',
     'src/react.ts',
     'src/admin.ts',
@@ -24,13 +26,18 @@ export default defineConfig({
   clean: true,
   dts: { eager: true },
   // The private workspace packages are folded into the bundle: what gets
-  // published is ONE package, not seven. Real dependencies (better-auth,
-  // react) stay external as peers and are installed by the consumer.
-  noExternal: [/^@admin-kit\//],
+  // published is ONE package, not seven. So is the icon set (lucide-react,
+  // tree-shaken to the icons the panel uses): the host installs nothing for it.
+  // Real dependencies (better-auth, react) stay external and are installed by
+  // the consumer.
+  noExternal: [/^@admin-kit\//, /^lucide-react(\/|$)/],
+  // `platform: neutral` reads no `module` or `main` field, and lucide-react has
+  // no `exports` map, so it has to be told where its ES build is.
+  inputOptions: { resolve: { mainFields: ['module', 'main'] } },
   // StyleX is compiled here, once. The JS keeps hashed class names and the
   // matching rules are written to `dist/admin.css`, so a consumer imports a
   // plain stylesheet and needs no StyleX, Babel or PostCSS setup of its own.
-  plugins: [stylexPlugin({ rootDir: root })],
+  plugins: [stylexPlugin({ rootDir: root, fonts: buildFontAssets() })],
   hooks: {
     'build:done': () => {
       mkdirSync(join(here, 'dist'), { recursive: true })

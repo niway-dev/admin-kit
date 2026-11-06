@@ -2,48 +2,136 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import * as stylex from '@stylexjs/stylex'
 import { useState, type ReactNode } from 'react'
 import { usePortalContainer } from '../theme'
-import { color, font, radius, space } from '../tokens.stylex'
+import { color, font, layer, motion, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Button } from './button'
+import { Icon, type IconSource } from './icon'
+import { IconButton } from './icon-button'
+
+const transitionIn = {
+  transitionDuration: motion.slow,
+  transitionTimingFunction: motion.easeEntrance,
+} as const
 
 const styles = stylex.create({
-  backdrop: { position: 'fixed', inset: 0, zIndex: 50, backgroundColor: color.overlay },
+  backdrop: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: layer.dialog,
+    backgroundColor: color.scrim,
+    backdropFilter: 'blur(3px)',
+    opacity: { default: 1, '[data-starting-style]': 0, '[data-ending-style]': 0 },
+    transitionProperty: 'opacity',
+    transitionDuration: motion.base,
+    transitionTimingFunction: motion.easeOut,
+  },
   popup: {
     boxSizing: 'border-box',
     position: 'fixed',
-    zIndex: 51,
+    zIndex: layer.dialog,
     display: 'flex',
     flexDirection: 'column',
-    gap: space.lg,
-    backgroundColor: color.surface,
-    color: color.text,
-    boxShadow: `0 16px 48px ${color.shadow}`,
+    backgroundColor: color.surfaceCard,
+    color: color.textPrimary,
+    boxShadow: color.shadowOverlay,
     outline: 'none',
-    fontFamily: 'inherit',
+    fontFamily: font.core,
+    opacity: { default: 1, '[data-starting-style]': 0, '[data-ending-style]': 0 },
+    transitionProperty: 'opacity, transform',
+    ...transitionIn,
   },
   modal: {
     top: '50%',
     insetInlineStart: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 'min(440px, calc(100vw - 32px))',
+    maxWidth: 'calc(100vw - 32px)',
+    maxHeight: 'calc(100vh - 32px)',
+    overflowY: 'auto',
     padding: space.xl,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    transform: {
+      default: 'translate(-50%, -50%) scale(1)',
+      '[data-starting-style]': 'translate(-50%, -50%) scale(0.97)',
+      '[data-ending-style]': 'translate(-50%, -50%) scale(0.97)',
+    },
   },
+  modalWidth: (width: number) => ({ width }),
   drawer: {
     top: 0,
     bottom: 0,
     insetInlineEnd: 0,
-    width: 'min(440px, 100vw)',
-    padding: space.xl,
-    overflowY: 'auto',
+    maxWidth: '100vw',
+    // Rounded on the edge that faces the page, flush with the screen edge.
+    borderStartStartRadius: radius.xl,
+    borderEndStartRadius: radius.xl,
     borderInlineStartWidth: 1,
     borderInlineStartStyle: 'solid',
-    borderInlineStartColor: color.border,
+    borderInlineStartColor: color.borderSubtle,
+    transform: {
+      default: 'translateX(0)',
+      '[data-starting-style]': 'translateX(100%)',
+      '[data-ending-style]': 'translateX(100%)',
+    },
+    '@media (max-width: 480px)': { borderRadius: 0 },
   },
-  header: { display: 'flex', flexDirection: 'column', gap: space.xs },
-  footer: { display: 'flex', justifyContent: 'flex-end', gap: space.sm, flexWrap: 'wrap' },
-  title: { margin: 0, fontSize: font.xl, fontWeight: 600, lineHeight: 1.25 },
-  description: { margin: 0, color: color.textMuted, fontSize: font.md },
+  drawerWidth: (width: number) => ({ width }),
+  mark: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 36,
+    height: 36,
+    marginBlockEnd: space.lg,
+    borderRadius: radius.md,
+  },
+  markNeutral: { backgroundColor: color.surfaceSecondary, color: color.textPrimary },
+  markAccent: { backgroundColor: color.accentQuiet, color: color.textAccent },
+  markDanger: { backgroundColor: color.dangerQuiet, color: color.dangerText },
+  header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  drawerHeader: {
+    padding: '20px 24px 16px',
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: color.borderSubtle,
+  },
+  titles: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
+  title: {
+    margin: 0,
+    fontFamily: font.display,
+    fontSize: typeScale.title2Size,
+    fontWeight: weight.semibold,
+    lineHeight: typeScale.title2Line,
+    letterSpacing: typeScale.title2Tracking,
+  },
+  description: {
+    margin: 0,
+    fontSize: typeScale.bodySmSize,
+    lineHeight: typeScale.bodySmLine,
+    color: color.textSecondary,
+  },
+  body: { marginBlockStart: space.lg },
+  drawerBody: { flexGrow: 1, overflowY: 'auto', padding: space.xl },
+  footer: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginBlockStart: space.xl,
+  },
+  drawerFooter: {
+    marginBlockStart: 0,
+    padding: '16px 24px',
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: color.borderSubtle,
+  },
 })
+
+export type DialogTone = 'neutral' | 'accent' | 'danger'
+
+const MARK = {
+  neutral: styles.markNeutral,
+  accent: styles.markAccent,
+  danger: styles.markDanger,
+}
 
 type SurfaceProps = {
   open: boolean
@@ -52,6 +140,10 @@ type SurfaceProps = {
   description?: ReactNode
   children?: ReactNode
   footer?: ReactNode
+  /** Accessible name of the close button. Without it there is no button; Escape still closes. */
+  closeLabel?: string
+  /** Width in px. Defaults to 440 for a dialog and 400 for a drawer. */
+  width?: number
 }
 
 function Surface({
@@ -62,33 +154,73 @@ function Surface({
   description,
   children,
   footer,
-}: SurfaceProps & { variant: 'modal' | 'drawer' }) {
+  closeLabel,
+  width,
+  icon,
+  tone = 'neutral',
+}: SurfaceProps & { variant: 'modal' | 'drawer'; icon?: IconSource; tone?: DialogTone }) {
   const container = usePortalContainer()
+  const drawer = variant === 'drawer'
+  const close = closeLabel ? (
+    <BaseDialog.Close
+      render={<IconButton icon="x" label={closeLabel} size="sm" tooltip={false} />}
+    />
+  ) : null
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal container={container}>
         <BaseDialog.Backdrop {...stylex.props(styles.backdrop)} />
-        <BaseDialog.Popup {...stylex.props(styles.popup, styles[variant])}>
-          <div {...stylex.props(styles.header)}>
-            <BaseDialog.Title {...stylex.props(styles.title)}>{title}</BaseDialog.Title>
-            {description ? (
-              <BaseDialog.Description {...stylex.props(styles.description)}>
-                {description}
-              </BaseDialog.Description>
-            ) : null}
+        <BaseDialog.Popup
+          {...stylex.props(
+            styles.popup,
+            drawer
+              ? [styles.drawer, styles.drawerWidth(width ?? 400)]
+              : [styles.modal, styles.modalWidth(width ?? 440)],
+          )}
+        >
+          {!drawer && icon ? (
+            <div {...stylex.props(styles.mark, MARK[tone])}>
+              <Icon name={icon} size={20} />
+            </div>
+          ) : null}
+          <div {...stylex.props(styles.header, drawer && styles.drawerHeader)}>
+            <div {...stylex.props(styles.titles)}>
+              <BaseDialog.Title {...stylex.props(styles.title)}>{title}</BaseDialog.Title>
+              {description ? (
+                <BaseDialog.Description {...stylex.props(styles.description)}>
+                  {description}
+                </BaseDialog.Description>
+              ) : null}
+            </div>
+            {close}
           </div>
-          {children}
-          {footer ? <div {...stylex.props(styles.footer)}>{footer}</div> : null}
+          {children ? (
+            <div {...stylex.props(drawer ? styles.drawerBody : styles.body)}>{children}</div>
+          ) : drawer ? (
+            <div {...stylex.props(styles.drawerBody)} />
+          ) : null}
+          {footer ? (
+            <div {...stylex.props(styles.footer, drawer && styles.drawerFooter)}>{footer}</div>
+          ) : null}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
   )
 }
 
-/** A centered dialog. Focus is trapped and Escape closes it. */
-export const Dialog = (props: SurfaceProps) => <Surface variant="modal" {...props} />
+export type DialogProps = SurfaceProps & {
+  /** A 36px mark above the title. */
+  icon?: IconSource
+  tone?: DialogTone
+}
 
-/** A dialog docked to the end edge, for the detail of one row. */
+/**
+ * A centered dialog that scales in over a blurred scrim. Focus is trapped
+ * inside, Escape closes it and focus returns to what opened it.
+ */
+export const Dialog = (props: DialogProps) => <Surface variant="modal" {...props} />
+
+/** A dialog that slides in from the end edge, for the detail of one row. */
 export const Drawer = (props: SurfaceProps) => <Surface variant="drawer" {...props} />
 
 export type ConfirmDialogProps = {
@@ -98,7 +230,10 @@ export type ConfirmDialogProps = {
   description?: ReactNode
   confirmLabel: string
   cancelLabel: string
-  tone?: 'default' | 'danger'
+  tone?: 'default' | 'accent' | 'danger'
+  /** The mark above the title. A danger dialog defaults to a warning triangle. */
+  icon?: IconSource
+  closeLabel?: string
   /** The dialog stays open, with the button busy, until this settles. */
   onConfirm: () => void | Promise<void>
 }
@@ -111,6 +246,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   tone = 'default',
+  icon,
+  closeLabel,
   onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false)
@@ -129,6 +266,9 @@ export function ConfirmDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       title={title}
       description={description}
+      closeLabel={closeLabel}
+      icon={icon ?? (tone === 'danger' ? 'triangle-alert' : undefined)}
+      tone={tone === 'default' ? 'neutral' : tone}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
@@ -136,7 +276,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={tone === 'danger' ? 'danger' : 'primary'}
-            disabled={busy}
+            loading={busy}
             onClick={() => void confirm()}
           >
             {confirmLabel}

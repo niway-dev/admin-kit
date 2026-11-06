@@ -1,6 +1,12 @@
 // Framework-agnostic browser client for the kit's HTTP API.
 
-export type ApiError = { status: number; code: string; message: string }
+export type ApiError = {
+  status: number
+  code: string
+  message: string
+  /** Id of the access policy that denied the request (403 `POLICY_DENIED`). */
+  policy?: string
+}
 
 /** Every call resolves to `{ data }` or `{ error }`; it never throws on an HTTP error. */
 export type ApiResult<T> = { data: T; error: null } | { data: null; error: ApiError }
@@ -36,13 +42,14 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       // A non-JSON body (a proxy error page) is reported through the status below.
     }
     if (response.ok) return { data: json as T, error: null }
-    const body = (json ?? {}) as { code?: string; message?: string }
+    const body = (json ?? {}) as { code?: string; message?: string; policy?: unknown }
     return {
       data: null,
       error: {
         status: response.status,
         code: body.code ?? 'UNKNOWN',
         message: body.message ?? response.statusText,
+        ...(typeof body.policy === 'string' ? { policy: body.policy } : {}),
       },
     }
   }

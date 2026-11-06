@@ -37,16 +37,26 @@ function RootDocument() {
 
 function Shell() {
   const { data: session } = authClient.useSession()
-  // The panel is a full-width screen; every other page is a narrow column.
+  // The panel is a full-screen app with its own sidebar; every other page is a narrow column.
   const wide = useRouterState({ select: (state) => state.location.pathname === '/admin' })
 
+  if (wide) {
+    return (
+      <div className="app--bare">
+        <Outlet />
+      </div>
+    )
+  }
+
   return (
-    <div className={wide ? 'app app--wide' : 'app'}>
+    <div className="app">
       <header className="topbar">
         <Link to="/" className="brand">
           Admin Kit playground
         </Link>
         <Link to="/waitlist">Waitlist</Link>
+        <Link to="/early-access">Early access</Link>
+        <Link to="/labs">Labs</Link>
         <Link to="/admin">Admin</Link>
         {session ? null : (
           <>

@@ -2,6 +2,8 @@ node_modules
 dist
 .turbo
 .env*
+# The example documents its variables in a committed .env.example.
+!examples/**/.env.example
 .DS_Store
 *.tsbuildinfo
 
@@ -27,3 +29,6 @@ packages/admin-kit/LICENSE
 # Beads
 .beads/*
 !.beads/identity.toml
+
+# Agent worktrees
+.worktrees/

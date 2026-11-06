@@ -1,0 +1,19 @@
+node_modules
+dist
+.tanstack
+.output
+.env
+.env.*
+!.env.example
+
+# The SQLite database this app creates.
+local.db*
+
+# The packed @niway/admin-kit tarball, copied here by `bun run example:install`.
+vendor/
+
+# Not committed on purpose: the tarball is rebuilt on every pack, so its hash
+# (and the lockfile entry for it) changes every time. See README.md.
+bun.lock
+bun.lockb
+package-lock.json

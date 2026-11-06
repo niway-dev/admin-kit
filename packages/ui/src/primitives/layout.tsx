@@ -1,6 +1,9 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
-import { color, font, radius, space } from '../tokens.stylex'
+import { color, font, layer, radius, space, typeScale, weight } from '../tokens.stylex'
+import { Icon, type IconSource } from './icon'
+import { isSafeUrl, safeUrl } from '../url'
+import { shared } from './shared'
 
 const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', minWidth: 0 },
@@ -16,50 +19,167 @@ const styles = stylex.create({
   gapMd: { gap: space.md },
   gapLg: { gap: space.lg },
   gapXl: { gap: space.xl },
+  gapXxl: { gap: space.xxl },
   between: { justifyContent: 'space-between' },
   end: { justifyContent: 'flex-end' },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
     gap: space.md,
   },
   page: {
     boxSizing: 'border-box',
     minHeight: '100%',
     padding: space.xl,
-    backgroundColor: color.bg,
+    backgroundColor: color.surfacePage,
     '@media (max-width: 640px)': { padding: space.lg },
   },
-  padded: { padding: space.lg },
+  padded: { padding: space.xl },
   logo: { width: 32, height: 32, objectFit: 'contain', borderRadius: radius.sm },
+
   tile: {
     boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
-    gap: space.xs,
-    padding: space.lg,
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingBlock: 14,
+    paddingInline: space.lg,
+    margin: 0,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: color.border,
+    borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    backgroundColor: color.surfaceCard,
+    boxShadow: color.shadowXs,
+    color: color.textPrimary,
+    fontFamily: font.core,
+    textAlign: 'start',
+  },
+  tileButton: {
+    cursor: 'pointer',
+    width: '100%',
+    borderColor: { default: color.borderSubtle, ':hover': color.borderStrong },
+  },
+  // A selected tile takes a near-black border and ring, not the accent.
+  tileSelected: {
+    borderColor: { default: color.textPrimary, ':hover': color.textPrimary },
+    boxShadow: `0 0 0 1px ${color.textPrimary}`,
   },
   tileLabel: {
-    fontSize: font.xs,
-    color: color.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    fontSize: 12,
+    fontWeight: weight.medium,
+    lineHeight: 1.3,
+    color: color.textSecondary,
   },
-  tileValue: { fontSize: font.xxl, fontWeight: 600, lineHeight: 1.1 },
+  tileDot: { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: 'currentColor' },
+  dotNeutral: { color: color.neutral },
+  dotAccent: { color: color.accent },
+  dotPositive: { color: color.positive },
+  dotWarning: { color: color.warning },
+  dotDanger: { color: color.danger },
+  tileValue: {
+    fontFamily: font.mono,
+    fontSize: 24,
+    fontVariantNumeric: 'tabular-nums',
+    letterSpacing: '-0.02em',
+    lineHeight: 1.1,
+    color: color.textPrimary,
+  },
+
+  toolbar: {
+    position: 'fixed',
+    insetBlockEnd: space.xl,
+    insetInlineStart: '50%',
+    transform: 'translateX(-50%)',
+    zIndex: layer.toolbar,
+    boxSizing: 'border-box',
+    display: 'flex',
+    alignItems: 'center',
+    gap: space.sm,
+    maxWidth: 'calc(100vw - 32px)',
+    paddingBlock: space.sm,
+    paddingInlineStart: space.lg,
+    paddingInlineEnd: space.sm,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: color.borderStrong,
+    borderRadius: radius.lg,
+    backgroundColor: color.surfaceCard,
+    color: color.textPrimary,
+    boxShadow: color.shadowLg,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    whiteSpace: 'nowrap',
+  },
+  toolbarShift: (offset: number | string) => ({
+    insetInlineStart: `calc(50% + ${typeof offset === 'number' ? `${offset}px` : offset})`,
+  }),
+  separator: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginBlock: 2,
+    backgroundColor: color.borderSubtle,
+  },
+
+  nav: { display: 'flex', flexDirection: 'column', gap: space.xs, minWidth: 0 },
+  navTitle: {
+    margin: 0,
+    paddingInline: 10,
+    marginBlockEnd: space.xs,
+    fontSize: typeScale.microSize,
+    lineHeight: typeScale.microLine,
+    letterSpacing: typeScale.microTracking,
+    textTransform: 'uppercase',
+    fontWeight: weight.medium,
+    color: color.textSecondary,
+  },
+  item: {
+    boxSizing: 'border-box',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+    height: 32,
+    margin: 0,
+    paddingInline: 10,
+    borderWidth: 0,
+    borderRadius: radius.md,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    textAlign: 'start',
+    textDecoration: 'none',
+    cursor: 'pointer',
+    backgroundColor: { default: 'transparent', ':hover': color.surfaceSecondary },
+    color: { default: color.textSecondary, ':hover': color.textPrimary },
+    fontWeight: weight.regular,
+  },
+  // The current page is a quiet fill and the primary text color, not the accent.
+  itemActive: {
+    backgroundColor: { default: color.surfaceQuiet, ':hover': color.surfaceQuiet },
+    color: color.textPrimary,
+    fontWeight: weight.medium,
+  },
+  itemLabel: { flexGrow: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  itemBadge: {
+    fontSize: typeScale.captionSize,
+    fontVariantNumeric: 'tabular-nums',
+    color: color.textSecondary,
+    fontWeight: weight.regular,
+  },
 })
 
-type Gap = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+type Gap = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl'
 const gaps = {
   xs: styles.gapXs,
   sm: styles.gapSm,
   md: styles.gapMd,
   lg: styles.gapLg,
   xl: styles.gapXl,
+  xxl: styles.gapXxl,
 }
 
 type Plain = Omit<ComponentProps<'div'>, 'className' | 'style'>
@@ -119,14 +239,148 @@ export function Padded({ children, ...rest }: { children: ReactNode } & Plain) {
 }
 
 export function Logo({ src }: { src: string }) {
-  return <img src={src} alt="" {...stylex.props(styles.logo)} />
+  const safe = safeUrl(src)
+  if (!safe) return null
+  return <img src={safe} alt="" {...stylex.props(styles.logo)} />
 }
 
-export function StatTile({ label, value }: { label: ReactNode; value: ReactNode }) {
-  return (
-    <div {...stylex.props(styles.tile)}>
-      <span {...stylex.props(styles.tileLabel)}>{label}</span>
+export type StatTileProps = {
+  label: ReactNode
+  value: ReactNode
+  /** A 6px dot before the label, in the color of the status the tile counts. */
+  tone?: 'neutral' | 'accent' | 'positive' | 'warning' | 'danger'
+  /** Makes the tile a button, e.g. a filter. */
+  onClick?: () => void
+  /** For a tile that is a filter: whether it is the one in force. */
+  selected?: boolean
+}
+
+const DOT = {
+  neutral: styles.dotNeutral,
+  accent: styles.dotAccent,
+  positive: styles.dotPositive,
+  warning: styles.dotWarning,
+  danger: styles.dotDanger,
+}
+
+/** A number and what it counts. With `onClick` it is a toggle button. */
+export function StatTile({ label, value, tone, onClick, selected }: StatTileProps) {
+  const content = (
+    <>
+      <span {...stylex.props(styles.tileLabel)}>
+        {tone ? <span aria-hidden="true" {...stylex.props(styles.tileDot, DOT[tone])} /> : null}
+        {label}
+      </span>
       <span {...stylex.props(styles.tileValue)}>{value}</span>
+    </>
+  )
+  if (!onClick) return <div {...stylex.props(styles.tile)}>{content}</div>
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected ?? false}
+      {...stylex.props(
+        styles.tile,
+        styles.tileButton,
+        shared.transition,
+        shared.focusRing,
+        selected && styles.tileSelected,
+      )}
+    >
+      {content}
+    </button>
+  )
+}
+
+export type ToolbarProps = {
+  /** Accessible name of the toolbar, e.g. "Bulk actions". */
+  label: string
+  /**
+   * Moves the toolbar's center sideways from the middle of the viewport, e.g.
+   * half the width of a sidebar, so it sits over the content.
+   */
+  offset?: number | string
+  children: ReactNode
+}
+
+/**
+ * A surface that floats at the bottom of the screen with actions for the
+ * current selection. Mount it only while there is a selection.
+ */
+export function Toolbar({ label, offset, children }: ToolbarProps) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      {...stylex.props(styles.toolbar, offset !== undefined && styles.toolbarShift(offset))}
+    >
+      {children}
     </div>
+  )
+}
+
+/** A thin vertical rule between groups of toolbar actions. */
+export function ToolbarSeparator() {
+  return <span role="separator" aria-orientation="vertical" {...stylex.props(styles.separator)} />
+}
+
+/** The sidebar's list of links, with an optional quiet section title. */
+export function SidebarNav({
+  title,
+  'aria-label': ariaLabel,
+  children,
+}: {
+  title?: ReactNode
+  'aria-label'?: string
+  children: ReactNode
+}) {
+  return (
+    <nav aria-label={ariaLabel} {...stylex.props(styles.nav)}>
+      {title ? <p {...stylex.props(styles.navTitle)}>{title}</p> : null}
+      {children}
+    </nav>
+  )
+}
+
+export type SidebarItemProps = {
+  label: ReactNode
+  icon?: IconSource
+  /** A count or short text on the right. */
+  badge?: ReactNode
+  /** The current page: `aria-current="page"`, a quiet fill and the primary text color. */
+  active?: boolean
+  /** With `href` the item is a link; without it, a button. */
+  href?: string
+  onClick?: () => void
+}
+
+export function SidebarItem({ label, icon, badge, active, href, onClick }: SidebarItemProps) {
+  const props = stylex.props(
+    styles.item,
+    shared.transition,
+    shared.focusRing,
+    active && styles.itemActive,
+  )
+  const content = (
+    <>
+      {icon ? <Icon name={icon} size={16} /> : null}
+      <span {...stylex.props(styles.itemLabel)}>{label}</span>
+      {badge !== undefined && badge !== null ? (
+        <span {...stylex.props(styles.itemBadge)}>{badge}</span>
+      ) : null}
+    </>
+  )
+  if (href !== undefined && isSafeUrl(href)) {
+    return (
+      <a href={href} onClick={onClick} aria-current={active ? 'page' : undefined} {...props}>
+        {content}
+      </a>
+    )
+  }
+  return (
+    <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined} {...props}>
+      {content}
+    </button>
   )
 }

@@ -1,0 +1,149 @@
+import {
+  type AdditionalFields,
+  type AdminAction,
+  type AdminCheck,
+  type BetterAuthCtx,
+  type HookContext,
+  type HostUser,
+  type InferFields,
+  toDbField,
+} from '@admin-kit/core'
+
+/** The Better Auth schema key of the model. `schema` options are keyed by it. */
+export const EARLY_ACCESS_MODEL = 'earlyAccess'
+
+/**
+ * `pending → approved | rejected`, `approved → revoked`. `grant` is the admin's
+ * way to move any non-approved entry (or a person with no entry) to `approved`.
+ */
+export const EARLY_ACCESS_STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const
+export type EarlyAccessStatus = (typeof EARLY_ACCESS_STATUSES)[number]
+
+export const EARLY_ACCESS_TRANSITIONS = {
+  approve: { from: ['pending'], to: 'approved' },
+  reject: { from: ['pending'], to: 'rejected' },
+  revoke: { from: ['approved'], to: 'revoked' },
+  grant: { from: ['pending', 'rejected', 'revoked'], to: 'approved' },
+} as const satisfies Record<string, { from: readonly EarlyAccessStatus[]; to: EarlyAccessStatus }>
+export type EarlyAccessTransition = keyof typeof EARLY_ACCESS_TRANSITIONS
+
+/** The fields the kit owns. An `additionalFields` entry may not reuse these names. */
+export const EARLY_ACCESS_BASE_FIELDS = [
+  'id',
+  'userId',
+  'feature',
+  'status',
+  'note',
+  'requestKey',
+  'createdAt',
+  'decidedAt',
+] as const
+export type EarlyAccessBaseFieldName = (typeof EARLY_ACCESS_BASE_FIELDS)[number]
+
+/** Names a request body already uses (`grant` takes an `email`), so extra fields cannot either. */
+export const EARLY_ACCESS_RESERVED_FIELDS = [...EARLY_ACCESS_BASE_FIELDS, 'email'] as const
+
+export type EarlyAccessEntryBase<Feature extends string = string> = {
+  id: string
+  userId: string
+  feature: Feature
+  status: EarlyAccessStatus
+  /** Why the person asked, as they wrote it. */
+  note: string | null
+  /** `userId:feature`, unique: what makes a request idempotent under concurrency. */
+  requestKey: string
+  createdAt: Date
+  decidedAt: Date | null
+}
+
+export type EarlyAccessEntry<
+  F extends AdditionalFields = {},
+  Feature extends string = string,
+> = EarlyAccessEntryBase<Feature> & InferFields<F>
+
+type Hook<Payload> = (payload: Payload, ctx: HookContext) => void | Promise<void>
+
+export type EarlyAccessHooks<Entry> = {
+  /** A person asked for a feature (also fires for an auto-approved request). */
+  onRequest?: Hook<{ entry: Entry; user: HostUser }>
+  /** Approved by an admin, granted directly, or auto-approved (`actor` is then null). */
+  onApprove?: Hook<{ entry: Entry; actor: HostUser | null }>
+  onReject?: Hook<{ entry: Entry; actor: HostUser | null }>
+  onRevoke?: Hook<{ entry: Entry; actor: HostUser | null }>
+}
+
+export type AutoApprove<Feature extends string = string> =
+  | boolean
+  | ((input: { user: HostUser; feature: Feature }) => boolean | Promise<boolean>)
+
+export type EarlyAccessOptions<
+  Features extends readonly string[] = readonly string[],
+  F extends AdditionalFields = {},
+> = {
+  /** The named features people can ask for. Anything else is a type error and a 400. */
+  features: Features
+  /**
+   * Approve requests as they arrive: `true` for every feature, or a function
+   * that decides per user and feature. Default: an admin decides.
+   */
+  autoApprove?: AutoApprove<Features[number]>
+  /**
+   * Renames the model and its columns, Better Auth's `modelName` / `fields`
+   * convention. The API shape does not change, only the schema and queries.
+   */
+  schema?: {
+    earlyAccess?: {
+      modelName?: string
+      fields?: Partial<Record<EarlyAccessBaseFieldName | (keyof F & string), string>>
+    }
+  }
+  /** Extra typed fields: validated on request, stored, passed to hooks, listed in the panel. */
+  additionalFields?: F
+  hooks?: EarlyAccessHooks<EarlyAccessEntry<F, Features[number]>>
+  /** Named admin actions, rendered by the panel as buttons. */
+  actions?: AdminAction<EarlyAccessEntry<F, Features[number]>>[]
+  /** Replaces the default admin check (the `admin` role). */
+  isAdmin?: AdminCheck<BetterAuthCtx>
+  /** Roles that count as admin by default. Default: `['admin']`. */
+  adminRoles?: string[]
+}
+
+/** The schema contribution of the plugin, before the host's renames are applied. */
+export function buildSchema(additionalFields: AdditionalFields) {
+  const extra = Object.fromEntries(
+    Object.entries(additionalFields).map(([name, def]) => [name, toDbField(def)]),
+  )
+  return {
+    [EARLY_ACCESS_MODEL]: {
+      modelName: EARLY_ACCESS_MODEL,
+      fields: {
+        // The person's account. Deleting the user deletes their requests.
+        userId: {
+          type: 'string' as const,
+          required: true,
+          input: false,
+          references: { model: 'user', field: 'id', onDelete: 'cascade' as const },
+        },
+        feature: { type: 'string' as const, required: true },
+        status: {
+          type: 'string' as const,
+          required: true,
+          defaultValue: 'pending',
+          input: false,
+        },
+        note: { type: 'string' as const, required: false },
+        requestKey: { type: 'string' as const, required: true, unique: true, input: false },
+        ...extra,
+        createdAt: {
+          type: 'date' as const,
+          required: true,
+          input: false,
+          defaultValue: () => new Date(),
+        },
+        decidedAt: { type: 'date' as const, required: false, input: false },
+      },
+    },
+  }
+}
+
+export const requestKeyOf = (userId: string, feature: string) => `${userId}:${feature}`

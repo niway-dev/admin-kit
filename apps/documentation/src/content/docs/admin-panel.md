@@ -5,7 +5,7 @@ description: The static admin panel and the public components - one component, o
 
 The panel is **static and opinionated**: every app gets the same panel. It renders what the
 backend declares, so the only things you set in the UI are the app name, the logo, the accent
-color and the language. Customization (field names, extra typed fields, hooks, actions) lives in
+color, the theme and the language. Customization (field names, extra typed fields, hooks, actions) lives in
 the backend.
 
 ## Mount it
@@ -24,6 +24,10 @@ export function AdminRoute() {
       client={client}
       branding={{ appName: 'Acme admin', logoUrl: '/logo.svg', accent: '#e11d48' }}
       locale="es"
+      theme="system"
+      user={{ name: 'Ada', email: 'ada@example.com' }}
+      backHref="/"
+      signInHref="/sign-in"
     />
   )
 }
@@ -33,11 +37,30 @@ That is the whole integration. The panel can be mounted on any route; the person
 be an admin of the backend. Without a session it explains that (401), and for a signed-in
 non-admin it says so (403), instead of showing an empty page.
 
-| Prop       | What                                                                          |
-| ---------- | ----------------------------------------------------------------------------- |
-| `client`   | From `createAdminKitClient()`. The panel talks to the backend only through it |
-| `branding` | `appName`, `logoUrl`, `accent` (any CSS color). All optional                  |
-| `locale`   | `en` or `es`. Default `en`                                                    |
+| Prop         | What                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| `client`     | From `createAdminKitClient()`. The panel talks to the backend only through it |
+| `branding`   | `appName`, `logoUrl`, `accent` (any CSS color). All optional                  |
+| `locale`     | `en` or `es`. Default `en`                                                    |
+| `theme`      | `system` (default), `light` or `dark`. Forces a scheme for the panel only     |
+| `backHref`   | Where the sidebar's "Back to app" button goes. Hidden without it              |
+| `signInHref` | Where "Sign in" goes on the signed-out screen. Hidden without it              |
+| `user`       | `{ name?, email }` of the signed-in admin, shown at the bottom of the sidebar |
+
+`logoUrl`, `backHref` and `signInHref` are checked before they are rendered. Only `http:`, `https:`
+and relative URLs (`/logo.svg`, `./back`) are used; a `javascript:`, `data:` or protocol-relative
+(`//host`) value is ignored, so the logo falls back to the app's initial and the button is not
+shown. Still, pass values you control, not user input.
+
+The panel is a full-screen app with a sidebar (one entry per installed add-on, with its pending
+count), so mount it on a route without your own page chrome. Below 900px the sidebar becomes a
+top bar.
+
+## Demo data
+
+The playground ships a dev-only seed. From `apps/playground` run `bun run seed` to add about 80
+waitlist entries and 24 early-access requests to its local SQLite database. It is safe to run
+twice.
 
 ## No styling setup
 
@@ -65,8 +88,11 @@ done: no StyleX, Babel or PostCSS plugin in your build.
 
 ## What it shows
 
-One section per add-on the backend has installed. The panel asks the backend, and a section whose
-add-on is not installed does not appear. Today that is the **waitlist**:
+One sidebar entry per add-on the backend has installed, each with its pending count. The panel
+asks the backend, and a section whose add-on is not installed does not appear. If no add-on is
+installed, it shows how to install one. There are two sections.
+
+### Waitlist
 
 - stats per status, status tabs, search, source and language filters, sorting and paging, all
   done by the backend;
@@ -74,6 +100,11 @@ add-on is not installed does not appear. Today that is the **waitlist**:
 - a button per declared `actions` entry, on each row and (when `bulk: true`) on a selection,
   always behind a confirmation and always ending in a toast with the result;
 - a detail drawer for one entry, and approve / reject per row or in bulk.
+
+### Early access
+
+- requests by feature, status and search, filtered in the panel from the list the backend returns;
+- approve, reject and (for approved requests) revoke, per row or on a selection, always behind a confirmation.
 
 Add a field or an action in the backend and it shows up here with no UI code. Everything is
 keyboard accessible, with a visible focus ring.
@@ -95,8 +126,7 @@ import '@niway/admin-kit/admin.css'
   and shows the person's place in line. It reads the fields from the public
   `GET /waitlist/fields` endpoint.
 - `<EarlyAccessButton feature="..." />` asks for access to one named feature and shows where the
-  request stands. It renders nothing when the backend has no early-access add-on. The add-on itself
-  is not part of this release yet; the button is written against the contract its client will
-  implement.
+  request stands. It renders nothing when the backend has no [early-access](/early-access/)
+  add-on. For your own gating logic, use the `useEarlyAccess(feature)` hook.
 
 Both components use the same `admin.css`.

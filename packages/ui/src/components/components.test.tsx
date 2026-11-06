@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import type { WaitlistApi } from '@admin-kit/waitlist/client'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EarlyAccessApi } from '../client'
 import { AdminKitProvider } from '../context'
+import { createUseEarlyAccess, useEarlyAccess } from '../use-early-access'
 import { EarlyAccessButton } from './early-access-button'
 import { WaitlistForm } from './waitlist-form'
 
@@ -112,11 +113,15 @@ describe('WaitlistForm', () => {
   })
 })
 
-function earlyAccessApi(status: 'none' | 'pending' | 'approved' | 'rejected') {
+// The button only calls `status` and `request`, so the double implements just those.
+function earlyAccessApi(status: 'none' | 'pending' | 'approved' | 'rejected' | 'revoked') {
   return {
     status: vi.fn(() => ok({ status })),
-    request: vi.fn(() => ok({ status: 'pending' as const })),
-  } satisfies EarlyAccessApi
+    request: vi.fn(() => ok({ status: 'pending' as const, alreadyRequested: false })),
+  } as unknown as EarlyAccessApi & {
+    status: ReturnType<typeof vi.fn>
+    request: ReturnType<typeof vi.fn>
+  }
 }
 
 describe('EarlyAccessButton', () => {
@@ -141,8 +146,86 @@ describe('EarlyAccessButton', () => {
     expect(await screen.findByRole('button', { name: 'You have early access' })).toBeTruthy()
   })
 
+  it('tells a person whose access was revoked that it ended', async () => {
+    render(
+      <EarlyAccessButton
+        feature="new-editor"
+        client={{ earlyAccess: earlyAccessApi('revoked') }}
+      />,
+    )
+    const ended = await screen.findByRole('button', { name: 'Your early access ended' })
+    expect((ended as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('renders nothing without an early-access client', () => {
     const { container } = render(<EarlyAccessButton feature="new-editor" client={{}} />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('useEarlyAccess', () => {
+  it('reports loading, then access once the request is approved', async () => {
+    const earlyAccess = earlyAccessApi('approved')
+    const { result } = renderHook(() => useEarlyAccess('new-editor', { client: { earlyAccess } }))
+
+    expect(result.current).toMatchObject({ status: 'loading', loading: true, hasAccess: false })
+    await waitFor(() => expect(result.current.hasAccess).toBe(true))
+    expect(earlyAccess.status).toHaveBeenCalledWith('new-editor')
+    expect(result.current).toMatchObject({ status: 'approved', loading: false })
+  })
+
+  it('denies access for every state other than approved', async () => {
+    for (const status of ['none', 'pending', 'rejected', 'revoked'] as const) {
+      const { result, unmount } = renderHook(() =>
+        useEarlyAccess('new-editor', { client: { earlyAccess: earlyAccessApi(status) } }),
+      )
+      await waitFor(() => expect(result.current.status).toBe(status))
+      expect(result.current.hasAccess, status).toBe(false)
+      unmount()
+    }
+  })
+
+  it('denies access without a client, and when the status call fails', async () => {
+    const none = renderHook(() => useEarlyAccess('new-editor', { client: {} }))
+    expect(none.result.current).toMatchObject({ status: 'unavailable', hasAccess: false })
+
+    const failing = {
+      status: vi.fn(() =>
+        Promise.resolve({ data: null, error: { status: 401, code: 'UNAUTHORIZED', message: 'x' } }),
+      ),
+    } as unknown as EarlyAccessApi
+    const signedOut = renderHook(() =>
+      useEarlyAccess('new-editor', { client: { earlyAccess: failing } }),
+    )
+    await waitFor(() => expect(signedOut.result.current.status).toBe('unavailable'))
+    expect(signedOut.result.current.hasAccess).toBe(false)
+  })
+
+  it('requests access and shows the answer', async () => {
+    const earlyAccess = earlyAccessApi('none')
+    const { result } = renderHook(() => useEarlyAccess('new-editor', { client: { earlyAccess } }))
+    await waitFor(() => expect(result.current.status).toBe('none'))
+
+    await act(() => result.current.request())
+
+    expect(earlyAccess.request).toHaveBeenCalledWith('new-editor')
+    expect(result.current.status).toBe('pending')
+  })
+
+  it('reads the client from the provider and types the feature names it was built with', async () => {
+    const earlyAccess = earlyAccessApi('approved')
+    const useTyped = createUseEarlyAccess<{ features: readonly ['new-editor', 'dark-mode'] }>()
+    const { result } = renderHook(() => useTyped('dark-mode'), {
+      wrapper: ({ children }) => (
+        <AdminKitProvider client={{ earlyAccess }}>{children}</AdminKitProvider>
+      ),
+    })
+
+    await waitFor(() => expect(result.current.hasAccess).toBe(true))
+    // Type-only check, never called: an unknown feature name does not compile.
+    const rejectsUnknownFeature = () =>
+      // @ts-expect-error 'light-mode' is not one of the configured features
+      useTyped('light-mode')
+    expect(rejectsUnknownFeature).toBeTypeOf('function')
   })
 })

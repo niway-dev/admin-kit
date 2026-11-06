@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 // The tables Better Auth expects, plus the columns its `admin` plugin adds
 // (user.role/banned/banReason/banExpires, session.impersonatedBy). Timestamps
@@ -73,3 +73,45 @@ export const waitlistEntry = sqliteTable('waitlistEntry', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
 })
+
+// The kit's early-access model, as `auth generate` writes it for this host.
+// `requestKey` (`userId:feature`) is the unique key that makes a request idempotent.
+export const earlyAccess = sqliteTable('earlyAccess', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  feature: text('feature').notNull(),
+  status: text('status').notNull().default('pending'),
+  note: text('note'),
+  requestKey: text('request_key').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+})
+
+// The kit's features models, as `auth generate` writes them for this host. A
+// key has a state row only once an admin touches it; `featureGrant` holds one
+// row per person and key, an admin grant or the person's own Labs opt-in.
+export const featureState = sqliteTable('featureState', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  mode: text('mode').notNull().default('targeted'),
+  optInAllowed: integer('opt_in_allowed', { mode: 'boolean' }).notNull().default(false),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+export const featureGrant = sqliteTable(
+  'featureGrant',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    source: text('source').notNull(),
+    decidedBy: text('decided_by'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [uniqueIndex('featureGrant_userId_key_uidx').on(table.userId, table.key)],
+)

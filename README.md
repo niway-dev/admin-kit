@@ -28,4 +28,8 @@ bun run dev       # playground: http://localhost:3000
 bun run verify    # lint, format, build, types, tests: the CI gate
 ```
 
+**Try it in a real app:** [`examples/tanstack-start`](examples/tanstack-start) installs the packed package into a TanStack Start app (`bun run example:install`).
+
+**Going to production?** Follow the [production checklist](apps/documentation/src/content/docs/production-checklist.md): secrets, trusted origins, rate limiting, CSP, the admin role and more.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).

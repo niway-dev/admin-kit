@@ -9,12 +9,20 @@ export type Logger = {
   warn(message: string, ...details: unknown[]): void
 }
 
+import { evaluateAccess, isAccessConfig, type AccessConfig } from './policies'
+
 export type HostUser = {
   id: string
   email: string
   name?: string | null
+  /** Whether the identity provider verified the email. Missing means unverified. */
+  emailVerified?: boolean
   /** Comma-separated roles, the Better Auth `admin` plugin's convention. */
   role?: string | null
+  /** When the user became an admin; `null` or missing means not an admin. */
+  adminSince?: Date | null
+  /** Identity claims (for example SSO groups), when the identity adapter has them. */
+  claims?: Record<string, unknown>
 }
 
 export type Filter = {
@@ -46,6 +54,8 @@ export interface RecordStore<Row> {
    * transition (and its hook) happen exactly once under concurrent requests.
    */
   updateWhere(where: Filter[], patch: Record<string, unknown>): Promise<number>
+  /** Deletes every row matching `where` and returns how many were removed. */
+  deleteWhere(where: Filter[]): Promise<number>
 }
 
 export interface HostAdapter<Ctx> {
@@ -76,6 +86,8 @@ export class KitError extends Error {
     readonly status: KitErrorStatus,
     readonly code: string,
     message: string,
+    /** Extra fields for the HTTP error body, for example `{ policy }`. */
+    readonly details?: Record<string, string>,
   ) {
     super(message)
     this.name = 'KitError'
@@ -86,10 +98,23 @@ export class KitError extends Error {
 export async function requireAdmin<Ctx>(
   host: HostAdapter<Ctx>,
   ctx: Ctx,
-  check: AdminCheck<Ctx>,
+  check: AdminCheck<Ctx> | AccessConfig,
 ): Promise<HostUser> {
   const user = await host.getUser(ctx)
   if (!user) throw new KitError('UNAUTHORIZED', 'UNAUTHORIZED', 'Sign in to continue')
+  if (isAccessConfig(check)) {
+    const result = await evaluateAccess(
+      check,
+      { user, ctx, request: host.request(ctx) },
+      host.logger(ctx),
+    )
+    if (!result.granted) {
+      throw new KitError('FORBIDDEN', 'POLICY_DENIED', 'Access policy denied', {
+        policy: result.policy,
+      })
+    }
+    return user
+  }
   if (!(await check({ user, ctx }))) {
     throw new KitError('FORBIDDEN', 'NOT_AN_ADMIN', 'Admin access is required')
   }

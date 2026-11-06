@@ -15,11 +15,16 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Start',
-          items: [{ slug: 'index' }, { slug: 'getting-started' }, { slug: 'cli' }],
+          items: [
+            { slug: 'index' },
+            { slug: 'getting-started' },
+            { slug: 'production-checklist' },
+            { slug: 'cli' },
+          ],
         },
         {
           label: 'Add-ons',
-          items: [{ slug: 'waitlist' }],
+          items: [{ slug: 'waitlist' }, { slug: 'early-access' }, { slug: 'features' }],
         },
         {
           label: 'Interface',
