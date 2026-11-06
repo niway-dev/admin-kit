@@ -12,7 +12,7 @@ interface Job {
   needs?: string | string[]
   environment?: unknown
   permissions?: Record<string, string>
-  steps?: { uses?: string }[]
+  steps?: { uses?: string; run?: string }[]
 }
 interface Workflow {
   on?: { push?: { tags?: string[] } }
@@ -50,9 +50,9 @@ describe('workflows', () => {
     }
   })
 
-  it('never publishes to public npm', () => {
+  it('never publishes to GitHub Packages', () => {
     for (const file of files) {
-      expect(readFileSync(join(DIR, file), 'utf8')).not.toMatch(/registry\.npmjs\.org/)
+      expect(readFileSync(join(DIR, file), 'utf8')).not.toMatch(/npm\.pkg\.github\.com/)
     }
   })
 })
@@ -60,14 +60,23 @@ describe('workflows', () => {
 describe('release.yml', () => {
   const release = workflows.get('release.yml')
   const jobs = release?.jobs ?? {}
-  const publishers = Object.entries(jobs).filter(([, job]) => job.permissions?.packages === 'write')
+  const publishers = Object.entries(jobs).filter(
+    ([, job]) => job.permissions?.['id-token'] === 'write',
+  )
 
   it('publishes only from a v* tag push', () => {
     expect(release?.on?.push?.tags).toEqual(['v*'])
   })
 
-  it('has exactly one job holding packages: write', () => {
+  it('has exactly one job holding id-token: write', () => {
     expect(publishers).toHaveLength(1)
+  })
+
+  it('publishes to public npm with provenance, from the verified tarball', () => {
+    const text = readFileSync(join(DIR, 'release.yml'), 'utf8')
+    expect(text).toMatch(/registry\.npmjs\.org/)
+    expect(text).toMatch(/npm publish tarball\/\*\.tgz --provenance --access public/)
+    expect(text).toMatch(/bun pm pack/)
   })
 
   it('gates the publishing job behind an environment', () => {
@@ -84,12 +93,13 @@ describe('release.yml', () => {
     }
   })
 
-  it('keeps packages: write away from the job that installs dependencies', () => {
+  it('keeps id-token: write away from the job that installs dependencies', () => {
     for (const [name, job] of Object.entries(jobs)) {
       const installs = JSON.stringify(job.steps ?? []).includes('bun install')
-      expect(installs && job.permissions?.packages === 'write', `${name} installs and writes`).toBe(
-        false,
-      )
+      expect(
+        installs && job.permissions?.['id-token'] === 'write',
+        `${name} installs and signs`,
+      ).toBe(false)
     }
   })
 })
