@@ -752,16 +752,19 @@ describe('reference fields', () => {
   const withReference = () =>
     earlyAccess({
       features: FEATURES,
-      additionalFields: { teamId: { type: 'string', references: { model: 'user' } } },
+      // Not `user`: the model already references it through `userId`, and a second
+      // relation to one model is refused at startup.
+      additionalFields: { teamId: { type: 'string', references: { model: 'session' } } },
     })
 
   it('refuses a reference field on a user request but lets an admin grant set it', async () => {
     const h = await setup(withReference())
-    const bobId = h.idOf('bob@example.com')
+    const sessionId = (h.sqlite.prepare('SELECT id FROM session LIMIT 1').get() as { id: string })
+      .id
 
     const asked = await h.post(
       '/early-access/request',
-      { feature: 'alpha', teamId: bobId },
+      { feature: 'alpha', teamId: sessionId },
       { origin: h.ORIGIN, cookie: h.ada.get('cookie')! },
     )
     expect(asked.status).toBe(400)
@@ -769,9 +772,9 @@ describe('reference fields', () => {
 
     const granted = await h.auth.api.earlyAccessGrant({
       headers: h.adminHeaders,
-      body: { feature: 'alpha', email: 'ada@example.com', teamId: bobId } as never,
+      body: { feature: 'alpha', email: 'ada@example.com', teamId: sessionId } as never,
     })
-    expect(granted.entry).toMatchObject({ teamId: bobId })
+    expect(granted.entry).toMatchObject({ teamId: sessionId })
   })
 
   it('refuses a required reference field at startup', () => {
