@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
 import { color, font, layer, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
+import { isSafeUrl, safeUrl } from '../url'
 import { shared } from './shared'
 
 const styles = stylex.create({
@@ -238,7 +239,9 @@ export function Padded({ children, ...rest }: { children: ReactNode } & Plain) {
 }
 
 export function Logo({ src }: { src: string }) {
-  return <img src={src} alt="" {...stylex.props(styles.logo)} />
+  const safe = safeUrl(src)
+  if (!safe) return null
+  return <img src={safe} alt="" {...stylex.props(styles.logo)} />
 }
 
 export type StatTileProps = {
@@ -368,7 +371,7 @@ export function SidebarItem({ label, icon, badge, active, href, onClick }: Sideb
       ) : null}
     </>
   )
-  if (href !== undefined) {
+  if (href !== undefined && isSafeUrl(href)) {
     return (
       <a href={href} onClick={onClick} aria-current={active ? 'page' : undefined} {...props}>
         {content}
