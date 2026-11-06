@@ -102,7 +102,9 @@ describe('Features section', () => {
     expect(
       within(banner).getByRole('combobox', { name: 'Mode of bypass-login' }).textContent,
     ).toContain('Off for everyone')
-    expect(screen.getByRole('tab', { name: 'Features' })).toBeTruthy()
+    expect(
+      within(screen.getByRole('navigation')).getByRole('button', { name: 'Features' }),
+    ).toBeTruthy()
   })
 
   it('saves a new mode, keeping the opt-in switch as it was', async () => {
@@ -196,13 +198,13 @@ describe('Features section', () => {
 
   it('shows no section when the backend does not have the add-on (404)', async () => {
     panel(fakeApi({ config: vi.fn(() => failure(404)) }))
-    expect(await screen.findByText('Nothing is enabled yet')).toBeTruthy()
-    expect(screen.queryByRole('tab')).toBeNull()
+    expect(await screen.findByText('No add-ons installed')).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull()
   })
 
   it.each([
     [401, 'Sign in to continue'],
-    [403, 'Admin access is required'],
+    [403, 'You don’t have admin access'],
   ])('explains a %s instead of an empty panel', async (status, title) => {
     panel(fakeApi({ config: vi.fn(() => failure(status)) }))
     expect(await screen.findByText(title)).toBeTruthy()
@@ -212,6 +214,8 @@ describe('Features section', () => {
     panel(fakeApi(), 'es')
     const row = await rowOf('new-editor')
     expect(within(row).getByRole('button', { name: 'Gestionar personas' })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: 'Funciones' })).toBeTruthy()
+    expect(
+      within(screen.getByRole('navigation')).getByRole('button', { name: 'Funciones' }),
+    ).toBeTruthy()
   })
 })

@@ -1,46 +1,72 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
-import { color, font, space } from '../tokens.stylex'
+import { color, font, motion, space, typeScale, weight } from '../tokens.stylex'
+import { Icon, type IconSource } from './icon'
+import { shared } from './shared'
 
 const styles = stylex.create({
   list: {
     display: 'flex',
-    gap: space.xs,
+    gap: space.xl,
     overflowX: 'auto',
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
-    borderBottomColor: color.border,
+    borderBottomColor: color.borderSubtle,
   },
   tab: {
     boxSizing: 'border-box',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 7,
     margin: 0,
-    paddingBlock: space.sm,
-    paddingInline: space.md,
+    paddingBlock: 0,
+    paddingInline: 0,
+    paddingBlockEnd: 11,
     borderWidth: 0,
     borderBottomWidth: 2,
     borderStyle: 'solid',
     borderColor: 'transparent',
-    borderBottomColor: { default: 'transparent', '[data-active]': color.accent },
+    // The selected tab is marked in the text color, not the accent.
+    borderBottomColor: { default: 'transparent', '[data-active]': color.textPrimary },
     marginBottom: -1,
     backgroundColor: 'transparent',
-    color: { default: color.textMuted, ':hover': color.text, '[data-active]': color.text },
-    fontFamily: 'inherit',
-    fontSize: font.md,
-    fontWeight: 500,
+    color: {
+      default: color.textSecondary,
+      ':hover': color.textPrimary,
+      '[data-active]': color.textPrimary,
+    },
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    fontWeight: { default: weight.regular, '[data-active]': weight.medium },
     whiteSpace: 'nowrap',
     cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `2px solid ${color.accent}` },
-    outlineOffset: -2,
+    transitionProperty: 'color, border-color, box-shadow',
+    transitionDuration: motion.fast,
+    transitionTimingFunction: motion.easeOut,
+    borderRadius: 4,
+  },
+  count: {
+    fontSize: typeScale.captionSize,
+    fontWeight: weight.regular,
+    fontVariantNumeric: 'tabular-nums',
+    color: color.textSecondary,
   },
   panel: { outline: 'none' },
 })
 
-export type TabItem = { value: string; label: ReactNode }
+export type TabItem = {
+  value: string
+  label: ReactNode
+  /** A number shown after the label, e.g. how many rows the tab holds. */
+  count?: number | string
+  icon?: IconSource
+}
 
 /**
- * Tabs. Give `children` to render panels with `TabPanel`; leave it out when the
- * tabs only drive a filter and the content lives elsewhere.
+ * Tabs. Arrow keys move between them, Home and End jump to the ends. Give
+ * `children` to render panels with `TabPanel`; leave it out when the tabs only
+ * drive a filter and the content lives elsewhere.
  */
 export function Tabs({
   value,
@@ -59,8 +85,16 @@ export function Tabs({
     <BaseTabs.Root value={value} onValueChange={(next) => onValueChange(String(next))}>
       <BaseTabs.List aria-label={ariaLabel} {...stylex.props(styles.list)}>
         {items.map((item) => (
-          <BaseTabs.Tab key={item.value} value={item.value} {...stylex.props(styles.tab)}>
+          <BaseTabs.Tab
+            key={item.value}
+            value={item.value}
+            {...stylex.props(styles.tab, shared.focusRing)}
+          >
+            {item.icon ? <Icon name={item.icon} size={16} /> : null}
             {item.label}
+            {item.count !== undefined ? (
+              <span {...stylex.props(styles.count)}>{item.count}</span>
+            ) : null}
           </BaseTabs.Tab>
         ))}
       </BaseTabs.List>

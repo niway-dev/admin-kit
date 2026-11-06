@@ -1,82 +1,128 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
-import { color, font, radius, space } from '../tokens.stylex'
+import { color, font, radius, space, typeScale, weight } from '../tokens.stylex'
+import { Icon, type IconSource } from './icon'
+import { shared } from './shared'
+
+const pulse = stylex.keyframes({
+  '0%': { opacity: 1 },
+  '50%': { opacity: 0.45 },
+  '100%': { opacity: 1 },
+})
 
 const styles = stylex.create({
   badge: {
     display: 'inline-flex',
     alignItems: 'center',
+    gap: 5,
     boxSizing: 'border-box',
-    paddingBlock: 2,
+    height: 22,
     paddingInline: space.sm,
     borderRadius: radius.pill,
-    fontSize: font.xs,
-    fontWeight: 500,
-    lineHeight: 1.4,
+    fontFamily: font.core,
+    fontSize: typeScale.captionSize,
+    fontWeight: weight.medium,
+    lineHeight: 1,
     whiteSpace: 'nowrap',
   },
-  neutral: { backgroundColor: color.surfaceMuted, color: color.textMuted },
-  accent: {
-    backgroundColor: `color-mix(in srgb, ${color.accent} 14%, transparent)`,
-    // Pulled toward the text color so it stays readable on both schemes,
-    // whatever accent the host brands the panel with.
-    color: `color-mix(in srgb, ${color.accent} 65%, ${color.text})`,
+  neutral: { backgroundColor: color.neutralQuiet, color: color.neutral },
+  accent: { backgroundColor: color.accentQuiet, color: color.textAccent },
+  positive: { backgroundColor: color.positiveQuiet, color: color.positiveText },
+  warning: { backgroundColor: color.warningQuiet, color: color.warningText },
+  danger: { backgroundColor: color.dangerQuiet, color: color.dangerText },
+  dot: {
+    width: 6,
+    height: 6,
+    flexShrink: 0,
+    borderRadius: radius.pill,
+    backgroundColor: 'currentColor',
   },
-  success: {
-    backgroundColor: `color-mix(in srgb, ${color.success} 14%, transparent)`,
-    color: color.success,
-  },
-  warning: {
-    backgroundColor: `color-mix(in srgb, ${color.warning} 14%, transparent)`,
-    color: color.warning,
-  },
-  danger: {
-    backgroundColor: `color-mix(in srgb, ${color.danger} 14%, transparent)`,
-    color: color.danger,
-  },
+
   heading: {
     margin: 0,
-    color: color.text,
-    fontFamily: 'inherit',
-    fontWeight: 600,
-    lineHeight: 1.25,
+    color: color.textPrimary,
+    fontFamily: font.display,
+    fontWeight: weight.semibold,
   },
-  h1: { fontSize: font.xxl },
-  h2: { fontSize: font.xl },
-  h3: { fontSize: font.lg },
-  text: { margin: 0, fontFamily: 'inherit', lineHeight: 1.5 },
-  muted: { color: color.textMuted },
-  small: { fontSize: font.sm },
-  toneSuccess: { color: color.success },
-  toneDanger: { color: color.danger },
+  h1: {
+    fontSize: typeScale.title1Size,
+    lineHeight: typeScale.title1Line,
+    letterSpacing: typeScale.title1Tracking,
+  },
+  h2: {
+    fontSize: typeScale.title2Size,
+    lineHeight: typeScale.title2Line,
+    letterSpacing: typeScale.title2Tracking,
+  },
+  h3: {
+    fontSize: typeScale.title3Size,
+    lineHeight: typeScale.title3Line,
+    letterSpacing: typeScale.title3Tracking,
+  },
+
+  text: {
+    margin: 0,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
+    lineHeight: typeScale.bodySmLine,
+    color: color.textPrimary,
+  },
+  muted: { color: color.textSecondary },
+  small: { fontSize: typeScale.captionSize, lineHeight: typeScale.captionLine },
+  mono: { fontFamily: font.mono, fontVariantNumeric: 'tabular-nums' },
+  toneSuccess: { color: color.positiveText },
+  toneDanger: { color: color.dangerText },
+
   card: {
     boxSizing: 'border-box',
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: color.border,
+    borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    color: color.text,
+    backgroundColor: color.surfaceCard,
+    color: color.textPrimary,
+    boxShadow: color.shadowXs,
   },
+  cardInteractive: {
+    cursor: 'pointer',
+    borderColor: { default: color.borderSubtle, ':hover': color.borderStrong },
+    boxShadow: { default: color.shadowXs, ':hover': color.shadowSm },
+  },
+  cardElevated: { boxShadow: color.shadowMd },
+
   empty: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     gap: space.sm,
-    paddingBlock: space.xxl,
+    paddingBlock: 48,
     paddingInline: space.xl,
     textAlign: 'center',
   },
+  emptyCompact: { paddingBlock: space.xxl },
+  emptyMark: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 44,
+    height: 44,
+    marginBlockEnd: space.xs,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: color.borderSubtle,
+    borderRadius: radius.lg,
+    backgroundColor: color.surfaceSecondary,
+    color: color.textSecondary,
+  },
+  emptyBody: { maxWidth: 340, textWrap: 'pretty' },
+  emptyAction: { marginBlockStart: space.s3 },
+
   skeleton: {
     display: 'block',
     height: 14,
     borderRadius: radius.sm,
-    backgroundColor: color.surfaceMuted,
-    animationName: stylex.keyframes({
-      '0%': { opacity: 1 },
-      '50%': { opacity: 0.45 },
-      '100%': { opacity: 1 },
-    }),
+    backgroundColor: color.surfaceQuiet,
+    animationName: pulse,
     animationDuration: '1.4s',
     animationIterationCount: 'infinite',
     animationTimingFunction: 'ease-in-out',
@@ -84,10 +130,28 @@ const styles = stylex.create({
   },
 })
 
-export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+export type BadgeTone = 'neutral' | 'accent' | 'positive' | 'success' | 'warning' | 'danger'
 
-export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
-  return <span {...stylex.props(styles.badge, styles[tone])}>{children}</span>
+export type BadgeProps = {
+  /** `success` is another name for `positive`. */
+  tone?: BadgeTone
+  /** A 6px dot in the tone's color, before the text. */
+  dot?: boolean
+  /** A 12px icon before the text. */
+  icon?: IconSource
+  children: ReactNode
+}
+
+/** A small read-only status pill: a dark hue on a light tint of itself. */
+export function Badge({ tone = 'neutral', dot, icon, children }: BadgeProps) {
+  const key = tone === 'success' ? 'positive' : tone
+  return (
+    <span {...stylex.props(styles.badge, styles[key])}>
+      {dot ? <span aria-hidden="true" {...stylex.props(styles.dot)} /> : null}
+      {icon ? <Icon name={icon} size={12} /> : null}
+      {children}
+    </span>
+  )
 }
 
 export function Heading({ level = 2, children }: { level?: 1 | 2 | 3; children: ReactNode }) {
@@ -98,12 +162,16 @@ export function Heading({ level = 2, children }: { level?: 1 | 2 | 3; children: 
 export function Text({
   muted,
   small,
+  mono,
   tone,
   children,
   ...rest
 }: {
   muted?: boolean
+  /** The 13px caption size. */
   small?: boolean
+  /** Numbers, emails, IDs and keys. */
+  mono?: boolean
   tone?: 'success' | 'danger'
   children: ReactNode
 } & Omit<ComponentProps<'p'>, 'className' | 'style' | 'children'>) {
@@ -114,6 +182,7 @@ export function Text({
         styles.text,
         muted && styles.muted,
         small && styles.small,
+        mono && styles.mono,
         tone === 'success' && styles.toneSuccess,
         tone === 'danger' && styles.toneDanger,
       )}
@@ -123,28 +192,58 @@ export function Text({
   )
 }
 
-export function Card({ children, ...rest }: Omit<ComponentProps<'div'>, 'className' | 'style'>) {
+export function Card({
+  interactive,
+  elevated,
+  children,
+  ...rest
+}: {
+  /** Deepens the border on hover. Pair it with `onClick` or `role`. */
+  interactive?: boolean
+  elevated?: boolean
+} & Omit<ComponentProps<'div'>, 'className' | 'style'>) {
   return (
-    <div {...rest} {...stylex.props(styles.card)}>
+    <div
+      {...rest}
+      {...stylex.props(
+        styles.card,
+        shared.transition,
+        interactive && styles.cardInteractive,
+        elevated && styles.cardElevated,
+      )}
+    >
       {children}
     </div>
   )
 }
 
-export function EmptyState({
-  title,
-  description,
-  action,
-}: {
+export type EmptyStateProps = {
+  /** Shown in a neutral square above the title. */
+  icon?: IconSource
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
-}) {
+  /** Less padding, for a table or a card that is empty. */
+  compact?: boolean
+}
+
+export function EmptyState({
+  icon = 'sparkles',
+  title,
+  description,
+  action,
+  compact,
+}: EmptyStateProps) {
   return (
-    <div {...stylex.props(styles.empty)}>
+    <div {...stylex.props(styles.empty, compact && styles.emptyCompact)}>
+      <div {...stylex.props(styles.emptyMark)}>
+        <Icon name={icon} size={20} />
+      </div>
       <Heading level={3}>{title}</Heading>
-      {description ? <Text muted>{description}</Text> : null}
-      {action}
+      {description ? (
+        <p {...stylex.props(styles.text, styles.muted, styles.emptyBody)}>{description}</p>
+      ) : null}
+      {action ? <div {...stylex.props(styles.emptyAction)}>{action}</div> : null}
     </div>
   )
 }

@@ -1,7 +1,10 @@
 import { Select as BaseSelect } from '@base-ui/react/select'
 import * as stylex from '@stylexjs/stylex'
 import { usePortalContainer } from '../theme'
-import { color, font, radius, space } from '../tokens.stylex'
+import { color, font, layer, motion, radius, space, typeScale } from '../tokens.stylex'
+import { Icon } from './icon'
+import { useFieldInvalid } from './input'
+import { shared } from './shared'
 
 const styles = stylex.create({
   trigger: {
@@ -12,28 +15,36 @@ const styles = stylex.create({
     gap: space.sm,
     width: '100%',
     minWidth: 120,
-    minHeight: 36,
     margin: 0,
     paddingBlock: 0,
-    paddingInline: space.md,
+    paddingInline: 12,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: { default: color.borderStrong, ':focus-visible': color.accent },
     borderRadius: radius.md,
-    backgroundColor: color.surface,
-    color: color.text,
-    fontFamily: 'inherit',
-    fontSize: font.md,
+    backgroundColor: color.surfaceCard,
+    color: color.textPrimary,
+    fontFamily: font.core,
     lineHeight: 1.2,
-    cursor: 'pointer',
-    outline: { default: 'none', ':focus-visible': `1px solid ${color.accent}` },
-    opacity: { default: 1, ':disabled': 0.5 },
+    textAlign: 'start',
+    cursor: { default: 'pointer', ':disabled': 'not-allowed' },
+    opacity: { default: 1, ':disabled': 0.4 },
   },
-  small: { minHeight: 30, fontSize: font.sm },
+  md: { height: 36, fontSize: typeScale.bodySmSize },
+  sm: { height: 30, fontSize: typeScale.captionSize },
+  focus: {
+    outline: { default: 'none', ':focus-visible': '2px solid transparent' },
+    borderColor: {
+      default: color.borderSubtle,
+      ':hover:not(:disabled)': color.borderStrong,
+      ':focus-visible': color.borderAccent,
+    },
+    boxShadow: { default: null, ':focus-visible': color.focusRing },
+  },
+  invalid: { borderColor: { default: color.danger, ':hover:not(:disabled)': color.danger } },
   value: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  placeholder: { color: color.textMuted },
-  caret: { color: color.textMuted, fontSize: font.xs },
-  positioner: { zIndex: 60 },
+  placeholder: { color: color.textSecondary },
+  caret: { display: 'inline-flex', color: color.textTertiary },
+  positioner: { zIndex: layer.popover },
   popup: {
     boxSizing: 'border-box',
     minWidth: 'var(--anchor-width)',
@@ -42,27 +53,33 @@ const styles = stylex.create({
     padding: space.xs,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: color.border,
-    borderRadius: radius.md,
-    backgroundColor: color.surface,
-    color: color.text,
-    boxShadow: `0 8px 24px ${color.shadow}`,
+    borderColor: color.borderSubtle,
+    borderRadius: radius.lg,
+    backgroundColor: color.surfaceCard,
+    color: color.textPrimary,
+    boxShadow: color.shadowLg,
     outline: 'none',
+    opacity: { default: 1, '[data-starting-style]': 0, '[data-ending-style]': 0 },
+    transitionProperty: 'opacity',
+    transitionDuration: motion.base,
+    transitionTimingFunction: motion.easeOut,
   },
   item: {
     display: 'flex',
     alignItems: 'center',
     gap: space.sm,
-    paddingBlock: 6,
-    paddingInline: space.md,
-    borderRadius: radius.sm,
-    fontSize: font.md,
+    minHeight: 32,
+    boxSizing: 'border-box',
+    paddingInline: 10,
+    borderRadius: radius.md,
+    fontFamily: font.core,
+    fontSize: typeScale.bodySmSize,
     cursor: 'pointer',
     userSelect: 'none',
     outline: 'none',
-    backgroundColor: { default: 'transparent', '[data-highlighted]': color.surfaceHover },
+    backgroundColor: { default: 'transparent', '[data-highlighted]': color.surfaceQuiet },
   },
-  check: { width: 14, color: color.accent },
+  check: { display: 'inline-flex', width: 16, flexShrink: 0, color: color.textPrimary },
 })
 
 export type SelectOption = { value: string; label: string }
@@ -89,6 +106,7 @@ export function Select({
   ...rest
 }: SelectProps) {
   const container = usePortalContainer()
+  const invalid = useFieldInvalid()
   const current = options.find((option) => option.value === value)
   return (
     <BaseSelect.Root
@@ -99,12 +117,20 @@ export function Select({
     >
       <BaseSelect.Trigger
         aria-label={ariaLabel}
-        {...stylex.props(styles.trigger, size === 'sm' && styles.small)}
+        {...stylex.props(
+          styles.trigger,
+          shared.transition,
+          styles[size],
+          styles.focus,
+          invalid && styles.invalid,
+        )}
       >
         <span {...stylex.props(styles.value, !current && styles.placeholder)}>
           {current?.label ?? placeholder ?? ''}
         </span>
-        <BaseSelect.Icon {...stylex.props(styles.caret)}>▾</BaseSelect.Icon>
+        <BaseSelect.Icon {...stylex.props(styles.caret)}>
+          <Icon name="chevron-down" size={16} />
+        </BaseSelect.Icon>
       </BaseSelect.Trigger>
       <BaseSelect.Portal container={container}>
         <BaseSelect.Positioner sideOffset={4} {...stylex.props(styles.positioner)}>
@@ -117,7 +143,7 @@ export function Select({
                   {...stylex.props(styles.item)}
                 >
                   <BaseSelect.ItemIndicator {...stylex.props(styles.check)}>
-                    ✓
+                    <Icon name="check" size={14} />
                   </BaseSelect.ItemIndicator>
                   <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
                 </BaseSelect.Item>

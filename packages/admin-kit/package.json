@@ -76,6 +76,8 @@
     "@babel/core": "^7.29.0",
     "@babel/plugin-syntax-jsx": "^7.29.0",
     "@babel/plugin-syntax-typescript": "^7.29.0",
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
     "@stylexjs/babel-plugin": "^0.19.1",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.2.0",
@@ -83,6 +85,7 @@
     "@types/react-dom": "catalog:",
     "better-auth": "catalog:",
     "lightningcss": "^1.33.0",
+    "lucide-react": "^1.55.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tsdown": "catalog:"
