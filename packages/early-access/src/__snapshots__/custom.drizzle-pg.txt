@@ -85,41 +85,50 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const feature_access = pgTable("feature_access", {
-  id: text("id").primaryKey(),
-  account_id: text("account_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  feature_name: text("feature_name").notNull(),
-  status: text("status").default("pending").notNull(),
-  note: text("note"),
-  requestKey: text("request_key").notNull().unique(),
-  plan: text("plan", { enum: ["free", "pro"] }).notNull(),
-  company: text("company"),
-  seats: integer("seats"),
-  newsletter: boolean("newsletter"),
-  invitedAt: timestamp("invited_at"),
-  orgId: text("org_id").references(() => user.id, { onDelete: "cascade" }),
-  asked_at: timestamp("asked_at").defaultNow().notNull(),
-  decidedAt: timestamp("decided_at"),
-});
+export const feature_access = pgTable(
+  "feature_access",
+  {
+    id: text("id").primaryKey(),
+    account_id: text("account_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    feature_name: text("feature_name").notNull(),
+    status: text("status").default("pending").notNull(),
+    note: text("note"),
+    requestKey: text("request_key").notNull().unique(),
+    plan: text("plan", { enum: ["free", "pro"] }).notNull(),
+    company: text("company"),
+    seats: integer("seats"),
+    newsletter: boolean("newsletter"),
+    invitedAt: timestamp("invited_at"),
+    orgId: text("org_id").references(() => session.id, { onDelete: "cascade" }),
+    asked_at: timestamp("asked_at").defaultNow().notNull(),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => [
+    index("feature_access_status_asked_at_idx").on(
+      table.status,
+      table.asked_at,
+    ),
+    index("feature_access_account_id_idx").on(table.account_id),
+    index("feature_access_feature_name_idx").on(table.feature_name),
+    index("feature_access_asked_at_idx").on(table.asked_at),
+    index("feature_access_decidedAt_idx").on(table.decidedAt),
+  ],
+);
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
-  feature_accesssByUserId: many(feature_access, {
-    relationName: "feature_access_userId",
-  }),
-  feature_accesssByOrgId: many(feature_access, {
-    relationName: "feature_access_orgId",
-  }),
+  feature_accesss: many(feature_access),
 }));
 
-export const sessionRelations = relations(session, ({ one }) => ({
+export const sessionRelations = relations(session, ({ one, many }) => ({
   user: one(user, {
     fields: [session.userId],
     references: [user.id],
   }),
+  feature_accesss: many(feature_access),
 }));
 
 export const accountRelations = relations(account, ({ one }) => ({
@@ -133,11 +142,9 @@ export const feature_accessRelations = relations(feature_access, ({ one }) => ({
   user: one(user, {
     fields: [feature_access.account_id],
     references: [user.id],
-    relationName: "feature_access_userId",
   }),
-  org: one(user, {
+  session: one(session, {
     fields: [feature_access.orgId],
-    references: [user.id],
-    relationName: "feature_access_orgId",
+    references: [session.id],
   }),
 }));

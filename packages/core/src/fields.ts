@@ -12,7 +12,11 @@ export type FieldReference = {
   model: string
   /** The referenced column. Defaults to `id`. */
   field?: string
-  /** Defaults to `set null`: deleting the host row must not delete the entry. */
+  /**
+   * Defaults to `set null` for an optional field (deleting the host row must not
+   * delete the entry) and to `cascade` for a required one (a NOT NULL column
+   * cannot be nulled). A required field with `set null` is rejected.
+   */
   onDelete?: 'no action' | 'restrict' | 'cascade' | 'set null' | 'set default'
 }
 
@@ -66,13 +70,50 @@ export function toDbField(def: FieldDef): DbField {
     input: true,
   }
   if (def.references) {
+    const onDelete = def.references.onDelete ?? (def.required ? 'cascade' : 'set null')
+    if (def.required && onDelete === 'set null') {
+      throw new Error(
+        `additionalFields reference to "${def.references.model}": a required field cannot use onDelete "set null" ` +
+          `(the column is NOT NULL, so deleting the referenced row would fail). ` +
+          `Use "cascade" or "restrict", or make the field optional.`,
+      )
+    }
+    if (def.required && onDelete === 'set default') {
+      throw new Error(
+        `additionalFields reference to "${def.references.model}": "set default" needs a column default, which additionalFields cannot declare. ` +
+          `Use "cascade" or "restrict".`,
+      )
+    }
     field.references = {
       model: def.references.model,
       field: def.references.field ?? 'id',
-      onDelete: def.references.onDelete ?? 'set null',
+      onDelete,
     }
   }
   return field
+}
+
+/**
+ * Fails fast when a model would hold two foreign keys to the same host model.
+ * Better Auth's Prisma generator names the relation field after the target
+ * model and writes no relation name, so two references collapse into one
+ * invalid line (`user User? @relation(...) @relation(...)`). `taken` lists the
+ * models the kit already references itself.
+ */
+export function assertDistinctReferences(fields: AdditionalFields, taken: readonly string[]) {
+  const seen = new Set(taken)
+  for (const [name, def] of Object.entries(fields)) {
+    const model = def.references?.model
+    if (!model) continue
+    if (seen.has(model)) {
+      throw new Error(
+        `additionalFields.${name} references "${model}", which this model already references. ` +
+          `Better Auth's Prisma generator cannot emit two relations to one model (it writes no relation name). ` +
+          `Reference a different model, or store the id as a plain field without \`references\`.`,
+      )
+    }
+    seen.add(model)
+  }
 }
 
 const MAX_TEXT = 2000

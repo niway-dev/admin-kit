@@ -152,6 +152,27 @@ createdAt, decidedAt }`. `userId` references `user` and deletes the entry with t
 under concurrency, because Better Auth schemas have no composite unique index. Extra fields cannot
 reuse the kit's names (nor `email`).
 
+`references` on an extra field defaults to `onDelete: 'set null'` when optional and `cascade` when
+required. A required field with `set null` is rejected when the plugin is created (the column is
+NOT NULL). A model cannot reference the same host model twice, and `user` is taken by `userId`:
+Better Auth's Prisma generator writes no relation name, so two references would produce an invalid
+schema. Store the id as a plain field instead.
+
+### Table names and indexes
+
+The model key is `earlyAccess`. The physical table name depends on the generator:
+
+| Generator                                        | Table name     |
+| ------------------------------------------------ | -------------- |
+| `npx auth generate` for Drizzle and for Prisma   | `early_access` |
+| `npx auth migrate` (Kysely) and the test harness | `earlyAccess`  |
+| `schema.earlyAccess.modelName`                   | your own name  |
+
+The plugin declares indexes for what the panel filters and sorts by: `(status, createdAt)`,
+`userId`, `feature`, `createdAt` and `decidedAt` (plus the unique `requestKey`). They are part of
+the generated schema; copy them if you maintain the schema by hand. `stats` runs one indexed
+`COUNT` per status in parallel, because Better Auth's adapter has no grouped query.
+
 ### Hooks
 
 - `onApprove` fires for an admin approval, for a `grant` that changes an entry, and for an

@@ -29,16 +29,17 @@ model User {
 }
 
 model Session {
-  id             String   @id
-  expiresAt      DateTime
-  token          String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  ipAddress      String?
-  userAgent      String?
-  userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  impersonatedBy String?
+  id              String           @id
+  expiresAt       DateTime
+  token           String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  ipAddress       String?
+  userAgent       String?
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  impersonatedBy  String?
+  feature_accesss Feature_access[]
 
   @@unique([token])
   @@index([userId])
@@ -80,7 +81,7 @@ model Verification {
 model Feature_access {
   id           String    @id
   account_id   String
-  user         User      @relation(fields: [account_id], references: [id], onDelete: Cascade) @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [account_id], references: [id], onDelete: Cascade)
   feature_name String
   status       String    @default("pending")
   note         String?
@@ -91,9 +92,15 @@ model Feature_access {
   newsletter   Boolean?
   invitedAt    DateTime?
   orgId        String?
+  session      Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   asked_at     DateTime  @default(now())
   decidedAt    DateTime?
 
   @@unique([requestKey])
+  @@index([status, asked_at], map: "feature_access_status_asked_at_idx")
+  @@index([account_id])
+  @@index([feature_name])
+  @@index([asked_at])
+  @@index([decidedAt])
   @@map("feature_access")
 }

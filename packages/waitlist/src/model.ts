@@ -8,6 +8,7 @@ import {
   type EntryStatus,
   type InferFields,
   type LifecycleHooks,
+  assertDistinctReferences,
   toDbField,
 } from '@admin-kit/core'
 
@@ -115,6 +116,7 @@ export const DEFAULT_RATE_LIMIT = {
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
 export function buildSchema(additionalFields: AdditionalFields) {
+  assertDistinctReferences(additionalFields, ['user'])
   const extra = Object.fromEntries(
     Object.entries(additionalFields).map(([name, def]) => [name, toDbField(def)]),
   )
@@ -123,19 +125,20 @@ export function buildSchema(additionalFields: AdditionalFields) {
       modelName: WAITLIST_MODEL,
       fields: {
         email: { type: 'string' as const, required: true, unique: true },
-        source: { type: 'string' as const, required: false },
-        locale: { type: 'string' as const, required: false },
+        source: { type: 'string' as const, required: false, index: true },
+        locale: { type: 'string' as const, required: false, index: true },
         status: {
           type: 'string' as const,
           required: true,
           defaultValue: 'pending',
           input: false,
         },
-        position: { type: 'number' as const, required: true, input: false },
+        position: { type: 'number' as const, required: true, input: false, index: true },
         userId: {
           type: 'string' as const,
           required: false,
           input: false,
+          index: true,
           references: { model: 'user', field: 'id', onDelete: 'set null' as const },
         },
         ...extra,
@@ -143,10 +146,14 @@ export function buildSchema(additionalFields: AdditionalFields) {
           type: 'date' as const,
           required: true,
           input: false,
+          index: true,
           defaultValue: () => new Date(),
         },
-        decidedAt: { type: 'date' as const, required: false, input: false },
+        decidedAt: { type: 'date' as const, required: false, input: false, index: true },
       },
+      // The panel filters by status and sorts by position: one index serves the
+      // filtered list, and its `status` prefix serves the per-status counts.
+      indexes: [{ fields: ['status', 'position'] as [string, ...string[]] }],
     },
   }
 }
