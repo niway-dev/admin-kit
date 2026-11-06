@@ -87,8 +87,13 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 - `grant` adds someone directly by `userId` or `email`, with or without a prior request. Granting
   someone who is already approved changes nothing (`changed: false`).
 - `autoApprove: true` approves every request as it arrives. Pass a function to decide per user and
-  feature: `autoApprove: ({ user, feature }) => user.email.endsWith('@niway.dev')`. A rule that
-  throws is logged and the request stays `pending`.
+  feature: `autoApprove: ({ user, feature }) => user.emailVerified && user.email.endsWith('@niway.dev')`.
+  A rule that throws is logged and the request stays `pending`.
+- Auto-approval only applies to a user whose email is **verified**. Anyone can sign up with an
+  address on your domain, so an email check is only meaningful after verification. For an
+  unverified user the rule is not called and the request waits for an admin. Configure Better
+  Auth's email verification, or use `requireVerifiedEmail: false` only if every account's email is
+  trusted some other way.
 
 ## Endpoints
 
@@ -107,8 +112,10 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
 
 User endpoints answer `401` without a session. Admin endpoints answer `401` without a session and
-`403` for a signed-in non-admin; by default an admin is a user whose `role` contains `admin`.
-Change the roles with `adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
+`403` for a signed-in non-admin; by default an admin is a user listed in the `admin` plugin's
+`adminUserIds`, or whose `role` contains one of `adminRoles` (the kit option, else the `admin`
+plugin's, else `admin`), read fresh from the user row on every request. Change the roles with
+`adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
 listed entry carries a `user` with the account's id, email and name.
 
 ## Customize in the backend

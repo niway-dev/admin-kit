@@ -4,7 +4,6 @@ import {
   type HookContext,
   type HostAdapter,
   type HostUser,
-  type LifecycleHooks,
   type RecordStore,
   type Transition,
   ENTRY_STATUSES,
@@ -12,8 +11,15 @@ import {
   TRANSITIONS,
   fireHook,
   normalizeEmail,
+  signToken,
+  verifyToken,
 } from '@admin-kit/core'
-import { WAITLIST_MODEL, type WaitlistEntry } from './model'
+import {
+  DEFAULT_STATUS_TOKEN_EXPIRES_IN,
+  WAITLIST_MODEL,
+  type WaitlistEntry,
+  type WaitlistHooks,
+} from './model'
 
 type AnyEntry = WaitlistEntry<any>
 
@@ -27,7 +33,21 @@ export type JoinInput = {
   fields?: Record<string, unknown>
 }
 
-export type PublicStatus = { status: AnyEntry['status']; position: number }
+/**
+ * What `join` answers, always the same whether the email is new, already on
+ * the list or caught by the honeypot, so the endpoint reveals nothing about
+ * who is on the list.
+ */
+export type JoinResult = { ok: true }
+
+/** An entry's state, shown only to someone who proved they own the email. */
+export type PublicStatus = { email: string; status: AnyEntry['status']; position: number }
+
+/** How a caller proves they own the email whose status they ask for. */
+export type StatusProof = { token: string } | { user: HostUser }
+
+/** The `purpose` the status token is signed for. */
+export const STATUS_TOKEN_PURPOSE = 'admin-kit:waitlist-status:v1'
 
 export type ListQuery = {
   status?: AnyEntry['status']
@@ -52,8 +72,12 @@ export type ActionResult = { results: { id: string; ok: boolean; error?: string 
 
 export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
-  hooks: LifecycleHooks<AnyEntry>
+  hooks: WaitlistHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
+  /** Only a verified email links or completes an entry. Default: true. */
+  requireVerifiedEmail?: boolean
+  /** Lifetime of the status token handed to `onJoin`, in seconds. */
+  statusTokenExpiresIn?: number
 }
 
 const DEFAULT_LIMIT = 50
@@ -63,30 +87,43 @@ export const MAX_LIMIT = 200
  * The waitlist rules, written against the host adapter only. Admin checks are
  * the caller's job (the endpoint layer); this layer never reads a session.
  */
-export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConfig<Ctx>) {
+export function createWaitlistService<Ctx>({
+  host,
+  hooks,
+  actions,
+  requireVerifiedEmail = true,
+  statusTokenExpiresIn = DEFAULT_STATUS_TOKEN_EXPIRES_IN,
+}: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, WAITLIST_MODEL)
   const hookCtx = (ctx: Ctx): HookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
   })
 
-  async function join(
-    ctx: Ctx,
-    input: JoinInput,
-  ): Promise<PublicStatus & { alreadyJoined: boolean }> {
+  /** A signed token that proves the holder received mail for this entry. */
+  const statusTokenFor = (ctx: Ctx, entry: AnyEntry) =>
+    signToken(
+      host.secret(ctx),
+      STATUS_TOKEN_PURPOSE,
+      { entryId: entry.id, email: entry.email },
+      statusTokenExpiresIn,
+    )
+
+  /**
+   * Adds the email to the list. Idempotent per normalized email, and the
+   * answer is the same for a new email, a known one and a bot, so join cannot
+   * be used to learn who is on the list. `onJoin` fires once per email, ever.
+   */
+  async function join(ctx: Ctx, input: JoinInput): Promise<JoinResult> {
     const entries = store(ctx)
 
     // A human leaves the hidden field empty. Answer like a success so the bot
     // learns nothing, but store nothing and fire nothing.
-    if (input.honeypot) {
-      return { status: 'pending', position: (await entries.count()) + 1, alreadyJoined: false }
-    }
+    if (input.honeypot) return { ok: true }
 
     const email = normalizeEmail(input.email)
     const existing = await entries.findOne([{ field: 'email', value: email }])
-    if (existing) {
-      return { status: existing.status, position: existing.position, alreadyJoined: true }
-    }
+    if (existing) return { ok: true }
 
     const [last] = await entries.findMany({
       sortBy: { field: 'position', direction: 'desc' },
@@ -109,18 +146,45 @@ export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConf
       // A concurrent join with the same email won the unique index: join is idempotent.
       const winner = await entries.findOne([{ field: 'email', value: email }])
       if (!winner) throw error
-      return { status: winner.status, position: winner.position, alreadyJoined: true }
+      return { ok: true }
     }
 
-    await fireHook('onJoin', hooks.onJoin, { entry }, hookCtx(ctx))
-    return { status: entry.status, position: entry.position, alreadyJoined: false }
+    const statusToken = await statusTokenFor(ctx, entry)
+    await fireHook('onJoin', hooks.onJoin, { entry, statusToken }, hookCtx(ctx))
+    return { ok: true }
   }
 
-  async function status(ctx: Ctx, rawEmail: string): Promise<PublicStatus> {
-    const entry = await store(ctx).findOne([{ field: 'email', value: normalizeEmail(rawEmail) }])
-    if (!entry)
+  /**
+   * The state of one entry, for someone who proved they own its email: the
+   * holder of a status token (sent by the host from `onJoin`), or the
+   * signed-in user asking about their own email (verified, unless
+   * `requireVerifiedEmail` is off). Anyone else learns nothing.
+   */
+  async function status(ctx: Ctx, proof: StatusProof): Promise<PublicStatus> {
+    let entry: AnyEntry | null
+    if ('token' in proof) {
+      const claims = await verifyToken(host.secret(ctx), STATUS_TOKEN_PURPOSE, proof.token)
+      if (!claims?.entryId || !claims.email) {
+        throw new KitError(
+          'BAD_REQUEST',
+          'INVALID_STATUS_TOKEN',
+          'This link is invalid or has expired',
+        )
+      }
+      entry = await store(ctx).findOne([{ field: 'id', value: claims.entryId }])
+      if (entry && entry.email !== claims.email) entry = null
+    } else {
+      if (requireVerifiedEmail && proof.user.emailVerified !== true) {
+        throw new KitError('FORBIDDEN', 'EMAIL_NOT_VERIFIED', 'Verify your email first')
+      }
+      entry = await store(ctx).findOne([
+        { field: 'email', value: normalizeEmail(proof.user.email) },
+      ])
+    }
+    if (!entry) {
       throw new KitError('NOT_FOUND', 'NOT_ON_WAITLIST', 'This email is not on the waitlist')
-    return { status: entry.status, position: entry.position }
+    }
+    return { email: entry.email, status: entry.status, position: entry.position }
   }
 
   async function list(ctx: Ctx, query: ListQuery) {
@@ -206,10 +270,14 @@ export function createWaitlistService<Ctx>({ host, hooks, actions }: ServiceConf
   }
 
   /**
-   * Called when a user account is created. An entry with the same email links
-   * to the user; an approved one also completes (and fires `onComplete`).
+   * Called when a user account is created or updated. An entry with the same
+   * email links to the user; an approved one also completes (and fires
+   * `onComplete`). Nothing happens until the email is verified, unless
+   * `requireVerifiedEmail` is off: the address is only proof of identity once
+   * the person showed they receive mail there.
    */
   async function userSignedUp(ctx: Ctx, user: HostUser): Promise<void> {
+    if (requireVerifiedEmail && user.emailVerified !== true) return
     const entries = store(ctx)
     const entry = await entries.findOne([{ field: 'email', value: normalizeEmail(user.email) }])
     if (!entry) return

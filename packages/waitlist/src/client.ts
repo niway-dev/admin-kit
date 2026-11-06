@@ -6,7 +6,7 @@ import type {
 } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { waitlist } from './plugin'
-import type { DecisionResult, ActionResult, ListQuery, PublicStatus } from './service'
+import type { ActionResult, DecisionResult, JoinResult, ListQuery, PublicStatus } from './service'
 import type { WaitlistEntry } from './model'
 
 /**
@@ -35,8 +35,8 @@ export type WaitlistConfig = {
   actions: ActionDescriptor[]
 }
 
-/** What a join form needs to render itself: the inputs and the hidden bot trap. */
-export type WaitlistFields = { fields: FieldDescriptor[]; honeypotField: string }
+/** What a join form needs to render its inputs. */
+export type WaitlistFields = { fields: FieldDescriptor[] }
 
 export type WaitlistStats = { total: number } & Record<WaitlistEntry['status'], number>
 
@@ -49,8 +49,12 @@ export type WaitlistApi<E = WaitlistEntry> = ReturnType<typeof createWaitlistApi
 export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
   return {
     join: (body: { email: string; source?: string; locale?: string } & Record<string, unknown>) =>
-      http.post<PublicStatus & { alreadyJoined: boolean }>('/waitlist/join', body),
-    status: (email: string) => http.get<PublicStatus>('/waitlist/status', { email }),
+      http.post<JoinResult>('/waitlist/join', body),
+    /**
+     * The caller's own entry: pass the `token` from the link the host emailed
+     * on join, or call it signed in to ask about the account's own email.
+     */
+    status: (query: { token?: string } = {}) => http.get<PublicStatus>('/waitlist/status', query),
     fields: () => http.get<WaitlistFields>('/waitlist/fields'),
     config: () => http.get<WaitlistConfig>('/waitlist/config'),
     list: (query: ListQuery = {}) =>
