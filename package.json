@@ -35,6 +35,7 @@
     "test:watch": "vitest",
     "verify": "bun run check:ci && bun run build && bun run check-types && bun run check-types:scripts && bun run test",
     "prepare": "lefthook install",
+    "example:install": "bun scripts/example-install.ts",
     "check-types:scripts": "tsc --noEmit -p scripts/tsconfig.json"
   },
   "devDependencies": {
