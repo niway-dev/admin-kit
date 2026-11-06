@@ -1,14 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { createTwoFilesPatch } from 'diff'
+import { resolveInside } from './paths'
 import type { Io } from './types'
 
 /** A file the CLI wants to create (`before` is null) or change. */
 export type FileChange = { file: string; before: string | null; after: string }
 
 export function readIfExists(root: string, file: string): string | null {
+  // An unsafe path throws; only a file that is not there is `null`.
+  const path = resolveInside(root, file)
   try {
-    return readFileSync(join(root, file), 'utf8')
+    return readFileSync(path, 'utf8')
   } catch {
     return null
   }
@@ -45,7 +48,7 @@ export async function review(io: Io, changes: FileChange[]): Promise<ReviewResul
       result.declined.push(change.file)
       continue
     }
-    const target = join(io.cwd, change.file)
+    const target = resolveInside(io.cwd, change.file)
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, change.after)
     result.written.push(change.file)

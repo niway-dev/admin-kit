@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 // The tables Better Auth expects, plus the columns its `admin` plugin adds
@@ -58,32 +59,35 @@ export const verification = sqliteTable('verification', {
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
 })
 
-// The kit's waitlist model, in the shape the Better Auth schema generator
-// writes for this host. Column names are the defaults; `waitlist({ schema })`
-// renames them, and this file has to follow.
-export const waitlistEntry = sqliteTable('waitlistEntry', {
+// The two kit models, copied from the output of the Better Auth schema
+// generator (`auth generate`) for this host, which `admin-kit add` runs. The CLI
+// cannot run it here: it needs `export const auth = betterAuth(...)`, and this
+// app builds Better Auth in a factory. See README, "What the CLI did not do".
+export const waitlistEntry = sqliteTable('waitlist_entry', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
   source: text('source'),
   locale: text('locale'),
-  status: text('status').notNull().default('pending'),
+  status: text('status').default('pending').notNull(),
   position: integer('position').notNull(),
   userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
 })
 
-// The kit's early-access model. `requestKey` (`userId:feature`) is the unique
-// key that makes a request idempotent.
-export const earlyAccess = sqliteTable('earlyAccess', {
+export const earlyAccess = sqliteTable('early_access', {
   id: text('id').primaryKey(),
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   feature: text('feature').notNull(),
-  status: text('status').notNull().default('pending'),
+  status: text('status').default('pending').notNull(),
   note: text('note'),
   requestKey: text('request_key').notNull().unique(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
 })

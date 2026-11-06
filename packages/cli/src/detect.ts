@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, parse, relative, sep } from 'node:path'
 import type { Detection, Framework, Orm } from './types'
 
 const SKIP_DIRS = new Set([
@@ -111,5 +111,22 @@ export function detect(root: string): Detection | null {
     authFile: findFileCalling(root, 'betterAuth'),
     authClientFile: findFileCalling(root, 'createAuthClient'),
     srcDir: detectSrcDir(root, framework),
+  }
+}
+
+/** The `version` of `name` installed in node_modules, looking from `root` up to the filesystem root. */
+export function installedVersion(root: string, name: string): string | null {
+  let dir = root
+  for (;;) {
+    try {
+      const manifest = JSON.parse(
+        readFileSync(join(dir, 'node_modules', name, 'package.json'), 'utf8'),
+      ) as { version?: unknown }
+      return typeof manifest.version === 'string' ? manifest.version : null
+    } catch {
+      // Not here (or not readable JSON): keep looking upwards.
+    }
+    if (dir === parse(dir).root) return null
+    dir = dirname(dir)
   }
 }

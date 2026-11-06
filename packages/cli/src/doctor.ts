@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, parse } from 'node:path'
-import { ADDONS } from './addons'
+import { getAddon } from './addons'
 import { readIfExists } from './changes'
 import { CONFIG_FILE, readConfig } from './config'
 import { dependencyNames, readPackageJson } from './detect'
@@ -9,9 +9,19 @@ import { checkSchema, migrationCreatesTable, tableNameCandidates } from './schem
 import type { Io } from './types'
 
 type Status = 'ok' | 'fail' | 'warn' | 'skip'
-export type Check = { status: Status; name: string; detail?: string; fix?: string }
+export type Check = {
+  status: Status
+  name: string
+  detail?: string
+  fix?: string
+}
 
-const ICON: Record<Status, string> = { ok: '✓', fail: '✗', warn: '!', skip: '-' }
+const ICON: Record<Status, string> = {
+  ok: '✓',
+  fail: '✗',
+  warn: '!',
+  skip: '-',
+}
 
 const ok = (name: string, detail?: string): Check => ({
   status: 'ok',
@@ -30,7 +40,13 @@ function installedManifest(root: string, name: string): Record<string, unknown> 
   let dir = root
   for (;;) {
     const file = join(dir, 'node_modules', name, 'package.json')
-    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    if (existsSync(file)) {
+      try {
+        return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+      } catch {
+        return null
+      }
+    }
     if (dir === parse(dir).root) return null
     dir = dirname(dir)
   }
@@ -112,7 +128,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
   const clientSource = config.authClientFile ? readIfExists(io.cwd, config.authClientFile) : null
 
   for (const id of config.addons) {
-    const addon = ADDONS[id]
+    const addon = getAddon(id)
     if (!addon) {
       checks.push(fail(`add-on ${id}`, 'unknown to this CLI version'))
       continue
@@ -141,7 +157,11 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
     const schema = checkSchema(io.cwd, addon, config)
     const names = tableNameCandidates(addon, config).join(' / ')
     if (schema.status === 'unchecked') {
-      checks.push({ status: 'skip', name: `${label}: tables`, detail: schema.reason })
+      checks.push({
+        status: 'skip',
+        name: `${label}: tables`,
+        detail: schema.reason,
+      })
     } else if (schema.status === 'missing-table') {
       checks.push(
         fail(
@@ -187,7 +207,11 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
             'Add the Better Auth admin() plugin.',
           ),
     )
-    if (url) {
+    if (url && !/^https?:\/\//i.test(url)) {
+      checks.push(
+        fail(`${label}: admin endpoint protected`, `--url must be http(s)://..., got ${url}`),
+      )
+    } else if (url) {
       const target = `${url.replace(/\/$/, '')}/api/auth${addon.adminEndpoint}`
       try {
         const { status } = await io.fetch(target)
