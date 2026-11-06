@@ -64,7 +64,7 @@ streams are the shapes in the field. Better Auth 1.7.7 declares a `json` field t
 - `json` output per generator and dialect is unverified (SQLite `text`, pg `jsonb` expected); Phase D
   starts with that snapshot, with `text` plus kit-side serialization as the fallback.
 - One more table in the breaking 0.x release and in the uninstall migration (`DELETE FROM
-ak_audit_log WHERE addon = …`).
+  ak_audit_log WHERE addon = …`).
 
 ## Non-goals
 

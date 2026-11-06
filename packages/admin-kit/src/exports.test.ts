@@ -218,11 +218,9 @@ describe('public distribution', () => {
   it('references GitHub Packages nowhere in the repository', () => {
     // A regex, so this file does not contain the literal host it forbids.
     const githubPackages = /npm\.pkg\.github\.com/
-    const hits = repositoryFiles().filter((file) => {
-      // NIW2-305 changes the workflow; until then it still targets GitHub Packages.
-      if (file === join('.github', 'workflows', 'release.yml')) return false
-      return githubPackages.test(readFileSync(join(repoRoot, file), 'utf8'))
-    })
+    const hits = repositoryFiles().filter((file) =>
+      githubPackages.test(readFileSync(join(repoRoot, file), 'utf8')),
+    )
     expect(hits).toEqual([])
   })
 })

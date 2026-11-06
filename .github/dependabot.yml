@@ -1,0 +1,29 @@
+# Weekly, grouped, so the account's Actions minutes and the review queue are
+# spent once a week, not once per package.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci'
+
+  # Bun workspace: Dependabot's `bun` ecosystem reads bun.lock at the root.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'build(deps)'
+      prefix-development: 'build(deps-dev)'

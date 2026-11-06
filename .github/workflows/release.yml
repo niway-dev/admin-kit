@@ -1,41 +1,75 @@
-name: Publish to GitHub Packages 📦
+name: Publish to npm 📦
 
-# Publishes @niway/admin-kit PRIVATELY to GitHub Packages. There is no public
-# npm publish anywhere in this repository (ADR: private distribution).
+# Tier: release (tag). Publishes @niway/admin-kit to PUBLIC npm with provenance
+# (ADR 0901: the kit is public, AGPL-3.0-only).
 #
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
 # what ships is exactly the released commit. A version cannot be republished.
+#
+# Shape: `verify` (read-only, runs the repository code) builds the package and
+# packs it with `bun pm pack`, which resolves the `catalog:` ranges that
+# `npm pack` would leave in the published manifest. `publish` (OIDC and npm
+# token, runs NO repository code) ships that very tarball. `publish` needs
+# `verify` and waits for the `release` environment.
+#
+# Provenance: `npm publish --provenance` signs a statement that this workflow
+# run built the tarball; npm shows it on the package page. It needs the
+# `id-token: write` permission, which only the `publish` job holds.
+#
+# One-time setup by the owner (not configurable from code):
+#   1. npm: create the `@niway` organization or user scope and an automation
+#      token that can publish `@niway/admin-kit`; store it as the secret
+#      `NPM_TOKEN` of the GitHub environment `release`.
+#   2. After the first release exists on npm, switch to trusted publishing
+#      (npmjs.com > package > Settings > Trusted publisher: this repository,
+#      workflow `release.yml`, environment `release`) and delete `NPM_TOKEN`
+#      and the `NODE_AUTH_TOKEN` line below.
+#   3. Settings > Environments > `release`: restrict "Deployment branches and
+#      tags" to `v*`; on a plan that allows it, add Required reviewers.
+#   4. Settings > Rules > Rulesets: a TAG ruleset on `v*` that restricts
+#      creation, updates and deletions.
+#   Until 3 and 4 exist, anyone with write access can still push a `v*` tag; the
+#   `verify` job only proves the tag is on main and matches the version.
+#   The environment is `release`, not `production`: release-please.yml uses
+#   `production` for its token, and required reviewers there would block every
+#   push to main.
 on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish
+  verify:
+    name: Verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The tag must be provably on main; that needs history.
+          fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Check the tagged commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not reachable from main."
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.14
 
-      # Bun builds; npm publishes (it reads publishConfig and NODE_AUTH_TOKEN).
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://npm.pkg.github.com
-          scope: '@niway'
-
-      - run: bun install --frozen-lockfile
+      # --ignore-scripts: the root `prepare` only installs git hooks.
+      - run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Verify
         run: bun run verify
@@ -49,12 +83,57 @@ jobs:
             exit 1
           fi
 
-      - name: Pack and show what would ship
+      # `bun pm pack` resolves `catalog:` and `workspace:` ranges; `npm pack`
+      # does not and would publish an uninstallable manifest.
+      - name: Pack the tarball
         working-directory: packages/admin-kit
-        run: npm pack --dry-run
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tarball"
+          bun pm pack --destination "$RUNNER_TEMP/tarball"
+          TARBALL="$(ls "$RUNNER_TEMP"/tarball/*.tgz)"
+          if tar -xzOf "$TARBALL" package/package.json | grep -Eq '"(catalog|workspace):'; then
+            echo "::error::The packed manifest still contains a catalog: or workspace: range."
+            exit 1
+          fi
+          tar -tzf "$TARBALL"
+          echo "sha512 $(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
 
-      - name: Publish
-        working-directory: packages/admin-kit
-        run: npm publish
+      # What `publish` ships is this exact tarball, not a rebuild.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: admin-kit-tarball
+          path: ${{ runner.temp }}/tarball/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    # Gate: the `v*` tag restriction and any reviewers live on this environment
+    # (see the header). `id-token: write` is held by this job only.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: admin-kit-tarball
+          path: tarball
+
+      # npm publishes. No checkout and no install: no repository or dependency
+      # code runs while the token can publish.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Show what ships
+        run: tar -tzf tarball/*.tgz
+
+      - name: Publish with provenance
+        run: npm publish tarball/*.tgz --provenance --access public
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

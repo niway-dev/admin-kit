@@ -47,7 +47,7 @@ kit knows who may request access for it; for any other model it cannot.
    ADR-0003) and a refusal is a 403 that does not reveal whether the subject exists (NIW2-303
    ADR-0002's privacy stance, applied to subjects).
 5. The panel never resolves subjects itself: `list` endpoints return `subject: { model, id, label,
-secondary, missing }`, resolved server-side in one batched query per page (or a join when the host
+   secondary, missing }`, resolved server-side in one batched query per page (or a join when the host
    enabled `advanced.database.joins`) using `display.fields` / `display.label`.
 6. Early access uniqueness is a composite unique index on `(subjectId, feature)` declared through
    `indexes`; `requestKey` is removed. Waitlist keeps `email` unique.
