@@ -12,7 +12,7 @@
  * 4. reinstalls the example: the old kit copy and the example's
  *    lockfile are removed first, because the tarball hash changes on every pack.
  *
- * The kit is private on GitHub Packages. The tarball needs no registry auth.
+ * The example installs the tarball, not npm, so it runs this checkout's code.
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'

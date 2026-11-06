@@ -33,7 +33,7 @@ licensing ticket NIW2-569 covers that family of questions).
 
 - [ ] `bun add @niway/admin-kit` installs from public npm in a clean project.
 - [ ] `npm view @niway/admin-kit` shows provenance.
-- [ ] `grep -r "npm.pkg.github.com"` in the repository returns nothing.
+- [ ] The GitHub Packages registry host appears nowhere in the repository; `exports.test.ts` enforces it.
 - [ ] `exports.test.ts` passes and asserts the public registry.
 - [ ] `gitleaks` on full history reports nothing, or every finding was rotated before the flip.
 - [ ] The repository visibility is public (owner action).
