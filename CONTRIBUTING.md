@@ -28,7 +28,7 @@ It runs lint, a format check, the build, type checks and the tests, exactly as C
 
 ## Releases
 
-Merging to `main` only updates the rolling release-please PR. Merging **that** PR cuts the tag, and the tag publishes `@niway/admin-kit` to GitHub Packages. Nothing is ever published to public npm.
+Merging to `main` only updates the rolling release-please PR. Merging **that** PR cuts the tag, and the tag publishes `@niway/admin-kit` to public npm, with provenance.
 
 ## Adding an export
 

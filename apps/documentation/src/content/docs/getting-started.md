@@ -1,20 +1,11 @@
 ---
 title: Getting started
-description: Install the private package from GitHub Packages or a packed tarball, wire it into Better Auth and check the entry points.
+description: Install @niway/admin-kit from public npm and check the entry points.
 ---
 
-`@niway/admin-kit` is published to **GitHub Packages**, not to public npm.
+`@niway/admin-kit` is published on **public npm** under AGPL-3.0-only. No registry setup or token is needed.
 
-## 1. Point the scope at GitHub Packages
-
-Create a token with the `read:packages` scope, then add this to your project's `.npmrc`:
-
-```ini
-@niway:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
-
-## 2. Install
+## 1. Install
 
 ```bash
 bun add @niway/admin-kit better-auth react react-dom
@@ -22,9 +13,9 @@ bun add @niway/admin-kit better-auth react react-dom
 
 `better-auth` is the first supported host. `react` and `react-dom` are only needed for `/react` and `/admin`.
 
-### Or: from a packed tarball
+### Or: an unreleased build from a tarball
 
-If you cannot reach GitHub Packages (a CI job, a demo, a quick evaluation), install the package from a tarball. It needs no registry token and no `.npmrc`.
+To try an unreleased build (a branch, a demo, a CI job that tests a change), install the package from a tarball instead of npm.
 
 From a checkout of the repository:
 
@@ -49,7 +40,7 @@ Reinstall after every new pack: the tarball hash changes each time, so a stale l
 
 [`examples/tanstack-start`](https://github.com/niway-dev/admin-kit/tree/main/examples/tanstack-start) is a complete app installed this way. From the repository root, `bun run example:install` builds the kit, packs it, copies the tarball to the example and reinstalls it there.
 
-## 3. Entry points
+## 2. Entry points
 
 | Import                          | What it is                            |
 | ------------------------------- | ------------------------------------- |
@@ -63,7 +54,7 @@ Reinstall after every new pack: the tarball hash changes each time, so a stale l
 
 The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel has a section for each add-on you install. The CLI is still being built.
 
-## 4. Configure Better Auth
+## 3. Configure Better Auth
 
 ```ts
 import { betterAuth } from 'better-auth'

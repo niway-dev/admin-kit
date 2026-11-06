@@ -12,8 +12,8 @@ It has sign up, sign in and sign out, a home page with the public
 `WaitlistForm` and an early-access gated area (`EarlyAccessButton`,
 `useEarlyAccess`), and `/admin` mounting `AdminPanel`.
 
-The kit is private on GitHub Packages. The tarball needs no registry token and
-no `.npmrc`, which is why the example uses it.
+The example installs the kit from a freshly packed tarball, so it always runs
+the code in this checkout rather than the last published version.
 
 TanStack versions are pinned exactly: 1.169 broke `vite build`, and the example has no lockfile.
 

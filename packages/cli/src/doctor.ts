@@ -85,11 +85,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
   const deps = pkg ? dependencyNames(pkg) : new Set<string>()
   if (!deps.has('@niway/admin-kit')) {
     checks.push(
-      fail(
-        '@niway/admin-kit',
-        'not in package.json',
-        'Add it from GitHub Packages: bun add @niway/admin-kit',
-      ),
+      fail('@niway/admin-kit', 'not in package.json', 'Add it from npm: bun add @niway/admin-kit'),
     )
   } else {
     const kit = installedManifest(io.cwd, '@niway/admin-kit')

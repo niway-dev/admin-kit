@@ -11,4 +11,4 @@ Admin Kit packages the product subsystems every app ends up rebuilding (waitlist
 
 Data stays in your own database. Better Auth is the first supported host.
 
-The package is private. Start with [Getting started](/getting-started/).
+The package is public on npm. Start with [Getting started](/getting-started/).
