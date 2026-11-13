@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@admin-kit/early-access": "workspace:*",
-    "auth": "^1.7.7",
+    "auth": "^1.7.19",
     "better-auth": "catalog:"
   },
   "peerDependencies": {
