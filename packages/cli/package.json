@@ -16,8 +16,8 @@
   },
   "devDependencies": {
     "@admin-kit/waitlist": "workspace:*",
-    "@types/node": "^26.2.0",
-    "auth": "^1.7.7",
+    "@types/node": "^26.6.6",
+    "auth": "^1.7.25",
     "better-auth": "catalog:"
   }
 }
