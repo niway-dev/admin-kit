@@ -17,8 +17,8 @@
     "@admin-kit/features": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",
     "@base-ui/react": "^1.9.0",
-    "@stylexjs/stylex": "^0.19.1",
-    "lucide-react": "^1.55.0"
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.85.0"
   },
   "devDependencies": {
     "@types/react": "catalog:",
