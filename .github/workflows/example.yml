@@ -30,9 +30,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # RelayRunner picks the runner (the Mac mini while the Actions minutes are out);
+  # the relay itself bills no minutes.
+  relay-example:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@v1
+    with:
+      os: linux
+
   example:
+    needs: relay-example
     name: Example (tanstack-start)
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.relay-example.outputs.runner }}
     # A release PR only touches package.json and CHANGELOG.md.
     if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     steps:
