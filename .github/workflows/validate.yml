@@ -15,9 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # RelayRunner picks the runner (the Mac mini while the Actions minutes are out);
+  # the relay itself bills no minutes.
+  relay-validate:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@v1
+    with:
+      os: linux
+
   validate:
+    needs: relay-validate
     name: Validate
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.relay-validate.outputs.runner }}
     # A release PR only touches package.json and CHANGELOG.md. Running the
     # full gate on a mechanical version bump buys nothing.
     if: ${{ !startsWith(github.head_ref, 'release-please--') }}
