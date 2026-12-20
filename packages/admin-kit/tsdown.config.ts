@@ -41,7 +41,7 @@ export default defineConfig({
   hooks: {
     'build:done': () => {
       mkdirSync(join(here, 'dist'), { recursive: true })
-      // AGPL requires the licence text in every copy of the software.
+      // Apache-2.0 section 4(a) requires a copy of the licence with every copy of the software.
       copyFileSync(join(root, 'LICENSE'), join(here, 'LICENSE'))
     },
   },
