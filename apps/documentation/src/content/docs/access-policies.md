@@ -97,6 +97,32 @@ The kit hashes what the request sends and compares the two digests in constant t
 
 `ssoGroup` reads `user.claims[claim]` (an array of strings, or one string). The Better Auth adapter does not fill `claims`, so pass `getClaims(ctx, user)` to read them from wherever your SSO plugin keeps them. When `getClaims` is given it wins over `user.claims`.
 
+### Operators behind Cloudflare Access (experimental)
+
+A host that puts its admin routes behind Cloudflare Access can sign operators in from the Access
+token instead of a second login. `cloudflareAccessIdentity` reads the token from the
+`Cf-Access-Jwt-Assertion` header (or the `CF_Authorization` cookie), verifies its signature, issuer,
+audience and expiry with Web Crypto, and returns a user with `emailVerified: true` and the token's
+claims. It never trusts `Cf-Access-Authenticated-User-Email`, which anyone who reaches the origin
+directly can set. Any failure means no user, so the route answers 401.
+
+```ts
+import { cloudflareAccessIdentity } from '@niway/admin-kit/adapters/cloudflare-access'
+import { composeIdentity } from '@niway/admin-kit'
+
+const identity = composeIdentity([
+  cloudflareAccessIdentity({ teamDomain: 'https://example.cloudflareaccess.com', aud: env.ACCESS_AUD }),
+  appSessionIdentity, // your own identity, so app users keep their sessions
+])
+```
+
+The Access user is signed in, not an admin. Grant admin with a policy, for example
+`policies.emailDomains(['example.com'])`, or with `mapUser(claims)`. Its `id` is the token's `sub`,
+which is not the Better Auth user id of the same person. The published `waitlist()`,
+`earlyAccess()` and `features()` plugins do not take an `identity` yet. The experimental route
+adapter does (`toBetterAuthPlugin(definition, { identity })`), and it becomes public with the Better
+Auth adapter subpath.
+
 ## Kaipu's allowlist
 
 Kaipu authorizes by a comma-separated list of user ids in an environment variable. That is one line:

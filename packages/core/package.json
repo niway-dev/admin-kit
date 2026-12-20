@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./adapters/better-auth": "./src/adapters/better-auth.ts",
+    "./adapters/cloudflare-access": "./src/adapters/cloudflare-access.ts",
     "./providers/captcha": "./src/providers/captcha/index.ts",
     "./providers/email": "./src/providers/email/index.ts",
     "./package.json": "./package.json"

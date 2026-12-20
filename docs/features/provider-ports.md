@@ -7,6 +7,7 @@ paths:
   - packages/core/src/router.ts
   - packages/core/src/identity.ts
   - packages/core/src/adapters/better-auth.ts
+  - packages/core/src/adapters/cloudflare-access.ts
   - packages/core/src/host.ts
   - packages/core/src/providers/email/
   - packages/core/src/providers/captcha/
@@ -98,6 +99,19 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - **Turnstile fails closed and checks what the host pins.** A network error, a timeout, a 5xx or
   an unreadable answer is `siteverify-unavailable`, never a pass; `expectedHostname` and
   `expectedAction` refuse tokens minted for another site or widget.
+
+- **Cloudflare Access is an identity, verified, never a header.** `cloudflareAccessIdentity`
+  checks the Access token (RS256 only, issuer, audience, expiry with 60 s skew, `sub` and `email`)
+  against the team's published keys and returns null on any failure. It never reads
+  `Cf-Access-Authenticated-User-Email`. Keys are cached for 5 minutes. An unknown `kid` refetches
+  them, and a failed load is retried, at most every 30 seconds, so made-up `kid`s or a failing
+  team domain cannot turn every request into a fetch. While reloads fail, cached keys keep
+  verifying for up to an hour past their TTL, so one failed fetch does not lock operators out;
+  the token checks stay strict.
+  _Rejected:_ trusting the email header behind Access: it is only safe if the origin cannot be
+  reached any other way, and the kit cannot check that.
+- **An Access user is authenticated, not an admin.** Admin comes from an access policy or an
+  explicit `mapUser`, so evaluation stays explicit and fails closed.
 
 ## Gotchas
 

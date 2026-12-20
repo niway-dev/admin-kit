@@ -15,6 +15,7 @@ export default defineConfig({
     'src/early-access.ts',
     'src/features.ts',
     'src/client.ts',
+    'src/adapters-cloudflare-access.ts',
     'src/providers-captcha.ts',
     'src/providers-email.ts',
     'src/react.ts',
