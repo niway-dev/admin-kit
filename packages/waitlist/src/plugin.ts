@@ -17,6 +17,7 @@ import {
   toApiError,
   untrustedFieldsShape,
   untrustedInputFields,
+  resolveMaxBatchSize,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -30,13 +31,10 @@ import {
 } from './model'
 import { MAX_LIMIT, createWaitlistService } from './service'
 
-const MAX_IDS = 500
-
 /** The user row as Better Auth's database hooks pass it. */
 type HostUserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const idsSchema = z.array(z.string().min(1)).min(1).max(MAX_IDS)
 
 /**
  * The waitlist as a Better Auth server plugin: the `waitlistEntry` model, the
@@ -101,6 +99,8 @@ export const waitlist = <const F extends AdditionalFields = {}>(
   }
 
   const decisionBody = z.object({ id: z.string().min(1) })
+  const maxBatchSize = resolveMaxBatchSize(options.maxBatchSize, 'waitlist')
+  const idsSchema = z.array(z.string().min(1)).min(1).max(maxBatchSize)
   const bulkBody = z.object({ ids: idsSchema })
 
   /** A single approve/reject: the entry must exist and still be pending. */
@@ -244,6 +244,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
             statuses: [...ENTRY_STATUSES],
             fields: describeFields(additionalFields),
             actions: describeActions(actions as never),
+            maxBatchSize,
           }),
         ),
       ),

@@ -40,6 +40,8 @@ export type WaitlistConfig = {
   statuses: string[]
   fields: FieldDescriptor[]
   actions: ActionDescriptor[]
+  /** The most ids one bulk request may carry; the panel splits larger selections. */
+  maxBatchSize: number
 }
 
 /** What a join form needs to render its inputs. */

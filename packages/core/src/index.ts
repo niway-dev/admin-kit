@@ -1,4 +1,5 @@
 export * from './actions'
+export * from './batch'
 export * from './better-auth'
 export * from './email'
 export * from './fields'

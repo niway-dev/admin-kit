@@ -18,6 +18,7 @@ const configFixture: WaitlistConfig = {
     { id: 'log-contact', label: 'Log contact', bulk: true },
     { id: 'send-once', label: 'Send once', bulk: false },
   ],
+  maxBatchSize: 100,
 }
 
 const entry = (n: number, status: string, extra: Record<string, unknown> = {}) => ({
@@ -206,6 +207,49 @@ describe('AdminPanel', () => {
       expect(api.runAction).toHaveBeenCalledWith('log-contact', ['id-1', 'id-2', 'id-3']),
     )
     expect(await screen.findByText('Log contact: 3 done')).toBeTruthy()
+  })
+
+  it('splits a selection larger than maxBatchSize into several requests and reports once', async () => {
+    const api = fakeApi({ config: vi.fn(() => ok({ ...configFixture, maxBatchSize: 2 })) })
+    panel(api)
+    await screen.findByText('person1@example.com')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }))
+    await userEvent.click(
+      within(screen.getByRole('toolbar')).getByRole('button', { name: 'Approve' }),
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve' }),
+    )
+
+    expect(await screen.findByText('3 approved')).toBeTruthy()
+    expect(api.bulkApprove).toHaveBeenCalledTimes(2)
+    expect(api.bulkApprove).toHaveBeenNthCalledWith(1, ['id-1', 'id-2'])
+    expect(api.bulkApprove).toHaveBeenNthCalledWith(2, ['id-3'])
+  })
+
+  it('keeps the result of the batches that ran when a later batch fails', async () => {
+    const api = fakeApi({
+      config: vi.fn(() => ok({ ...configFixture, maxBatchSize: 2 })),
+      runAction: vi
+        .fn()
+        .mockImplementationOnce((_: string, ids: string[]) =>
+          ok({ results: ids.map((id) => ({ id, ok: true })) }),
+        )
+        .mockImplementationOnce(() => failure(401, 'Session expired')),
+    })
+    panel(api)
+    await screen.findByText('person1@example.com')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }))
+    await userEvent.click(
+      within(screen.getByRole('toolbar')).getByRole('button', { name: 'Log contact' }),
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Log contact' }),
+    )
+
+    expect(await screen.findByText('Session expired')).toBeTruthy()
+    expect(await screen.findByText('Log contact: 2 done')).toBeTruthy()
+    expect(api.runAction).toHaveBeenCalledTimes(2)
   })
 
   it('reports an action that failed for some entries', async () => {

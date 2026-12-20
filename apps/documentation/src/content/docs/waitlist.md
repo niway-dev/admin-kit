@@ -61,7 +61,7 @@ approved -> completed
 | `POST /waitlist/join`         | public | Idempotent per normalized email. Always `{ ok: true }`              |
 | `GET /waitlist/status`        | owner  | `?token=` from the join email, or the signed-in user's own          |
 | `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form           |
-| `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                          |
+| `GET /waitlist/config`        | admin  | Declared fields and actions, and `maxBatchSize`, for the panel      |
 | `GET /waitlist/list`          | admin  | Filter, search, sort and paginate; `?hookStatus=failed`             |
 | `GET /waitlist/stats`         | admin  | Totals per status                                                   |
 | `POST /waitlist/approve`      | admin  | `{ id }`; `hookError` when the hook failed                          |
@@ -70,6 +70,14 @@ approved -> completed
 | `POST /waitlist/bulk-reject`  | admin  | `{ ids }`                                                           |
 | `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                                 |
 | `POST /waitlist/retry-hook`   | admin  | `{ ids }`: runs each entry's failed latest hook again               |
+
+Every request that takes `ids` (the bulk decisions, `run-action`, `retry-hook`) carries at most
+`maxBatchSize` of them, 100 by default; a longer list gets a `400`. Each id costs a few sequential
+database queries, so the cap keeps one request short on serverless hosts. Set
+`waitlist({ maxBatchSize })` to any integer from 1 to 500; anything else fails at startup. The
+panel reads it from `/config` and sends a larger selection as several requests, one after another,
+then reports the total once. If one of them fails, the earlier ones are already applied and the
+panel reports both.
 
 ### Who can see an entry
 

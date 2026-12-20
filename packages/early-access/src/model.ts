@@ -119,6 +119,13 @@ export type EarlyAccessOptions<
   isAdmin?: AdminCheck<BetterAuthCtx>
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
+  /**
+   * The most ids one bulk request (bulk approve/reject/revoke, run-action,
+   * retry-hook) may carry, from 1 to 500. A larger request gets a 400; the
+   * panel splits a bigger selection into several requests. Lower it on hosts
+   * with tight per-request limits, such as Workers. Default: `100`.
+   */
+  maxBatchSize?: number
 }
 
 /** The schema contribution of the plugin, before the host's renames are applied. */

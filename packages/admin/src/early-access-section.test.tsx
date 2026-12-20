@@ -13,6 +13,7 @@ const config: EarlyAccessConfig = {
   statuses: ['pending', 'approved', 'rejected', 'revoked'],
   fields: [],
   actions: [{ id: 'log-entry', label: 'Log entry', bulk: true }],
+  maxBatchSize: 100,
 }
 
 const entry = (n: number, feature: string, status: string, name: string | null, note?: string) => ({
@@ -156,6 +157,54 @@ describe('early access section', () => {
     expect(await screen.findByText('1 approved')).toBeTruthy()
     expect(await screen.findByText('1 skipped, not pending')).toBeTruthy()
     expect(api.bulkApprove).toHaveBeenCalledWith(['e1', 'e2'])
+  })
+
+  it('sends a bulk decision in batches of maxBatchSize and reports the total once', async () => {
+    const api = fakeApi({ config: vi.fn(() => ok({ ...config, maxBatchSize: 1 })) })
+    panel(api)
+    await screen.findByText('Ada Lovelace')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Ada Lovelace' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Grace Hopper' }))
+    await userEvent.click(
+      within(screen.getByRole('toolbar')).getByRole('button', { name: 'Approve' }),
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve' }),
+    )
+
+    expect(await screen.findByText('2 approved')).toBeTruthy()
+    expect(api.bulkApprove).toHaveBeenCalledTimes(2)
+    expect(api.bulkApprove).toHaveBeenNthCalledWith(1, ['e1'])
+    expect(api.bulkApprove).toHaveBeenNthCalledWith(2, ['e2'])
+  })
+
+  it('keeps the batches that ran when a later batch of a bulk decision fails', async () => {
+    const api = fakeApi({
+      config: vi.fn(() => ok({ ...config, maxBatchSize: 1 })),
+      bulkApprove: vi
+        .fn()
+        .mockImplementationOnce(() => ok({ updated: [entries[0]], skipped: [], notFound: [] }))
+        .mockImplementationOnce(() =>
+          Promise.resolve({
+            data: null,
+            error: { status: 401, code: 'X', message: 'Session expired' },
+          }),
+        ),
+    })
+    panel(api)
+    await screen.findByText('Ada Lovelace')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Ada Lovelace' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Grace Hopper' }))
+    await userEvent.click(
+      within(screen.getByRole('toolbar')).getByRole('button', { name: 'Approve' }),
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve' }),
+    )
+
+    expect(await screen.findByText('Session expired')).toBeTruthy()
+    expect(await screen.findByText('1 approved')).toBeTruthy()
+    expect(api.bulkApprove).toHaveBeenCalledTimes(2)
   })
 
   it('opens a drawer with the details of a request', async () => {

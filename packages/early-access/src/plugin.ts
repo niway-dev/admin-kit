@@ -17,6 +17,7 @@ import {
   toApiError,
   untrustedFieldsShape,
   untrustedInputFields,
+  resolveMaxBatchSize,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
@@ -31,10 +32,7 @@ import {
 } from './model'
 import { MAX_LIMIT, createEarlyAccessService } from './service'
 
-const MAX_IDS = 500
 const MAX_NOTE = 2000
-
-const idsSchema = z.array(z.string().min(1)).min(1).max(MAX_IDS)
 
 type AuthContextArg = Parameters<typeof fromAuthContext>[0]
 
@@ -134,6 +132,8 @@ export const earlyAccess = <
   }
 
   const decisionBody = z.object({ id: z.string().min(1) })
+  const maxBatchSize = resolveMaxBatchSize(options.maxBatchSize, 'earlyAccess')
+  const idsSchema = z.array(z.string().min(1)).min(1).max(maxBatchSize)
   const bulkBody = z.object({ ids: idsSchema })
 
   /** A single approve/reject/revoke: the entry must exist and be in a status the transition leaves. */
@@ -238,6 +238,7 @@ export const earlyAccess = <
             statuses: [...EARLY_ACCESS_STATUSES],
             fields: describeFields(additionalFields),
             actions: describeActions(actions as never),
+            maxBatchSize,
           }),
         ),
       ),
