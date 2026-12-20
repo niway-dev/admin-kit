@@ -6,33 +6,31 @@ name: Publish to npm 📦
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
 # what ships is exactly the released commit. A version cannot be republished.
 #
-# Shape: `verify` (read-only, runs the repository code) builds the package and
-# packs it with `bun pm pack`, which resolves the `catalog:` ranges that
-# `npm pack` would leave in the published manifest. `publish` (OIDC and npm
-# token, runs NO repository code) ships that very tarball. `publish` needs
-# `verify` and waits for the `release` environment.
+# Shape (ADR 0201): `verify` (read-only, runs the repository code) checks who
+# pushed the tag, builds the package and packs it with `bun pm pack`, which
+# resolves the `catalog:` ranges that `npm pack` would leave in the published
+# manifest. `publish` (OIDC and npm token, runs NO repository code) ships that
+# very tarball. `record` appends the tarball's checksum to the GitHub Release.
 #
 # Provenance: `npm publish --provenance` signs a statement that this workflow
 # run built the tarball; npm shows it on the package page. It needs the
 # `id-token: write` permission, which only the `publish` job holds.
 #
 # One-time setup by the owner (not configurable from code):
-#   1. npm: create the `@niway` organization or user scope and an automation
-#      token that can publish `@niway/admin-kit`; store it as the secret
-#      `NPM_TOKEN` of the GitHub environment `release`.
-#   2. After the first release exists on npm, switch to trusted publishing
+#   1. Repository variable RELEASE_ACTOR = the release App's bot login, e.g.
+#      `niway-release[bot]` (ADR 0202). `verify` prints `github.actor` on
+#      every run, so a mismatch on the first release names the right value.
+#   2. npm: create the `@niway` organization or user scope and a granular token
+#      that can publish `@niway/admin-kit`; store it as the secret `NPM_TOKEN`
+#      of the GitHub environment `release`.
+#   3. After the first release exists on npm, switch to trusted publishing
 #      (npmjs.com > package > Settings > Trusted publisher: this repository,
 #      workflow `release.yml`, environment `release`) and delete `NPM_TOKEN`
 #      and the `NODE_AUTH_TOKEN` line below.
-#   3. Settings > Environments > `release`: restrict "Deployment branches and
+#   4. Settings > Environments > `release`: restrict "Deployment branches and
 #      tags" to `v*`; on a plan that allows it, add Required reviewers.
-#   4. Settings > Rules > Rulesets: a TAG ruleset on `v*` that restricts
-#      creation, updates and deletions.
-#   Until 3 and 4 exist, anyone with write access can still push a `v*` tag; the
-#   `verify` job only proves the tag is on main and matches the version.
-#   The environment is `release`, not `production`: release-please.yml uses
-#   `production` for its token, and required reviewers there would block every
-#   push to main.
+#   5. Settings > Rules > Rulesets: a TAG ruleset on `v*` that restricts
+#      creation, updates and deletions, with only the release App bypassing.
 on:
   push:
     tags: ['v*']
@@ -49,7 +47,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha512: ${{ steps.pack.outputs.sha512 }}
     steps:
+      # Before checkout: a tag pushed by anyone but the release automation
+      # never gets as far as running repository code.
+      - name: Check the tag was pushed by the release automation
+        env:
+          ACTOR: ${{ github.actor }}
+          RELEASE_ACTOR: ${{ vars.RELEASE_ACTOR }}
+        run: |
+          set -euo pipefail
+          echo "github.actor: ${ACTOR}"
+          if [ -z "${RELEASE_ACTOR}" ] || [ "${ACTOR}" != "${RELEASE_ACTOR}" ]; then
+            echo "::error::Tag pushed by '${ACTOR}', expected RELEASE_ACTOR '${RELEASE_ACTOR}'. Only the release automation publishes."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The tag must be provably on main; that needs history.
@@ -64,9 +79,9 @@ jobs:
             exit 1
           fi
 
+      # No bun-version: setup-bun reads `packageManager` (ADR 0203).
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.3.14
 
       # --ignore-scripts: the root `prepare` only installs git hooks.
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -86,6 +101,7 @@ jobs:
       # `bun pm pack` resolves `catalog:` and `workspace:` ranges; `npm pack`
       # does not and would publish an uninstallable manifest.
       - name: Pack the tarball
+        id: pack
         working-directory: packages/admin-kit
         run: |
           set -euo pipefail
@@ -97,7 +113,16 @@ jobs:
             exit 1
           fi
           tar -tzf "$TARBALL"
-          echo "sha512 $(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
+          SHA512="$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
+          echo "sha512 ${SHA512}"
+          echo "tarball=$(basename "$TARBALL")" >> "$GITHUB_OUTPUT"
+          echo "sha512=${SHA512}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Tarball"
+            echo
+            echo "- \`$(basename "$TARBALL")\`"
+            echo "- sha512 \`${SHA512}\` (npm shows it as \`dist.integrity\` = \`sha512-${SHA512}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # What `publish` ships is this exact tarball, not a rebuild.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -137,3 +162,27 @@ jobs:
         run: npm publish tarball/*.tgz --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # Appends the checksum to the release notes, so a reader can compare what npm
+  # serves (`dist.integrity`) with what this run verified. Runs after publish:
+  # a failure here means the package is live, so re-run only this job.
+  record:
+    name: Record
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Append the integrity section to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARBALL: ${{ needs.verify.outputs.tarball }}
+          SHA512: ${{ needs.verify.outputs.sha512 }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BODY="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+          printf '%s\n\n## Integrity\n\n- Tarball: `%s`\n- sha512: `sha512-%s`\n- Built and published by: %s\n' \
+            "$BODY" "$TARBALL" "$SHA512" "$RUN_URL" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
