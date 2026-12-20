@@ -2,7 +2,7 @@
 
 > Proposed spec, awaiting Cristian's approval. Written after the work on this branch started (the audit forced fixes before the design), so every item below says whether it is already implemented on `feature/niw2-303-ak-09-security-email-trust-and-public-endpoint-hardening` or still pending.
 > Path: `docs/specs/NIW2-303-ak-09-security-email-trust.md` · Linear: https://linear.app/niway/issue/NIW2-303 · PR: niway-dev/admin-kit#12 · Epic: NIW2-245 (Admin Kit v0.1) · Audit: `admin-kit-wt/_audit/findings.md` (2026-10-12, Better Auth 1.7.7)
-> ADRs: [0001 email trust model](../adr/0001-email-trust-model.md) · [0002 waitlist status privacy](../adr/0002-waitlist-status-privacy.md) · [0003 rate limiting ownership](../adr/0003-rate-limiting-ownership.md)
+> ADRs: [0001 email trust model](../adr/0001-email-trust-model.md) · [0002 waitlist status privacy](../adr/0002-waitlist-status-privacy.md) · [rate limiting](../features/rate-limiting.md)
 
 ## One-minute block
 
