@@ -176,7 +176,7 @@ describe('urlToken', () => {
     expect(() => policies.urlToken({ hash: sha(token) })).toThrow(/header or query/)
     expect(() => policies.urlToken({ header: 'x', hash: token })).toThrow(/SHA-256/)
   })
-  it('runs on Web Crypto alone, so it works in a Worker without node:crypto', () => {
+  it('static check: the source imports no node:crypto and uses no Buffer, so it runs in a Worker', () => {
     const source = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), 'policies.ts'),
       'utf8',

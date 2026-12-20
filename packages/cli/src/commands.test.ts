@@ -355,6 +355,17 @@ describe('doctor', () => {
     expect(await run(['doctor'], io)).toBe(0)
     expect(text(io)).toMatch(/! rate-limit IP source: .*cf-connecting-ip/)
 
+    // The access allowlist's own trustedProxies key says nothing about the limiter.
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts').replace(
+        'betterAuth({',
+        "betterAuth({\n  // policies.ipAllowlist(['10.0.0.0/8'], { trustedProxies: ['10.0.0.1'] })\n",
+      ),
+    })
+    const allowlistOnly = fakeIo(root)
+    await run(['doctor'], allowlistOnly)
+    expect(text(allowlistOnly)).toMatch(/! rate-limit IP source/)
+
     writeFiles(root, {
       'src/server/auth.ts': read(root, 'src/server/auth.ts').replace(
         'betterAuth({',

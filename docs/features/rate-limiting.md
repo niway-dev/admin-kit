@@ -32,8 +32,10 @@ resource (the email, the user and feature), never on the caller's IP.
 3. In `init`, each add-on calls `warnUnsafeRateLimitConfig`: when the limiter is on and neither
    `ipAddressHeaders`, `trustedProxies` nor `disableIpTracking` is set, Better Auth's logger
    warns once per auth instance.
-4. `admin-kit doctor` reports the same gap as a warning and fails when `disableOriginCheck` or
-   `disableCSRFCheck` is turned on.
+4. `admin-kit doctor` reads the auth file's source: it warns when no `advanced.ipAddress` block
+   names `ipAddressHeaders`, `trustedProxies` or `disableIpTracking: true`, whether or not the
+   limiter is on (it cannot see the runtime `rateLimit.enabled`), and fails when
+   `disableOriginCheck` or `disableCSRFCheck` is turned on.
 5. Writes stay idempotent on their natural key: one row and one `onJoin` per normalized email, one
    request per user and feature, one hook per compare-and-set transition. These bounds hold with
    no limiter at all.
