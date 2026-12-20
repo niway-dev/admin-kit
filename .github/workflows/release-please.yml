@@ -6,8 +6,8 @@ on:
   push:
     branches: [main]
 
-# Nothing is granted at workflow level. The job below acts through the PAT, not
-# through GITHUB_TOKEN, so it needs no GITHUB_TOKEN scope at all.
+# Nothing is granted at workflow level. The job acts through the release App's
+# installation token, not through GITHUB_TOKEN, so it needs no GITHUB_TOKEN scope.
 permissions: {}
 
 concurrency:
@@ -19,17 +19,31 @@ jobs:
   release-please:
     name: Release Please
     runs-on: ubuntu-latest
-    # RELEASE_PLEASE_TOKEN lives in the `production` environment. A job only
-    # sees an environment's secrets when it declares that environment.
-    environment: production
+    # No environment: the App settings are repository-level (ADR 0202), so a
+    # job sees them without declaring one, and required reviewers on an
+    # environment would block every push to main.
     permissions: {}
     steps:
+      # Identity (ADR 0202): a GitHub App owned by the organization, installed
+      # on this repository only. Repository variable RELEASE_APP_CLIENT_ID and
+      # repository secret RELEASE_APP_PRIVATE_KEY. The tag it pushes is authored
+      # by `<app-slug>[bot]`, which release.yml checks against RELEASE_ACTOR.
+      # Fallback if the App is declined: a fine-grained PAT in the repository
+      # secret RELEASE_PLEASE_TOKEN; replace this step and the `token:` below.
+      - name: Mint the release App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           # NOT the default GITHUB_TOKEN: GitHub suppresses the events it
           # raises, so the tag would appear and release.yml would never fire.
-          # Keep this a fine-grained PAT limited to THIS repository with only
-          # Contents: read/write and Pull requests: read/write, and an expiry.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

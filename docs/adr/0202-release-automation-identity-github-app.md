@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-10-12
 - **Supersedes / Superseded by / Amends:** N/A
-- **Implementation:** pending. `.github/workflows/release-please.yml` on the branch still reads `secrets.RELEASE_PLEASE_TOKEN` from the `production` environment; that secret has never existed and the environment cannot hold one on the current plan (spec NIW2-305).
+- **Implementation:** workflow done: `.github/workflows/release-please.yml` mints the token with `actions/create-github-app-token` and declares no environment. Pending on the owner: create the App and set `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` and `RELEASE_ACTOR`.
 
 ## Context
 

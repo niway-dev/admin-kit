@@ -116,6 +116,10 @@
         "react": "catalog:",
         "react-dom": "catalog:",
       },
+      "optionalPeers": [
+        "react",
+        "react-dom",
+      ],
     },
     "packages/cli": {
       "name": "@admin-kit/cli",

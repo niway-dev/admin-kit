@@ -8,11 +8,17 @@ import { parse } from 'yaml'
 
 const DIR = '.github/workflows'
 
+interface Step {
+  name?: string
+  uses?: string
+  run?: string
+  with?: Record<string, unknown>
+}
 interface Job {
   needs?: string | string[]
   environment?: unknown
   permissions?: Record<string, string>
-  steps?: { uses?: string; run?: string }[]
+  steps?: Step[]
 }
 interface Workflow {
   on?: { push?: { tags?: string[] } }
@@ -48,6 +54,24 @@ describe('workflows', () => {
       const writes = Object.entries(top).filter(([, v]) => v === 'write')
       expect(writes, `${file} grants ${JSON.stringify(writes)} to every job`).toEqual([])
     }
+  })
+
+  it('reads the Bun version from packageManager only (ADR 0203)', () => {
+    const offenders: string[] = []
+    for (const [file, workflow] of workflows) {
+      for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+        for (const step of job.steps ?? []) {
+          if (!step.uses?.startsWith('oven-sh/setup-bun@')) continue
+          if (step.with?.['bun-version'] || step.with?.['bun-version-file']) {
+            offenders.push(`${file} ${name}`)
+          }
+        }
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+    const root = JSON.parse(readFileSync('package.json', 'utf8')) as { packageManager?: string }
+    // A malformed field makes setup-bun fall back to `latest` silently.
+    expect(root.packageManager).toMatch(/^bun@\d+\.\d+\.\d+$/)
   })
 
   it('never publishes to GitHub Packages', () => {
@@ -101,5 +125,53 @@ describe('release.yml', () => {
         `${name} installs and signs`,
       ).toBe(false)
     }
+  })
+
+  it('runs the actor gate before checkout, then the ancestry and version checks (ADR 0201)', () => {
+    const steps = jobs.verify?.steps ?? []
+    const gate = steps.findIndex((s) => s.run?.includes('RELEASE_ACTOR'))
+    const checkout = steps.findIndex((s) => s.uses?.startsWith('actions/checkout@'))
+    expect(gate).toBeGreaterThanOrEqual(0)
+    expect(gate).toBeLessThan(checkout)
+    const runs = JSON.stringify(steps)
+    expect(runs).toContain('merge-base --is-ancestor')
+    expect(runs).toContain('v${VERSION}')
+  })
+
+  it('publishes from the downloaded tarball without checkout or install', () => {
+    const [, publish] = publishers[0] ?? []
+    const steps = publish?.steps ?? []
+    expect(steps.some((s) => s.uses?.startsWith('actions/checkout@'))).toBe(false)
+    for (const step of steps) {
+      if (!step.run) continue
+      expect(step.run, 'publish runs only tar and npm publish').toMatch(/^(tar |npm publish )/)
+    }
+  })
+
+  it('records the checksum in a job that cannot sign', () => {
+    const record = jobs.record
+    expect(record, 'record job').toBeTruthy()
+    expect([record?.needs ?? []].flat()).toEqual(expect.arrayContaining(['verify', 'publish']))
+    expect(record?.permissions?.['id-token']).toBeUndefined()
+    expect(JSON.stringify(record?.steps ?? [])).not.toContain('bun install')
+    // A re-run after a partial failure must not append the section twice.
+    expect(JSON.stringify(record?.steps ?? [])).toContain("grep -q '^## Integrity$'")
+  })
+})
+
+describe('release-please', () => {
+  it('declares no environment and mints its token from the release App (ADR 0202)', () => {
+    const job = workflows.get('release-please.yml')?.jobs?.['release-please']
+    expect(job?.environment).toBeUndefined()
+    const uses = (job?.steps ?? []).map((s) => s.uses ?? '')
+    expect(uses.some((u) => u.startsWith('actions/create-github-app-token@'))).toBe(true)
+  })
+
+  it('keeps pre-1.0 breaking changes in 0.x', () => {
+    const config = JSON.parse(readFileSync('release-please-config.json', 'utf8')) as Record<
+      string,
+      unknown
+    >
+    expect(config['bump-minor-pre-major']).toBe(true)
   })
 })
