@@ -6,9 +6,12 @@ import {
   type EntryHookContext,
   type AdminCheck,
   type EntryStatus,
+  type HookState,
   type InferFields,
   type LifecycleHooks,
   assertDistinctReferences,
+  HOOK_STATE_FIELDS,
+  hookStateSchema,
   toDbField,
 } from '@admin-kit/core'
 
@@ -26,6 +29,7 @@ export const BASE_FIELDS = [
   'userId',
   'createdAt',
   'decidedAt',
+  ...HOOK_STATE_FIELDS,
 ] as const
 export type BaseFieldName = (typeof BASE_FIELDS)[number]
 
@@ -41,7 +45,7 @@ export type WaitlistEntryBase = {
   userId: string | null
   createdAt: Date
   decidedAt: Date | null
-}
+} & HookState
 
 export type WaitlistEntry<F extends AdditionalFields = {}> = WaitlistEntryBase & InferFields<F>
 
@@ -150,6 +154,7 @@ export function buildSchema(additionalFields: AdditionalFields) {
           defaultValue: () => new Date(),
         },
         decidedAt: { type: 'date' as const, required: false, input: false, index: true },
+        ...hookStateSchema,
       },
       // The panel filters by status and sorts by position: one index serves the
       // filtered list, and its `status` prefix serves the per-status counts.

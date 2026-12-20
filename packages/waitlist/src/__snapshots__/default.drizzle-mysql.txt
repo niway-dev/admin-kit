@@ -100,6 +100,11 @@ export const waitlistEntry = mysqlTable(
     }),
     createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
     decidedAt: timestamp("decided_at", { fsp: 3 }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: varchar("last_hook_status", { length: 255 }),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at", { fsp: 3 }),
+    lastHookAttempts: int("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("waitlistEntry_status_position_idx").on(table.status, table.position),
@@ -109,6 +114,7 @@ export const waitlistEntry = mysqlTable(
     index("waitlistEntry_userId_idx").on(table.userId),
     index("waitlistEntry_createdAt_idx").on(table.createdAt),
     index("waitlistEntry_decidedAt_idx").on(table.decidedAt),
+    index("waitlistEntry_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

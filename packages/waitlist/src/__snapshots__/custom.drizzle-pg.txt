@@ -105,6 +105,11 @@ export const early_list = pgTable(
     orgId: text("org_id").references(() => session.id, { onDelete: "cascade" }),
     joined_at: timestamp("joined_at").defaultNow().notNull(),
     decidedAt: timestamp("decided_at"),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at"),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("early_list_status_position_idx").on(table.status, table.position),
@@ -114,6 +119,7 @@ export const early_list = pgTable(
     index("early_list_account_id_idx").on(table.account_id),
     index("early_list_joined_at_idx").on(table.joined_at),
     index("early_list_decidedAt_idx").on(table.decidedAt),
+    index("early_list_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

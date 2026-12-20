@@ -97,6 +97,11 @@ export const waitlistEntry = pgTable(
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     decidedAt: timestamp("decided_at"),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at"),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("waitlistEntry_status_position_idx").on(table.status, table.position),
@@ -106,6 +111,7 @@ export const waitlistEntry = pgTable(
     index("waitlistEntry_userId_idx").on(table.userId),
     index("waitlistEntry_createdAt_idx").on(table.createdAt),
     index("waitlistEntry_decidedAt_idx").on(table.decidedAt),
+    index("waitlistEntry_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

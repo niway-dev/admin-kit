@@ -56,19 +56,20 @@ approved -> completed
 
 ## Endpoints
 
-| Route                         | Who    | What                                                       |
-| ----------------------------- | ------ | ---------------------------------------------------------- |
-| `POST /waitlist/join`         | public | Idempotent per normalized email. Always `{ ok: true }`     |
-| `GET /waitlist/status`        | owner  | `?token=` from the join email, or the signed-in user's own |
-| `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form  |
-| `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                 |
-| `GET /waitlist/list`          | admin  | Filter, search, sort and paginate                          |
-| `GET /waitlist/stats`         | admin  | Totals per status                                          |
-| `POST /waitlist/approve`      | admin  | `{ id }`                                                   |
-| `POST /waitlist/reject`       | admin  | `{ id }`                                                   |
-| `POST /waitlist/bulk-approve` | admin  | `{ ids }`, reports `updated`, `skipped`, `notFound`        |
-| `POST /waitlist/bulk-reject`  | admin  | `{ ids }`                                                  |
-| `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                        |
+| Route                         | Who    | What                                                                |
+| ----------------------------- | ------ | ------------------------------------------------------------------- |
+| `POST /waitlist/join`         | public | Idempotent per normalized email. Always `{ ok: true }`              |
+| `GET /waitlist/status`        | owner  | `?token=` from the join email, or the signed-in user's own          |
+| `GET /waitlist/fields`        | public | Labels and types of `additionalFields`, for the join form           |
+| `GET /waitlist/config`        | admin  | Declared fields and actions, for the panel                          |
+| `GET /waitlist/list`          | admin  | Filter, search, sort and paginate; `?hookStatus=failed`             |
+| `GET /waitlist/stats`         | admin  | Totals per status                                                   |
+| `POST /waitlist/approve`      | admin  | `{ id }`; `hookError` when the hook failed                          |
+| `POST /waitlist/reject`       | admin  | `{ id }`; `hookError` when the hook failed                          |
+| `POST /waitlist/bulk-approve` | admin  | `{ ids }`, reports `updated`, `skipped`, `notFound`, `hookFailures` |
+| `POST /waitlist/bulk-reject`  | admin  | `{ ids }`                                                           |
+| `POST /waitlist/run-action`   | admin  | `{ actionId, ids }`                                                 |
+| `POST /waitlist/retry-hook`   | admin  | `{ ids }`: runs each entry's failed latest hook again               |
 
 ### Who can see an entry
 
@@ -182,10 +183,50 @@ adapter has no grouped query.
 
 - Each hook fires **once** per transition, even when two admins decide the same entry at once: the
   status check is part of the database update.
-- A hook runs after the transition is saved. If it throws, the error is logged and the transition
-  stays. The kit never retries a hook, so make the side effect (sending email) safe to repeat or
-  queue it.
+- A hook runs after the transition is saved. If it throws, the error is logged, the transition
+  stays, and the outcome is recorded on the entry (below). The kit never retries on its own.
 - Email sending is the host's job; the kit has no mailer.
+
+### Failed hooks and retry
+
+Every hook run is recorded on the entry, in five server-only columns: `lastHookName`,
+`lastHookStatus` (`ok` or `failed`), `lastHookError` (one line, at most 500 characters, no stack
+trace), `lastHookAt` and `lastHookAttempts`. They hold the **latest** run only. A single approve or
+reject answers `hookError` when its hook failed, a bulk call lists `hookFailures`, and the panel
+shows a warning, badges the row and offers **Retry hook** in its drawer.
+
+`POST /waitlist/retry-hook` runs the failed hook again without moving the status:
+
+- Only an entry whose latest hook failed is retried, and only while it is still in the status that
+  hook announced: `onReject` only while `rejected`, `onComplete` only while `completed`.
+- Two operators retrying at once run the hook once; the second gets `Another retry is running`.
+  A claim left by a process that died mid-hook expires after 10 minutes.
+- A failure that can no longer be retried (the entry moved on through a transition with no hook of
+  its own) is cleared, so the panel does not badge what nobody can act on.
+- A retried `onJoin` gets a freshly signed `statusToken`; a retried `onComplete` reads the linked
+  user again. A retried `onApprove` or `onReject` gets the retrying admin as `actor`.
+
+The error message is stored as the hook threw it, on one line. Throw messages that are safe to
+keep in the database and show to admins: no API keys or tokenized URLs.
+
+The second argument of a hook carries `ctx.event`: `{ id, hook, attempt, isRetry }`. `event.id` is
+`waitlist:<entryId>:<hook>:<transition time in ms>`. It is the same on the first run and on every
+retry of it, so pass it as the idempotency key of the upstream call (an email provider's
+`Idempotency-Key`, a queue message id). A hook with several steps records each finished step with
+`ctx.patch()` and skips it on the retry:
+
+```ts
+onApprove: async ({ entry }, ctx) => {
+  if (!entry.inviteSentAt) {
+    await mail.send(invite(entry), { idempotencyKey: ctx.event!.id })
+    await ctx.patch({ inviteSentAt: new Date() })
+  }
+  await crm.upsert(entry.email) // throws? the retry skips the invite
+},
+```
+
+The columns are part of the generated schema. A host with an existing table adds them with a
+migration; the playground's `drizzle/0005_hook_outcomes.sql` is an example.
 
 ### Sending mail from `onJoin` safely
 

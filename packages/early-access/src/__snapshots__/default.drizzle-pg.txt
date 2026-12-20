@@ -1,5 +1,12 @@
 import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  boolean,
+  integer,
+  index,
+} from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -91,6 +98,11 @@ export const earlyAccess = pgTable(
     requestKey: text("request_key").notNull().unique(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     decidedAt: timestamp("decided_at"),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at"),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("earlyAccess_status_createdAt_idx").on(table.status, table.createdAt),
@@ -98,6 +110,7 @@ export const earlyAccess = pgTable(
     index("earlyAccess_feature_idx").on(table.feature),
     index("earlyAccess_createdAt_idx").on(table.createdAt),
     index("earlyAccess_decidedAt_idx").on(table.decidedAt),
+    index("earlyAccess_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

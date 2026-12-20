@@ -75,6 +75,11 @@ export const waitlistEntry = sqliteTable('waitlist_entry', {
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+  lastHookName: text('last_hook_name'),
+  lastHookStatus: text('last_hook_status'),
+  lastHookError: text('last_hook_error'),
+  lastHookAt: integer('last_hook_at', { mode: 'timestamp_ms' }),
+  lastHookAttempts: integer('last_hook_attempts').default(0).notNull(),
 })
 
 export const earlyAccess = sqliteTable('early_access', {
@@ -90,4 +95,9 @@ export const earlyAccess = sqliteTable('early_access', {
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
   decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+  lastHookName: text('last_hook_name'),
+  lastHookStatus: text('last_hook_status'),
+  lastHookError: text('last_hook_error'),
+  lastHookAt: integer('last_hook_at', { mode: 'timestamp_ms' }),
+  lastHookAttempts: integer('last_hook_attempts').default(0).notNull(),
 })

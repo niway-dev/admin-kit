@@ -155,7 +155,8 @@ export const earlyAccess = <
         `Entry is ${skipped.status}, so it cannot be ${transition}d`,
       )
     }
-    return { entry: result.updated[0] }
+    const failure = result.hookFailures[0]
+    return { entry: result.updated[0], ...(failure ? { hookError: failure.error } : {}) }
   }
 
   // A signed-in user's request may not set a reference field: the kit cannot
@@ -249,6 +250,7 @@ export const earlyAccess = <
             status: z.enum(EARLY_ACCESS_STATUSES).optional(),
             feature: featureSchema.optional(),
             userId: z.string().min(1).optional(),
+            hookStatus: z.enum(['ok', 'failed']).optional(),
             sortBy: z.enum(sortable).optional(),
             sortDirection: z.enum(['asc', 'desc']).optional(),
             limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -346,6 +348,16 @@ export const earlyAccess = <
         (c) =>
           asAdmin(c, async (ctx) =>
             c.json(await service.runAction(ctx, c.body.actionId, c.body.ids)),
+          ),
+      ),
+
+      // Runs each entry's failed latest hook again; never moves the status.
+      earlyAccessRetryHook: createAuthEndpoint(
+        '/early-access/retry-hook',
+        { method: 'POST', body: bulkBody },
+        (c) =>
+          asAdmin(c, async (ctx, actor) =>
+            c.json(await service.retryHooks(ctx, c.body.ids, actor)),
           ),
       ),
     },

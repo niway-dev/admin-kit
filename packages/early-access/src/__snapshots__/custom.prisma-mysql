@@ -79,22 +79,27 @@ model Verification {
 }
 
 model Feature_access {
-  id           String    @id
-  account_id   String
-  user         User      @relation(fields: [account_id], references: [id], onDelete: Cascade)
-  feature_name String    @db.Text
-  status       String    @db.VarChar(191)
-  note         String?   @db.Text
-  requestKey   String
-  plan         String    @db.Text
-  company      String?   @db.Text
-  seats        Int?
-  newsletter   Boolean?
-  invitedAt    DateTime?
-  orgId        String?
-  session      Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  asked_at     DateTime  @default(now())
-  decidedAt    DateTime?
+  id               String    @id
+  account_id       String
+  user             User      @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  feature_name     String    @db.Text
+  status           String    @db.VarChar(191)
+  note             String?   @db.Text
+  requestKey       String
+  plan             String    @db.Text
+  company          String?   @db.Text
+  seats            Int?
+  newsletter       Boolean?
+  invitedAt        DateTime?
+  orgId            String?
+  session          Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  asked_at         DateTime  @default(now())
+  decidedAt        DateTime?
+  lastHookName     String?   @db.Text
+  lastHookStatus   String?   @db.Text
+  lastHookError    String?   @db.Text
+  lastHookAt       DateTime?
+  lastHookAttempts Int       @default(0)
 
   @@unique([requestKey])
   @@index([status, asked_at], map: "feature_access_status_asked_at_idx")
@@ -102,5 +107,6 @@ model Feature_access {
   @@index([feature_name(length: 191)])
   @@index([asked_at])
   @@index([decidedAt])
+  @@index([lastHookStatus(length: 191)])
   @@map("feature_access")
 }

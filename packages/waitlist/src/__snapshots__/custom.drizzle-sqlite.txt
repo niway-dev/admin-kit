@@ -114,6 +114,11 @@ export const early_list = sqliteTable(
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: integer("last_hook_at", { mode: "timestamp_ms" }),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("early_list_status_position_idx").on(table.status, table.position),
@@ -123,6 +128,7 @@ export const early_list = sqliteTable(
     index("early_list_account_id_idx").on(table.account_id),
     index("early_list_joined_at_idx").on(table.joined_at),
     index("early_list_decidedAt_idx").on(table.decidedAt),
+    index("early_list_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

@@ -4,9 +4,12 @@ import {
   type AdminCheck,
   type BetterAuthCtx,
   type EntryHookContext,
+  type HookState,
   type HostUser,
   type InferFields,
+  HOOK_STATE_FIELDS,
   assertDistinctReferences,
+  hookStateSchema,
   toDbField,
 } from '@admin-kit/core'
 
@@ -38,6 +41,7 @@ export const EARLY_ACCESS_BASE_FIELDS = [
   'requestKey',
   'createdAt',
   'decidedAt',
+  ...HOOK_STATE_FIELDS,
 ] as const
 export type EarlyAccessBaseFieldName = (typeof EARLY_ACCESS_BASE_FIELDS)[number]
 
@@ -55,7 +59,7 @@ export type EarlyAccessEntryBase<Feature extends string = string> = {
   requestKey: string
   createdAt: Date
   decidedAt: Date | null
-}
+} & HookState
 
 export type EarlyAccessEntry<
   F extends AdditionalFields = {},
@@ -153,6 +157,7 @@ export function buildSchema(additionalFields: AdditionalFields) {
           defaultValue: () => new Date(),
         },
         decidedAt: { type: 'date' as const, required: false, input: false, index: true },
+        ...hookStateSchema,
       },
       // The panel filters by status and sorts by createdAt: one index serves the
       // filtered list, and its `status` prefix serves the per-status counts.

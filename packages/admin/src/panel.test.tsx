@@ -287,6 +287,55 @@ describe('AdminPanel', () => {
     )
   })
 
+  it('warns when a bulk approval was saved but some hooks failed', async () => {
+    const api = fakeApi({
+      bulkApprove: vi.fn((ids: string[]) =>
+        ok({
+          updated: entries.filter((e) => ids.includes(e.id)),
+          skipped: [],
+          notFound: [],
+          hookFailures: ids.map((id) => ({ id, hook: 'onApprove', error: 'mail down' })),
+        }),
+      ),
+    })
+    panel(api)
+    await screen.findByText('person1@example.com')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select person1@example.com' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select person2@example.com' }))
+    const toolbar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+    await userEvent.click(within(toolbar).getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+
+    expect(await screen.findByText('2 hooks failed; the changes were saved')).toBeTruthy()
+  })
+
+  it('badges a failed hook and retries it from the drawer', async () => {
+    const failed = entry(3, 'approved', {
+      lastHookName: 'onApprove',
+      lastHookStatus: 'failed',
+      lastHookError: 'mail down',
+    })
+    const api = fakeApi({
+      list: vi.fn(() => ok({ entries: [failed], total: 1, limit: 25, offset: 0 })),
+      retryHook: vi.fn(() =>
+        ok({ results: [{ id: 'id-3', hook: 'onApprove', ok: false, error: 'still down' }] }),
+      ),
+    })
+    panel(api)
+    const cell = await screen.findByText('person3@example.com')
+    expect(within(cell.closest('tr')!).getByText('Hook failed')).toBeTruthy()
+
+    await userEvent.click(cell)
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('onApprove: mail down')).toBeTruthy()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Retry hook' }))
+
+    await waitFor(() => expect(api.retryHook).toHaveBeenCalledWith(['id-3']))
+    expect(await screen.findByText('onApprove failed again')).toBeTruthy()
+    expect(screen.getByText('still down')).toBeTruthy()
+  })
+
   it('opens a drawer with the details of a row', async () => {
     panel(fakeApi())
     const cell = await screen.findByText('person1@example.com')

@@ -6,8 +6,12 @@ import {
   type HostAdapter,
   type HostUser,
   type RecordStore,
+  EMPTY_HOOK_STATE,
   KitError,
-  fireHook,
+  claimHookRetry,
+  dropUnretryableFailure,
+  retryBlocker,
+  runEntryHook,
   validatePatch,
   normalizeEmail,
 } from '@admin-kit/core'
@@ -24,7 +28,7 @@ import {
 
 type AnyEntry = EarlyAccessEntry<any>
 
-type UserRow = { id: string; email: string; name?: string | null }
+type UserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
 
 /** The account an entry belongs to, as the admin list shows it. */
 export type EntryUser = { id: string; email: string; name: string | null }
@@ -54,6 +58,8 @@ export type ListQuery = {
   status?: EarlyAccessStatus
   feature?: string
   userId?: string
+  /** Only entries whose latest hook run ended this way. */
+  hookStatus?: 'ok' | 'failed'
   sortBy?: string
   sortDirection?: 'asc' | 'desc'
   limit?: number
@@ -66,9 +72,31 @@ export type DecisionResult = {
   /** Ids that exist but were not in a status the transition leaves. */
   skipped: { id: string; status: EarlyAccessStatus }[]
   notFound: string[]
+  /** Updated entries whose hook failed. The transition stays; the operator can retry. */
+  hookFailures: { id: string; hook: string; error: string }[]
 }
 
 export type ActionResult = { results: { id: string; ok: boolean; error?: string }[] }
+
+export type RetryResult = { results: { id: string; hook?: string; ok: boolean; error?: string }[] }
+
+/** The add-on name in `event.id`. */
+const ADDON = 'early-access'
+
+type HookName = 'onRequest' | 'onApprove' | 'onReject' | 'onRevoke'
+
+/**
+ * The statuses in which a failed hook may still be retried: the entry must
+ * still be in the state the hook announced. A request happened whatever
+ * followed it, so `onRequest` is retryable in any status.
+ */
+const RETRYABLE_IN: Record<HookName, readonly EarlyAccessStatus[]> = {
+  onRequest: EARLY_ACCESS_STATUSES,
+  onApprove: ['approved'],
+  onReject: ['rejected'],
+  onRevoke: ['revoked'],
+}
+const isHookName = (name: string): name is HookName => Object.hasOwn(RETRYABLE_IN, name)
 
 export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
@@ -114,6 +142,46 @@ export function createEarlyAccessService<Ctx>({
       await store(ctx).updateWhere([{ field: 'id', value: entryId }], update)
     },
   })
+
+  const toHostUser = (row: UserRow): HostUser => ({
+    id: row.id,
+    email: row.email,
+    name: row.name ?? null,
+    emailVerified: row.emailVerified,
+  })
+
+  const fireOnRequest = (ctx: Ctx, entry: AnyEntry, user: HostUser, attempt?: number) =>
+    runEntryHook({
+      addon: ADDON,
+      name: 'onRequest',
+      hook: hooks.onRequest,
+      payload: { entry, user },
+      entryId: entry.id,
+      occurredAt: entry.createdAt,
+      ctx: hookCtx(ctx, entry.id),
+      store: store(ctx),
+      attempt,
+    })
+
+  /** `occurredAt` is `decidedAt`: a re-approval after a revoke is a new event. */
+  const fireDecision = (
+    ctx: Ctx,
+    name: Exclude<HookName, 'onRequest'>,
+    entry: AnyEntry,
+    actor: HostUser | null,
+    options: { attempt?: number; recordSuccess?: boolean } = {},
+  ) =>
+    runEntryHook({
+      addon: ADDON,
+      name,
+      hook: hooks[name],
+      payload: { entry, actor },
+      entryId: entry.id,
+      occurredAt: entry.decidedAt ?? entry.createdAt,
+      ctx: hookCtx(ctx, entry.id),
+      store: store(ctx),
+      ...options,
+    })
 
   function assertFeature(feature: string) {
     if (!features.includes(feature)) {
@@ -177,6 +245,7 @@ export function createEarlyAccessService<Ctx>({
         requestKey: requestKeyOf(user.id, input.feature),
         createdAt: now,
         decidedAt: approved ? now : null,
+        ...EMPTY_HOOK_STATE,
       })
     } catch (error) {
       // A concurrent request for the same pair won the unique key: request is idempotent.
@@ -185,9 +254,10 @@ export function createEarlyAccessService<Ctx>({
       return { status: winner.status, alreadyRequested: true }
     }
 
-    await fireHook('onRequest', hooks.onRequest, { entry, user }, hookCtx(ctx, entry.id))
+    const requested = await fireOnRequest(ctx, entry, user)
     if (approved) {
-      await fireHook('onApprove', hooks.onApprove, { entry, actor: null }, hookCtx(ctx, entry.id))
+      // A successful onApprove must not hide a failed onRequest from the panel.
+      await fireDecision(ctx, 'onApprove', entry, null, { recordSuccess: requested?.ok !== false })
     }
     return { status: entry.status, alreadyRequested: false }
   }
@@ -197,6 +267,7 @@ export function createEarlyAccessService<Ctx>({
     if (query.status) where.push({ field: 'status', value: query.status })
     if (query.feature) where.push({ field: 'feature', value: query.feature })
     if (query.userId) where.push({ field: 'userId', value: query.userId })
+    if (query.hookStatus) where.push({ field: 'lastHookStatus', value: query.hookStatus })
     const limit = Math.min(query.limit ?? DEFAULT_LIMIT, MAX_LIMIT)
     const offset = query.offset ?? 0
     const entries = store(ctx)
@@ -256,7 +327,7 @@ export function createEarlyAccessService<Ctx>({
   ): Promise<DecisionResult> {
     const entries = store(ctx)
     const { from, to } = EARLY_ACCESS_TRANSITIONS[transition]
-    const result: DecisionResult = { updated: [], skipped: [], notFound: [] }
+    const result: DecisionResult = { updated: [], skipped: [], notFound: [], hookFailures: [] }
 
     for (const id of new Set(ids)) {
       const current = await entries.findOne([{ field: 'id', value: id }])
@@ -277,9 +348,15 @@ export function createEarlyAccessService<Ctx>({
         continue
       }
       const entry = (await entries.findOne([{ field: 'id', value: id }])) ?? current
-      result.updated.push(entry)
       const name = HOOK_OF[transition]
-      await fireHook(name, hooks[name], { entry, actor }, hookCtx(ctx, entry.id))
+      const outcome = await fireDecision(ctx, name, entry, actor)
+      if (outcome && !outcome.ok) result.hookFailures.push({ id, hook: name, error: outcome.error })
+      const rowChanged =
+        outcome !== null || (await dropUnretryableFailure(entries, entry, RETRYABLE_IN))
+      // Re-read when the row changed again: the caller sees the hook outcome and any ctx.patch() writes.
+      result.updated.push(
+        rowChanged ? ((await entries.findOne([{ field: 'id', value: id }])) ?? entry) : entry,
+      )
     }
     return result
   }
@@ -293,7 +370,7 @@ export function createEarlyAccessService<Ctx>({
     ctx: Ctx,
     input: GrantInput,
     actor: HostUser | null,
-  ): Promise<{ entry: AnyEntry; changed: boolean }> {
+  ): Promise<{ entry: AnyEntry; changed: boolean; hookError?: string }> {
     assertFeature(input.feature)
     const target = await host
       .store<UserRow>(ctx, 'user')
@@ -334,6 +411,7 @@ export function createEarlyAccessService<Ctx>({
           requestKey: requestKeyOf(target.id, input.feature),
           createdAt: now,
           decidedAt: now,
+          ...EMPTY_HOOK_STATE,
         })
         outcome = { entry, changed: true }
       } catch (error) {
@@ -343,15 +421,73 @@ export function createEarlyAccessService<Ctx>({
       }
     }
 
-    if (outcome.changed) {
-      await fireHook(
-        'onApprove',
-        hooks.onApprove,
-        { entry: outcome.entry, actor },
-        hookCtx(ctx, outcome.entry.id),
+    if (!outcome.changed) return outcome
+    const fired = await fireDecision(ctx, 'onApprove', outcome.entry, actor)
+    if (!fired && !(await dropUnretryableFailure(entries, outcome.entry, RETRYABLE_IN))) {
+      return outcome
+    }
+    const entry =
+      (await entries.findOne([{ field: 'id', value: outcome.entry.id }])) ?? outcome.entry
+    return fired?.ok === false
+      ? { entry, changed: true, hookError: fired.error }
+      : { entry, changed: true }
+  }
+
+  /**
+   * Runs the failed latest hook of each entry again, without moving its
+   * status. Only an entry whose latest hook failed, and that is still in the
+   * status the hook announced, is retried. Claiming the retry is a
+   * compare-and-set on the attempt counter, so two operators clicking Retry at
+   * once run the hook once. `event.id` is the one the first run had.
+   */
+  async function retryHooks(ctx: Ctx, ids: string[], actor: HostUser | null): Promise<RetryResult> {
+    const entries = store(ctx)
+    const results: RetryResult['results'] = []
+    for (const id of new Set(ids)) {
+      const entry = await entries.findOne([{ field: 'id', value: id }])
+      if (!entry) {
+        results.push({ id, ok: false, error: 'Entry not found' })
+        continue
+      }
+      const name = entry.lastHookName
+      const blocker = retryBlocker(entry)
+      if (blocker || !name || !isHookName(name) || !hooks[name]) {
+        results.push({ id, ok: false, error: blocker ?? 'No failed hook to retry' })
+        continue
+      }
+      if (!RETRYABLE_IN[name].includes(entry.status)) {
+        results.push({ id, hook: name, ok: false, error: `Entry is ${entry.status} now` })
+        continue
+      }
+      let user: HostUser | null = null
+      if (name === 'onRequest') {
+        const row = await host
+          .store<UserRow>(ctx, 'user')
+          .findOne([{ field: 'id', value: entry.userId }])
+        if (!row) {
+          results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
+          continue
+        }
+        user = toHostUser(row)
+      }
+      const attempt = await claimHookRetry(entries, id, entry)
+      if (attempt === null) {
+        results.push({ id, hook: name, ok: false, error: 'Another retry is running' })
+        continue
+      }
+      const outcome =
+        name === 'onRequest' && user
+          ? await fireOnRequest(ctx, entry, user, attempt)
+          : await fireDecision(ctx, name as Exclude<HookName, 'onRequest'>, entry, actor, {
+              attempt,
+            })
+      results.push(
+        outcome?.ok === false
+          ? { id, hook: name, ok: false, error: outcome.error }
+          : { id, hook: name, ok: true },
       )
     }
-    return outcome
+    return { results }
   }
 
   async function runAction(ctx: Ctx, actionId: string, ids: string[]): Promise<ActionResult> {
@@ -389,7 +525,7 @@ export function createEarlyAccessService<Ctx>({
     return { results }
   }
 
-  return { has, status, request, list, stats, decide, grant, runAction }
+  return { has, status, request, list, stats, decide, grant, retryHooks, runAction }
 }
 
 export type EarlyAccessService<Ctx> = ReturnType<typeof createEarlyAccessService<Ctx>>

@@ -113,6 +113,11 @@ export const feature_access = sqliteTable(
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: integer("last_hook_at", { mode: "timestamp_ms" }),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("feature_access_status_asked_at_idx").on(
@@ -123,6 +128,7 @@ export const feature_access = sqliteTable(
     index("feature_access_feature_name_idx").on(table.feature_name),
     index("feature_access_asked_at_idx").on(table.asked_at),
     index("feature_access_decidedAt_idx").on(table.decidedAt),
+    index("feature_access_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

@@ -65,6 +65,9 @@ type Row = {
   locale: string | null
   createdAt: string | Date
   decidedAt: string | Date | null
+  lastHookName?: string | null
+  lastHookStatus?: string | null
+  lastHookError?: string | null
 } & Record<string, unknown>
 
 type Sort = { by: string; direction: 'asc' | 'desc' }
@@ -286,6 +289,7 @@ export function WaitlistSection({
                 }),
           )
         }
+        warnHookFailures(result.data.hookFailures)
         if (skipped.length > 0) {
           toast('warning', t('common.skippedNotPending', { count: skipped.length }))
         }
@@ -298,10 +302,35 @@ export function WaitlistSection({
     }
   }
 
+  /** The transition was saved, but its hook failed: say so, so the operator can retry. */
+  function warnHookFailures(failures: { hook: string; error: string }[] | undefined) {
+    if (!failures || failures.length === 0) return
+    const [first] = failures
+    if (failures.length === 1 && first) {
+      toast('warning', t('common.hookFailedOne', { hook: first.hook }), first.error)
+    } else toast('warning', t('common.hookFailedMany', { count: failures.length }), first?.error)
+  }
+
   async function approveOne(row: Row) {
     const result = await api.approve(row.id)
     if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else toast('success', t('waitlist.toast.approvedOne', { email: row.email }))
+    else {
+      toast('success', t('waitlist.toast.approvedOne', { email: row.email }))
+      const { hookError } = result.data
+      if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
+    }
+    await refresh()
+  }
+
+  async function retryHook(row: Row) {
+    const result = await api.retryHook([row.id])
+    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+    else {
+      const [item] = result.data.results
+      const hook = item?.hook ?? row.lastHookName ?? ''
+      if (item?.ok) toast('success', t('common.hookRetried', { hook }))
+      else toast('error', t('common.hookRetryFailed', { hook }), item?.error)
+    }
     await refresh()
   }
 
@@ -437,9 +466,19 @@ export function WaitlistSection({
     switch (column.kind) {
       case 'status':
         return (
-          <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
-            {statusLabel(row.status)}
-          </Badge>
+          <>
+            <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
+              {statusLabel(row.status)}
+            </Badge>
+            {row.lastHookStatus === 'failed' ? (
+              <>
+                {' '}
+                <Badge tone="danger" icon="triangle-alert">
+                  {t('common.hookFailed')}
+                </Badge>
+              </>
+            ) : null}
+          </>
         )
       case 'position':
         return `#${row.position}`
@@ -861,6 +900,13 @@ export function WaitlistSection({
               <FieldRow label={t('waitlist.field.decidedAt')}>
                 {formatDate(detail.decidedAt, locale) ?? dash}
               </FieldRow>
+              {detail.lastHookName ? (
+                <FieldRow label={t('common.lastHook')}>
+                  {detail.lastHookStatus === 'failed'
+                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
+                    : detail.lastHookName}
+                </FieldRow>
+              ) : null}
             </div>
             <ButtonRow>
               {detail.status === 'pending' ? (
@@ -880,6 +926,15 @@ export function WaitlistSection({
                     {t('waitlist.reject')}
                   </Button>
                 </>
+              ) : null}
+              {detail.lastHookStatus === 'failed' ? (
+                <Button
+                  variant="secondary"
+                  iconLeft="refresh-cw"
+                  onClick={() => void retryHook(detail)}
+                >
+                  {t('common.retryHook')}
+                </Button>
               ) : null}
               {rowActions.map((action) => (
                 <Button

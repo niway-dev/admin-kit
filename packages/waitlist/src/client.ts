@@ -6,7 +6,14 @@ import type {
 } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { waitlist } from './plugin'
-import type { ActionResult, DecisionResult, JoinResult, ListQuery, PublicStatus } from './service'
+import type {
+  ActionResult,
+  DecisionResult,
+  JoinResult,
+  ListQuery,
+  PublicStatus,
+  RetryResult,
+} from './service'
 import type { WaitlistEntry } from './model'
 
 /**
@@ -63,13 +70,18 @@ export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
         query,
       ),
     stats: () => http.get<WaitlistStats>('/waitlist/stats'),
-    approve: (id: string) => http.post<{ entry: E }>('/waitlist/approve', { id }),
-    reject: (id: string) => http.post<{ entry: E }>('/waitlist/reject', { id }),
+    /** `hookError` is set when the transition happened but its hook failed. */
+    approve: (id: string) =>
+      http.post<{ entry: E; hookError?: string }>('/waitlist/approve', { id }),
+    reject: (id: string) => http.post<{ entry: E; hookError?: string }>('/waitlist/reject', { id }),
     bulkApprove: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
       http.post('/waitlist/bulk-approve', { ids }),
     bulkReject: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
       http.post('/waitlist/bulk-reject', { ids }),
     runAction: (actionId: string, ids: string[]): Promise<ApiResult<ActionResult>> =>
       http.post('/waitlist/run-action', { actionId, ids }),
+    /** Runs each entry's failed latest hook again, without moving its status. */
+    retryHook: (ids: string[]): Promise<ApiResult<RetryResult>> =>
+      http.post('/waitlist/retry-hook', { ids }),
   }
 }
