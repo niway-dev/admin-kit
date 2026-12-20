@@ -67,6 +67,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createWaitlistService<BetterAuthCtx>({
     host: betterAuthHost,
+    email: options.email,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
     fields: additionalFields,

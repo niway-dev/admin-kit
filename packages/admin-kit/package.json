@@ -39,6 +39,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./providers/email": {
+      "types": "./dist/providers-email.d.ts",
+      "default": "./dist/providers-email.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"

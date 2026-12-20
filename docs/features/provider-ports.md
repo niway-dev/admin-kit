@@ -8,6 +8,7 @@ paths:
   - packages/core/src/identity.ts
   - packages/core/src/adapters/better-auth.ts
   - packages/core/src/host.ts
+  - packages/core/src/providers/email/
 ---
 
 ## What it does
@@ -70,6 +71,16 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - **`KitRuntime` holds the identity, not a whole host.** The runner only needs the caller, the
   admin rule and the request; the store stays with the services. This lets one runtime serve
   add-ons whose services use different stores.
+
+- **Email has a caller: hooks.** Each add-on takes an `email` provider and hands it to hooks and
+  actions as `ctx.email`. In a lifecycle hook the n-th message gets `<event.id>` or
+  `<event.id>:<n>` as its default idempotency key, so a retried hook that sends in the same order
+  maps each message to the same key. Resend honours the key; the Cloudflare binding and SMTP have
+  none (SMTP only traces it in `X-Idempotency-Key`), so hooks on those record what they sent with
+  `ctx.patch()`. The kit itself sends no email.
+- **Providers use `fetch` and host-given objects only.** `resendEmail` calls the HTTP API with a
+  10-second timeout; `cloudflareEmail` takes the binding's structured `send()`; `smtpEmail` takes
+  any `{ sendMail }` transport, so the package never depends on Nodemailer or an SDK.
 
 ## Gotchas
 

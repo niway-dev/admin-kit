@@ -35,6 +35,7 @@ describe('published package exports', () => {
       './early-access',
       './features',
       './client',
+      './providers/email',
       './react',
       './admin',
       './admin.css',

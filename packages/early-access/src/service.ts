@@ -3,6 +3,7 @@ import {
   type Filter,
   type AdditionalFields,
   type EntryHookContext,
+  type EmailPort,
   type HostAdapter,
   type HostUser,
   type RecordStore,
@@ -100,6 +101,8 @@ const isHookName = (name: string): name is HookName => Object.hasOwn(RETRYABLE_I
 
 export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
+  /** Handed to hooks and actions as `ctx.email`. @experimental */
+  email?: EmailPort
   features: readonly string[]
   autoApprove?: AutoApprove
   /** Only a verified email can be auto-approved. Default: true. */
@@ -130,12 +133,14 @@ export function createEarlyAccessService<Ctx>({
   hooks,
   actions,
   fields = {},
+  email: emailPort,
 }: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, EARLY_ACCESS_MODEL)
   /** The context a hook or action gets for one entry; `patch` writes back to that entry. */
   const hookCtx = (ctx: Ctx, entryId: string): EntryHookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
+    ...(emailPort ? { email: emailPort } : {}),
     patch: async (values) => {
       const update = validatePatch(fields, values)
       if (Object.keys(update).length === 0) return

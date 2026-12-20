@@ -1,9 +1,20 @@
 import type { HostUser, Logger, RecordStore } from './host'
+import type { EmailMessage, EmailPort } from './ports'
 
 export type HookContext = {
   /** The HTTP request that caused the transition; null when the host gave none. */
   request: Request | null
   logger: Logger
+  /**
+   * The add-on's email provider (`email` option), or undefined without one.
+   * In a lifecycle hook a message without `idempotencyKey` gets one from
+   * `event.id`: `<event.id>` for the first message, `<event.id>:2` for the
+   * second, and so on, so an operator retry sends nothing twice through a
+   * provider that honours the key (Resend).
+   *
+   * @experimental
+   */
+  email?: EmailPort
 }
 
 /**
@@ -226,7 +237,12 @@ export async function runEntryHook<Payload>(args: {
     attempt,
     isRetry: attempt > 1,
   }
-  const outcome = await fireHook(args.name, args.hook, args.payload, { ...args.ctx, event })
+  const email = args.ctx.email ? idempotentEmail(args.ctx.email, event.id) : undefined
+  const outcome = await fireHook(args.name, args.hook, args.payload, {
+    ...args.ctx,
+    event,
+    ...(email ? { email } : {}),
+  })
   if (!outcome) return null
   if (outcome.ok && args.recordSuccess === false) return outcome
   try {
@@ -241,4 +257,21 @@ export async function runEntryHook<Payload>(args: {
     args.ctx.logger.warn(`admin-kit: could not record the outcome of ${args.name}`, error)
   }
   return outcome
+}
+
+/**
+ * The provider with a default idempotency key per message of one hook run:
+ * `<eventId>`, then `<eventId>:2`, ... A hook sends its messages in the same
+ * order on a retry, so each one maps to the same key again.
+ */
+export function idempotentEmail(port: EmailPort, eventId: string): EmailPort {
+  let sent = 0
+  return {
+    id: port.id,
+    send(message: EmailMessage) {
+      sent += 1
+      const key = sent === 1 ? eventId : `${eventId}:${sent}`
+      return port.send(message.idempotencyKey ? message : { ...message, idempotencyKey: key })
+    },
+  }
 }

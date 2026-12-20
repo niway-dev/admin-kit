@@ -13,6 +13,7 @@ import {
   HOOK_STATE_FIELDS,
   hookStateSchema,
   toDbField,
+  type EmailPort,
 } from '@admin-kit/core'
 
 /** The Better Auth schema key of the model. `schema` options are keyed by it. */
@@ -66,6 +67,12 @@ export type WaitlistHooks<Entry> = Omit<LifecycleHooks<Entry>, 'onJoin'> & {
 }
 
 export type WaitlistOptions<F extends AdditionalFields = {}> = {
+  /**
+   * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
+   * from `@niway/admin-kit/providers/email`. In a lifecycle hook each message
+   * gets a default idempotency key from `ctx.event.id`. @experimental
+   */
+  email?: EmailPort
   /**
    * Renames the model and its columns, Better Auth's `modelName` / `fields`
    * convention. The API shape does not change, only the schema and queries.

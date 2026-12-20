@@ -233,6 +233,30 @@ onApprove: async ({ entry }, ctx) => {
 },
 ```
 
+### Sending email with `ctx.email` (experimental)
+
+Pass an email provider and hooks get it as `ctx.email`. In a lifecycle hook, a message without an
+`idempotencyKey` gets `event.id` as its key (the second message of the same run gets
+`<event.id>:2`, and so on), so a retry sends nothing twice through a provider that honours the key:
+
+```ts
+import { resendEmail } from '@niway/admin-kit/providers/email'
+
+waitlist({
+  email: resendEmail({ apiKey: env.RESEND_API_KEY, defaultFrom: 'team@example.com' }),
+  hooks: {
+    onApprove: async ({ entry }, ctx) => {
+      await ctx.email!.send({ to: entry.email, subject: 'You are in', text: invite(entry) })
+    },
+  },
+})
+```
+
+The providers are `resendEmail` (honours the key), `cloudflareEmail` for a Workers `send_email`
+binding and `smtpEmail` for a host transport such as Nodemailer (neither has an idempotency key,
+so record what you sent with `ctx.patch()`), and `memoryEmail` for tests. The same `email` option
+exists on `earlyAccess()` and `features()`.
+
 The columns are part of the generated schema. A host with an existing table adds them with a
 migration; the playground's `drizzle/0005_hook_outcomes.sql` is an example.
 

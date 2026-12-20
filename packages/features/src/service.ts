@@ -1,6 +1,7 @@
 import {
   type Filter,
   type HookContext,
+  type EmailPort,
   type HostAdapter,
   type HostUser,
   type RecordStore,
@@ -63,6 +64,8 @@ export type ServiceConfig<Ctx> = {
   hooks: FeatureHooks
   /** Resolved lazily: the plugin finds the early-access add-on when Better Auth initializes. */
   externalGrants?: () => ExternalGrants<Ctx> | null
+  /** Handed to hooks and actions as `ctx.email`. @experimental */
+  email?: EmailPort
 }
 
 const DEFAULT_LIMIT = 50
@@ -102,6 +105,7 @@ export function createFeaturesService<Ctx>({
   registry,
   hooks,
   externalGrants,
+  email: emailPort,
 }: ServiceConfig<Ctx>) {
   const keys = Object.keys(registry)
   const states = (ctx: Ctx): RecordStore<FeatureStateRow> =>
@@ -111,6 +115,7 @@ export function createFeaturesService<Ctx>({
   const hookCtx = (ctx: Ctx): HookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
+    ...(emailPort ? { email: emailPort } : {}),
   })
   const inRegistry: Filter = { field: 'key', operator: 'in', value: keys }
 
