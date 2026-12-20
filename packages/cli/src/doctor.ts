@@ -292,6 +292,20 @@ export async function doctor(io: Io, url: string | undefined): Promise<number> {
  * on. They read the source text, so an option built elsewhere is not seen; a
  * warning then only means "not found here".
  */
+/**
+ * Whether `advanced.ipAddress` names an IP source. Only the `ipAddress: { ... }`
+ * block counts: the kit's own `policies.ipAllowlist(cidrs, { trustedProxies })`
+ * uses the same key and says nothing about Better Auth's limiter.
+ */
+function ipSourceConfigured(authSource: string): boolean {
+  for (const [, block] of authSource.matchAll(/\bipAddress\s*:\s*\{([^}]*)\}/g)) {
+    if (/\b(ipAddressHeaders|trustedProxies)\s*:|\bdisableIpTracking\s*:\s*true\b/.test(block!)) {
+      return true
+    }
+  }
+  return false
+}
+
 function authHardening(authSource: string): Check[] {
   const checks: Check[] = []
   const disabled = ['disableOriginCheck', 'disableCSRFCheck'].filter((name) =>
@@ -307,7 +321,7 @@ function authHardening(authSource: string): Check[] {
       : ok('origin and CSRF checks'),
   )
   checks.push(
-    /\b(ipAddressHeaders|trustedProxies)\s*:|\bdisableIpTracking\s*:\s*true\b/.test(authSource)
+    ipSourceConfigured(authSource)
       ? ok('rate-limit IP source', 'advanced.ipAddress is set')
       : {
           status: 'warn',

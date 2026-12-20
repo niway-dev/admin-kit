@@ -115,7 +115,7 @@ Every gap below was verified directly against `origin/main` (commit `08158d0`).
 
 - **Gap A — `access` policy parity missing on `earlyAccess` and `features`:** `packages/waitlist/src/plugin.ts:63-68` accepts `options.access` (ADR 0601), but `packages/early-access/src/plugin.ts:85` (`model.ts:115`) and `packages/features/src/plugin.ts:92` (`model.ts:81`) only accept `isAdmin` / `adminRoles`. `packages/cli/src/doctor.ts:197` also only scans for `isAdmin|adminRoles` and misses `access:`.
 - **Gap B — `node:crypto` in `packages/core/src/policies.ts`:** Line `1` imports `createHash, timingSafeEqual` from `node:crypto` and line `332` uses `Buffer.from(...)`, unlike `packages/core/src/token.ts:5` which uses pure Web Crypto (`crypto.subtle`). On Cloudflare Workers without `nodejs_compat`, `policies.ts` fails to load.
-- **Gap C — Early Access lacks `rateLimit` rules (audit S12):** `packages/early-access/src/plugin.ts` declares no `rateLimit` array, unlike `waitlist` (`plugin.ts:133-139`) and `features` (`plugin.ts:142-150`), leaving the rate-limiting decision's unimplemented for early access.
+- **Gap C — Early Access lacks `rateLimit` rules (audit S12):** `packages/early-access/src/plugin.ts` declares no `rateLimit` array, unlike `waitlist` (`plugin.ts:133-139`) and `features` (`plugin.ts:142-150`), leaving the [rate-limiting](../features/rate-limiting.md) per-IP rules unimplemented for early access.
 - **Gap D — Consumption / packaging gap (cross-reference):** Installing from git has no `dist/` or `LICENSE` (`packages/admin-kit/tsdown.config.ts:45`), and `npm pack` leaves `"zod": "catalog:"` and `catalog:` peers unresolved (`packages/admin-kit/package.json:66, 94-96`). Covered in detail by [`docs/specs/2026-12-20-first-npm-release.md`](./2026-12-20-first-npm-release.md).
 
 ---
@@ -281,7 +281,7 @@ Every gap below was verified directly against `origin/main` (commit `08158d0`).
      - Warn if `rateLimit` is absent or `ipAddressHeaders` / `trustedProxies` is not configured.
      - Fail if `disableOriginCheck: true` or `disableCSRFCheck: true` is present (matches production checklist #4).
 3. **Early Access `rateLimit` parity (`packages/early-access/src/plugin.ts`, `model.ts`):**
-   - Add `rateLimit?: false | { request?: Partial<RateLimitRule>; status?: Partial<RateLimitRule> }` with the rate-limiting decision's defaults (`request: { window: 60, max: 10 }`, `status: { window: 60, max: 60 }`), closing audit S12.
+   - Add `rateLimit?: false | { request?: Partial<RateLimitRule>; status?: Partial<RateLimitRule> }` with the [rate-limiting](../features/rate-limiting.md) defaults (`request: { window: 60, max: 10 }`, `status: { window: 60, max: 60 }`), closing audit S12.
 4. **`access` policy parity & Cloudflare Workers `policies.ts`:**
    - Add `access?: AccessConfig` to `EarlyAccessOptions` (`packages/early-access/src/model.ts`) and `FeaturesOptions` (`packages/features/src/model.ts`), wired identically to `packages/waitlist/src/plugin.ts:63-68` (rejecting `access` + `isAdmin` together, calling `assertValidAccess`).
    - Replace `node:crypto` + `Buffer` in `packages/core/src/policies.ts:1, 332, 341-342` with `crypto.subtle.digest('SHA-256', encoder.encode(token))` and a pure-JS constant-time `timingSafeEqualBytes(a: Uint8Array, b: Uint8Array)` helper (matching `token.ts` Web Crypto portability). Note: `urlToken.check` becomes `async`, which `Policy['check']` already supports (`boolean | Promise<boolean>`).
@@ -709,7 +709,7 @@ _(U1, U3, and U4 can be built in parallel; U2 builds on U1 so hook retry docs/te
   - `packages/core/src/better-auth.ts` (`warnUnsafeRateLimitConfig` with `WeakSet` dedup)
   - `packages/core/src/policies.ts` (replace `node:crypto` + `Buffer` with Web Crypto `crypto.subtle` + constant-time byte XOR; add `edgeHeader` union branch on `policies.ipAllowlist`, rejecting `x-forwarded-for`)
   - `packages/waitlist/src/plugin.ts` (call `warnUnsafeRateLimitConfig` in `init`)
-  - `packages/early-access/src/model.ts`, `plugin.ts` (add `options.access` parity + `options.rateLimit` rules per the rate-limiting decision's)
+  - `packages/early-access/src/model.ts`, `plugin.ts` (add `options.access` parity + `options.rateLimit` rules per the [rate-limiting doc](../features/rate-limiting.md))
   - `packages/features/src/model.ts`, `plugin.ts` (add `options.access` parity + `warnUnsafeRateLimitConfig` in `init`)
   - `packages/cli/src/doctor.ts` (recognize `access:`, warn on missing `rateLimit`/`ipAddressHeaders`/`trustedProxies`, fail on `disableOriginCheck`/`disableCSRFCheck`)
   - `apps/documentation/src/content/docs/production-checklist.md`, `access-policies.md` (Cloudflare Workers `cf-connecting-ip` + `edgeHeader` recipe)

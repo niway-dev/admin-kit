@@ -99,8 +99,9 @@ rateLimit: {
   ```
 
 - **Watch for the startup warning.** When the limiter is on and neither `ipAddressHeaders` nor
-  `trustedProxies` is set, the kit logs one `admin-kit:` warning at startup, and `admin-kit doctor`
-  reports `rate-limit IP source` as a warning. `doctor` also fails when `disableOriginCheck` or
+  `trustedProxies` is set, the kit logs one `admin-kit:` warning at startup. `admin-kit doctor`
+  reports `rate-limit IP source` as a warning from the source text alone, even with the limiter
+  off, until `advanced.ipAddress` names a source. `doctor` also fails when `disableOriginCheck` or
   `disableCSRFCheck` is `true`.
 - **Never trust a raw `X-Forwarded-For`.** Do not enable `advanced.trustedProxyHeaders` unless a
   proxy you control is the only way to reach the app.
