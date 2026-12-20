@@ -219,7 +219,11 @@ export interface CaptchaPort {
   readonly id: string
   /** The header that carries the token. Default: `x-captcha-response`. */
   readonly headerName?: string
-  /** The body field that carries the token when the header is absent. Default: `captchaToken`. */
+  /**
+   * The body field that carries the token when the header is absent. Default:
+   * `captchaToken`. Only on transports that hand the router the raw body: on
+   * Better Auth the body schema drops the field first, so send the header.
+   */
   readonly bodyField?: string
   /**
    * `true` when something else already verified the token (Better Auth's
@@ -227,15 +231,29 @@ export interface CaptchaPort {
    * a single-use token is never spent twice.
    */
   readonly passthrough?: boolean
+  /**
+   * Bound the provider call yourself (for example `AbortSignal.timeout`): the
+   * router waits for it. A rejection counts as a failed verification.
+   */
   verify(input: CaptchaVerifyInput): Promise<CaptchaVerifyResult>
 }
 
 /** @experimental */
-export type RateLimitHit = { allowed: boolean; remaining: number; resetAt: number }
+export type RateLimitHit = {
+  allowed: boolean
+  remaining: number
+  /**
+   * When the window resets, in epoch milliseconds. A refusal reports it to the
+   * client as `retryAfter` seconds in the 429 body; transports may also set a
+   * `Retry-After` header.
+   */
+  resetAt: number
+}
 
 /** Counts requests per key: memory in tests, a Cloudflare Rate Limiting binding on Workers. @experimental */
 export interface RateLimitPort {
   readonly id: string
+  /** `window` is in seconds. Bound slow backends yourself: the router waits for the answer. */
   check(input: { key: string; window: number; max: number }): Promise<RateLimitHit>
 }
 

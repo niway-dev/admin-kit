@@ -441,12 +441,18 @@ describe('withIdentity', () => {
   })
 })
 
-describe('client address resolvers', () => {
-  const at = (headers: Record<string, string>) => new Request('https://x.test', { headers })
+const at = (headers: Record<string, string>) => new Request('https://x.test', { headers })
 
+describe('client address resolvers', () => {
   it('reads cf-connecting-ip and ignores x-forwarded-for', () => {
     expect(cloudflareClientIp(at({ 'cf-connecting-ip': '203.0.113.1' }))).toBe('203.0.113.1')
     expect(cloudflareClientIp(at({ 'x-forwarded-for': '203.0.113.1' }))).toBeNull()
+  })
+
+  it('accepts a proxy header the host overwrites, like x-real-ip', () => {
+    expect(trustedHeaderClientIp('X-Real-IP')(at({ 'x-real-ip': '198.51.100.4' }))).toBe(
+      '198.51.100.4',
+    )
   })
 
   it('treats a list as absent: something upstream appended to it', () => {
@@ -455,7 +461,7 @@ describe('client address resolvers', () => {
     ).toBeNull()
   })
 
-  it.each(['x-forwarded-for', 'Forwarded', 'x-real-ip', ' '])('refuses the header %j', (name) => {
+  it.each(['x-forwarded-for', 'Forwarded', ' '])('refuses the header %j', (name) => {
     expect(() => trustedHeaderClientIp(name)).toThrow()
   })
 })

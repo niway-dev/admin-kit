@@ -393,16 +393,37 @@ export function adminSinceField() {
   return { adminSince: { type: 'date', required: false, input: false } } as const
 }
 
-/** `policies.ipAllowlist` in edge-header mode: the edge wrote the client address. */
-function edgeHeaderAllowlist(cidrs: readonly string[], edgeHeader: string): Policy {
-  const header = typeof edgeHeader === 'string' ? edgeHeader.trim().toLowerCase() : ''
-  if (!header) throw new Error('admin-kit: policies.ipAllowlist edgeHeader must name a header')
-  if (header === 'x-forwarded-for' || header === 'forwarded') {
+/**
+ * Headers that carry a client address but that a client can write or an
+ * appending proxy turns into a list. No edge-header option may name them.
+ */
+const CLIENT_WRITABLE_IP_HEADERS = new Set(['x-forwarded-for', 'forwarded'])
+
+/**
+ * Normalizes the name of a header the host's edge overwrites with the client
+ * address, and refuses the client-writable ones. Shared by the access
+ * allowlist and the rate-limit client-address resolver, so both trust the
+ * same headers.
+ */
+export function edgeHeaderName(header: string, where: string, alternative?: string): string {
+  const name = typeof header === 'string' ? header.trim().toLowerCase() : ''
+  if (!name) throw new Error(`admin-kit: ${where} must name a header`)
+  if (CLIENT_WRITABLE_IP_HEADERS.has(name)) {
     throw new Error(
-      `admin-kit: policies.ipAllowlist edgeHeader cannot be "${header}": clients can write it. ` +
-        'Name a header your edge overwrites (cf-connecting-ip), or use trustedProxies.',
+      `admin-kit: ${where} cannot be "${name}": clients can write it. ` +
+        `Name a header your edge overwrites (cf-connecting-ip)${alternative ? `, ${alternative}` : ''}.`,
     )
   }
+  return name
+}
+
+/** `policies.ipAllowlist` in edge-header mode: the edge wrote the client address. */
+function edgeHeaderAllowlist(cidrs: readonly string[], edgeHeader: string): Policy {
+  const header = edgeHeaderName(
+    edgeHeader,
+    'policies.ipAllowlist edgeHeader',
+    'or use trustedProxies',
+  )
   const allowed = toCidrs('policies.ipAllowlist', cidrs)
   if (allowed.length === 0)
     throw new Error('admin-kit: policies.ipAllowlist needs at least one CIDR')

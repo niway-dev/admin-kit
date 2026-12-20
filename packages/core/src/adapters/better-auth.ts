@@ -17,7 +17,7 @@ import {
   type BetterAuthCtx,
 } from '../better-auth'
 import type { AdminCheck } from '../host'
-import type { AccessConfig } from '../policies'
+import { assertValidAccess, isAccessConfig, type AccessConfig } from '../policies'
 import type {
   AddonDefinition,
   CaptchaPort,
@@ -129,6 +129,8 @@ export type BetterAuthRuntimeOptions = {
 export function betterAuthRuntime(
   options: BetterAuthRuntimeOptions = {},
 ): KitRuntime<BetterAuthCtx> {
+  // An empty or malformed chain would deny every admin at request time; fail at startup instead.
+  if (options.admin && isAccessConfig(options.admin)) assertValidAccess(options.admin)
   return {
     identity: options.identity ?? betterAuthIdentity,
     admin: options.admin ?? betterAuthAdminCheck(options.adminRoles),

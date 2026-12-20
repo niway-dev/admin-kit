@@ -6,6 +6,7 @@
  */
 
 import type { HostAdapter, HostUser } from './host'
+import { edgeHeaderName } from './policies'
 import type { ClientIpResolver, IdentityPort, IdentityUserRef } from './ports'
 
 /**
@@ -101,25 +102,19 @@ export function withIdentity<Ctx>(
   }
 }
 
-const CLIENT_WRITABLE_HEADERS = new Set(['x-forwarded-for', 'forwarded', 'x-real-ip'])
-
 /**
  * Reads the client address from one header your edge overwrites on every
- * request. `x-forwarded-for`, `forwarded` and `x-real-ip` are refused: a client
- * can send them, and an appending proxy turns them into lists. A value that
- * is a list is treated as absent for the same reason.
+ * request: `cf-connecting-ip` on Cloudflare, or `x-real-ip` set by your own
+ * proxy. `x-forwarded-for` and `forwarded` are refused, as in
+ * `policies.ipAllowlist({ edgeHeader })`: a client can send them, and an
+ * appending proxy turns them into lists. A value that is a list is treated as
+ * absent for the same reason. Only safe when clients cannot reach the origin
+ * without passing that edge.
  *
  * @experimental
  */
 export function trustedHeaderClientIp(header: string): ClientIpResolver {
-  const name = typeof header === 'string' ? header.trim().toLowerCase() : ''
-  if (!name) throw new Error('admin-kit: trustedHeaderClientIp needs a header name')
-  if (CLIENT_WRITABLE_HEADERS.has(name)) {
-    throw new Error(
-      `admin-kit: trustedHeaderClientIp cannot read "${name}": clients can write it. ` +
-        'Name a header your edge overwrites, such as cf-connecting-ip.',
-    )
-  }
+  const name = edgeHeaderName(header, 'trustedHeaderClientIp')
   return (request) => {
     const value = request.headers.get(name)?.trim()
     if (!value || value.includes(',')) return null

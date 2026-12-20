@@ -146,6 +146,10 @@ describe('toBetterAuthPlugin', () => {
     expect(toBetterAuthPlugin(notes, { rateLimit: false }).rateLimit).toEqual([])
   })
 
+  it('refuses an empty access policy chain at construction', () => {
+    expect(() => toBetterAuthPlugin(notes, { admin: { policies: [] } })).toThrow(/empty/)
+  })
+
   it('refuses two routes with one id', () => {
     const twice = { ...notes, routes: [notes.routes[0]!, notes.routes[0]!] }
     expect(() => toBetterAuthPlugin(twice)).toThrow(/twice/)

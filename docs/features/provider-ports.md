@@ -58,8 +58,9 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   with its own 400 and messages before the 401/403. Other transports use the runner's order
   (auth before validation). Changing Better Auth's order would have changed existing responses.
 - **The runner does not read a client address on its own.** A rate limiter without a
-  `clientIp` resolver is a configuration error; `x-forwarded-for`, `forwarded` and `x-real-ip`
-  are refused by `trustedHeaderClientIp`. A request without the trusted header shares one
+  `clientIp` resolver is a configuration error. `trustedHeaderClientIp` refuses
+  `x-forwarded-for` and `forwarded` with the same rule (`edgeHeaderName`) as
+  `policies.ipAllowlist({ edgeHeader })`, so both trust the same headers. A request without the trusted header shares one
   `unknown` bucket, so stripping the header limits a client harder, never exempts it (see
   [rate limiting](rate-limiting.md)).
 - **A captcha provider can be a passthrough.** `CaptchaPort.passthrough` (an addition to the
