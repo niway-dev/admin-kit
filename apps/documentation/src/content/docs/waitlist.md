@@ -317,10 +317,20 @@ sends nothing. A token you pass as `captchaToken` is not forgotten by the form, 
 after each submit. With your own client, pass it as `client.waitlist.join(body, { captchaToken })`.
 
 `@niway/admin-kit/providers/captcha` has `turnstileCaptcha({ secretKey })`, which verifies tokens
-with `fetch` only and fails closed, plus `betterAuthCaptchaPassthrough()` and `testCaptcha()`.
-They plug into add-ons built on the experimental route definitions; the `waitlist()` plugin keeps
-using Better Auth's `captcha()` until it moves onto its definition. When both are present, use the
-passthrough so a token is never verified twice.
+with `fetch` only and fails closed, plus `betterAuthCaptchaPassthrough()` and `testCaptcha()`. To
+let the kit verify instead of Better Auth's `captcha()` plugin, pass one as the experimental
+`captcha` option:
+
+```ts
+import { turnstileCaptcha } from '@niway/admin-kit/providers/captcha'
+
+waitlist({ captcha: turnstileCaptcha({ secretKey: env.TURNSTILE_SECRET_KEY }) })
+```
+
+Only the join route is checked, and the token must come in the `x-captcha-response` header (the
+form sends it there). Use one verifier: if Better Auth's `captcha()` plugin already covers
+`/waitlist/join`, leave `captcha` out or pass `betterAuthCaptchaPassthrough()`, so a token is
+never verified twice.
 
 `position` is the order people joined (max position + 1). Two simultaneous joins can get the same
 number, so treat it as informational, not as a unique key.

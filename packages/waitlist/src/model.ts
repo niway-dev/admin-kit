@@ -1,11 +1,9 @@
 import {
-  type AccessConfig,
   type AdditionalFields,
-  type BetterAuthCtx,
   type AdminAction,
   type EntryHookContext,
-  type AdminCheck,
   type EntryStatus,
+  type ModelDefinition,
   type HookState,
   type InferFields,
   type LifecycleHooks,
@@ -66,38 +64,23 @@ export type WaitlistHooks<Entry> = Omit<LifecycleHooks<Entry>, 'onJoin'> & {
   ) => void | Promise<void>
 }
 
-export type WaitlistOptions<F extends AdditionalFields = {}> = {
+/**
+ * The options every host shares. The Better Auth plugin adds its own
+ * (`schema`, `isAdmin`, `access`, `adminRoles`, `identity`, `captcha`) in
+ * `WaitlistOptions`.
+ */
+export type WaitlistCoreOptions<F extends AdditionalFields = {}> = {
   /**
    * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
    * from `@niway/admin-kit/providers/email`. In a lifecycle hook each message
    * gets a default idempotency key from `ctx.event.id`. @experimental
    */
   email?: EmailPort
-  /**
-   * Renames the model and its columns, Better Auth's `modelName` / `fields`
-   * convention. The API shape does not change, only the schema and queries.
-   */
-  schema?: {
-    waitlistEntry?: {
-      modelName?: string
-      fields?: Partial<Record<BaseFieldName | (keyof F & string), string>>
-    }
-  }
   /** Extra typed fields: validated on join, stored, passed to hooks, listed in the panel. */
   additionalFields?: F
   hooks?: WaitlistHooks<WaitlistEntry<F>>
   /** Named admin actions, rendered by the panel as buttons. */
   actions?: AdminAction<WaitlistEntry<F>>[]
-  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
-  isAdmin?: AdminCheck<BetterAuthCtx>
-  /**
-   * A policy chain that decides who is an admin, with the reason on a denial.
-   * Replaces the default check. Not combinable with `isAdmin`. It moves into
-   * `adminKit()` once that plugin exists.
-   */
-  access?: AccessConfig
-  /** Roles that count as admin by default. Default: `['admin']`. */
-  adminRoles?: string[]
   /**
    * Link a user to an entry, and complete an approved one, only once the
    * user's email is verified (at sign-up for OAuth, or when the verification
@@ -112,8 +95,10 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
   /** A hidden form field that humans leave empty. Default: `website`. */
   honeypotField?: string
   /**
-   * Per-IP limits through Better Auth's rate limiter. It only runs when the
-   * host enables it (`rateLimit.enabled`, on by default in production).
+   * Per-client limits on join and status. On Better Auth, its rate limiter
+   * enforces them when the host enables it (`rateLimit.enabled`, on by default
+   * in production); on other hosts, the runtime's `rateLimit` provider with a
+   * `clientIp` resolver does.
    */
   rateLimit?: false | { join?: Partial<WaitlistRateLimit>; status?: Partial<WaitlistRateLimit> }
   /**
@@ -131,6 +116,12 @@ export const DEFAULT_RATE_LIMIT = {
   join: { window: 60, max: 5 },
   status: { window: 60, max: 30 },
 } as const
+
+/** The model as a host-neutral definition, for any schema port. @experimental */
+export function buildModels(additionalFields: AdditionalFields): ModelDefinition[] {
+  const { modelName, fields, indexes } = buildSchema(additionalFields)[WAITLIST_MODEL]
+  return [{ key: WAITLIST_MODEL, defaultName: modelName, fields, indexes }]
+}
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
 export function buildSchema(additionalFields: AdditionalFields) {
