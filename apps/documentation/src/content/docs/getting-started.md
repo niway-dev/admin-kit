@@ -3,7 +3,7 @@ title: Getting started
 description: Install @niway/admin-kit from public npm and check the entry points.
 ---
 
-`@niway/admin-kit` is published on **public npm** under AGPL-3.0-only. No registry setup or token is needed.
+`@niway/admin-kit` is published on **public npm** under Apache-2.0. No registry setup or token is needed.
 
 ## 1. Install
 

@@ -2,13 +2,13 @@
 
 - **Status:** Proposed
 - **Date:** 2026-10-12
-- **Supersedes / Superseded by / Amends:** amended 2026-11-05 by ADR 0901 (the kit is public): the publish target is public npm with provenance, not GitHub Packages. Where the text below still describes GitHub Packages, the Decision section's amendment note wins.
+- **Supersedes / Superseded by / Amends:** amended 2026-11-05 by the [licensing and distribution feature doc](../features/licensing-and-distribution.md) (the kit is public): the publish target is public npm with provenance, not GitHub Packages. Where the text below still describes GitHub Packages, the Decision section's amendment note wins.
 - **Implementation:** done in `.github/workflows/release.yml`: actor gate before checkout, ancestry and version checks, `bun pm pack` tarball hand-off with its `sha512` as a job output, a single `publish` job holding `id-token: write`, and the `record` job. `scripts/workflows.test.ts` encodes each invariant.
 - **Numbering:** ADRs start at 0201 in this repository because other agents create ADRs in parallel on other branches; `docs/adr/` was created by this spec.
 
 ## Context
 
-`@niway/admin-kit` was published privately to GitHub Packages when release-please pushed a `v*` tag (since ADR 0901 it goes to public npm; see the amendment in the Decision section). The audited workflow ran one job with `packages: write` on any `v*` tag push, installed dependencies (running their lifecycle scripts) while holding that token, and published from the package directory with `npm publish`.
+`@niway/admin-kit` was published privately to GitHub Packages when release-please pushed a `v*` tag (now it goes to public npm; see the amendment in the Decision section). The audited workflow ran one job with `packages: write` on any `v*` tag push, installed dependencies (running their lifecycle scripts) while holding that token, and published from the package directory with `npm publish`.
 
 Three constraints shape the fix:
 
@@ -26,7 +26,7 @@ Three constraints shape the fix:
 
 `permissions: {}` at workflow level. Exactly one job holds `id-token: write`, and that job installs nothing.
 
-**Amendment (ADR 0901, 2026-11-05):** the repository becomes public, so the publish step targets public npm and signs a provenance statement. The original text said provenance was impossible while private; that condition is gone. `NPM_TOKEN` (environment `release`) authenticates the first release; trusted publishing replaces it once the package exists on npm. `environment: release` stays declared: it does nothing on the current plan and the workflow header says so; it becomes a real gate (deployment tag pattern `v*`, later required reviewers) the day the plan allows it, without a workflow change.
+**Amendment (2026-11-05, decided in the [licensing and distribution feature doc](../features/licensing-and-distribution.md)):** the repository becomes public, so the publish step targets public npm and signs a provenance statement. The original text said provenance was impossible while private; that condition is gone. `NPM_TOKEN` (environment `release`) authenticates the first release; trusted publishing replaces it once the package exists on npm. `environment: release` stays declared: it does nothing on the current plan and the workflow header says so; it becomes a real gate (deployment tag pattern `v*`, later required reviewers) the day the plan allows it, without a workflow change.
 
 `scripts/workflows.test.ts` encodes these invariants and runs inside `bun run verify`.
 
@@ -37,7 +37,7 @@ Three constraints shape the fix:
 - **One job that verifies and publishes**: the token that can write packages is present while dependency scripts and the build run.
 - **Rebuild in `publish`**: what was verified and what ships would differ by one build; also reintroduces the install.
 - **`npm publish` from the directory**: ships `catalog:` ranges.
-- **Artifact attestations** (`actions/attest`): not needed once npm provenance is in place; private repositories needed Enterprise Cloud. npm provenance was rejected while the repository was private and is adopted by the ADR 0901 amendment.
+- **Artifact attestations** (`actions/attest`): not needed once npm provenance is in place; private repositories needed Enterprise Cloud. npm provenance was rejected while the repository was private and is adopted by the public-repository decision in the [licensing and distribution feature doc](../features/licensing-and-distribution.md).
 - **Renaming the environment to `production`**: release-please's job declared `production` for its secret; a protection rule on a shared environment would stall every push to `main`. ADR 0202 removes that declaration, but `release` still names what is protected.
 
 ## Consequences

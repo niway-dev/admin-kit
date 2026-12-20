@@ -2,7 +2,7 @@
   "name": "@niway/admin-kit",
   "version": "0.0.0",
   "description": "Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags): admin web panel, migrations and backend logic.",
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "author": "Cristian Sotomayor (https://github.com/csdev19)",
   "repository": {
     "type": "git",

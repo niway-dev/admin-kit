@@ -2,7 +2,7 @@
 
 Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags), shipped as three layers that install together: an admin web panel, migrations and backend logic.
 
-This package is published to public npm, under AGPL-3.0-only.
+This package is published to public npm, under Apache-2.0.
 
 ## Install
 
@@ -26,4 +26,4 @@ bun add @niway/admin-kit
 
 Better Auth is a peer dependency: it is the first supported host. See the docs site for the waitlist guide.
 
-License: AGPL-3.0-only.
+License: Apache-2.0.
