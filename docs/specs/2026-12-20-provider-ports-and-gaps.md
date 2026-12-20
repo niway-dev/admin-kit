@@ -1,4 +1,4 @@
-# Provider Ports Architecture and Rumik Spike Gaps
+# Provider Ports Architecture and Worker Spike Gaps
 
 > **Proposed design spec, awaiting owner approval.** Design only; no code changes in this PR.
 > Path: `docs/specs/2026-12-20-provider-ports-and-gaps.md` · Date: 2026-12-20 ·
@@ -9,11 +9,11 @@
 
 ### Summary
 
-A spike in Rumik proved `@niway/admin-kit` runs unchanged inside a Cloudflare Worker (Hono) with Better Auth on D1 behind Cloudflare Access. Using the waitlist + Early Access operator panel as the proving ground surfaced five concrete product gaps and four related code gaps that block Rumik's production panel and limit the kit's reusability across hosts.
+A spike in a Cloudflare Worker host behind Access proved `@niway/admin-kit` runs unchanged inside a Cloudflare Worker (Hono) with Better Auth on D1 behind Cloudflare Access. Using the waitlist + Early Access operator panel as the proving ground surfaced five concrete product gaps and four related code gaps that block that host's production panel and limit the kit's reusability across hosts.
 
 This design splits the work into **two ordered tracks**:
 
-1. **Track 1 — Rumik-first gaps (Units U1–U4, additive on today's Better Auth plugins):** server-only fields (`input: false`) with safe write-back from hooks/actions (`ctx.patch`), persisted hook outcomes with a manual admin retry path and idempotency contract (reopening ADR 0504's narrow "no retry" boundary without building a queue), configurable batch limits (`maxBatchSize`) with panel auto-chunking, and rate-limit IP header hardening plus Cloudflare Workers ergonomics (`access` parity across all add-ons, Web Crypto in `policies.ts`, `ipAllowlist` edge-header mode, and CLI `doctor` checks).
+1. **Track 1 — Worker-host-first gaps (Units U1–U4, additive on today's Better Auth plugins):** server-only fields (`input: false`) with safe write-back from hooks/actions (`ctx.patch`), persisted hook outcomes with a manual admin retry path and idempotency contract (reopening ADR 0504's narrow "no retry" boundary without building a queue), configurable batch limits (`maxBatchSize`) with panel auto-chunking, and rate-limit IP header hardening plus Cloudflare Workers ergonomics (`access` parity across all add-ons, Web Crypto in `policies.ts`, `ipAllowlist` edge-header mode, and CLI `doctor` checks).
 2. **Track 2 — Provider-based hexagonal architecture (Units U5–U12):** implements NIW2-655's four ports (`IdentityPort`, `StorePort`, `TransportPort`, `SchemaPort`) and adds the three ports the spike required — **`EmailPort`** (Resend, Cloudflare Email Sending, SMTP), **`CaptchaPort`** (Turnstile, Better Auth passthrough), and **`RateLimitPort`** (reopening ADR 0003's second-host condition) — plus an **External Identity adapter** (verified Cloudflare Access JWT with `composeIdentity` so operators need no second login). Better Auth remains the complete, behaviour-preserving first-class adapter; a minimal **bare Hono + Drizzle/D1 + Cloudflare Access** adapter ships as proof that the ports are real and zero `better-auth` code is required.
 
 ### Decisions
@@ -26,12 +26,12 @@ This design splits the work into **two ordered tracks**:
 | D4  | Keep ADR 0003's boundary (kit never blindly parses `x-forwarded-for`). Close enforcement gaps: one-time Better Auth `init` warning when `rateLimit` runs without `ipAddressHeaders`/`trustedProxies`, CLI `doctor` check, early-access `rateLimit` rules (audit S12), `ipAllowlist({ edgeHeader })`, and mandatory `clientIp` on non-Better-Auth transports. | Documentation alone did not prevent default `x-forwarded-for` spoofing behind Cloudflare, and `policies.ipAllowlist` currently requires a TCP peer IP that Cloudflare Workers do not expose.                                   | Extends ADR 0003 / ADR 0601   |
 | D5  | Define **seven** core ports in `packages/core/src/ports.ts`: `IdentityPort` (including user lookup methods), `StorePort`, `TransportPort`, `SchemaPort`, `EmailPort`, `CaptchaPort`, and `RateLimitPort`. Route schemas use Standard Schema v1 (satisfied natively by Zod 4).                                                                                | NIW2-655's four ports leave email, captcha, rate limiting, and user-table lookups coupled to Better Auth. Moving `findUserById`/`findUserByEmail` onto `IdentityPort` lets external-identity hosts run without a `user` table. | Extends NIW2-655 / ADR 0801   |
 | D6  | Ship first-party thin, zero-Node-dep adapters for **Cloudflare Access JWT** (`verify` via Web Crypto JWKS + `composeIdentity`), **Email** (Resend via `fetch`, Cloudflare `SEND_EMAIL` binding, host-provided SMTP transport), and **Captcha** (Turnstile via `fetch`, Better Auth passthrough).                                                             | All three are small (~80–150 LOC each), run natively on Cloudflare Workers and Node/Bun, and avoid pulling heavy vendor SDKs into `@niway/admin-kit`.                                                                          | New                           |
-| D7  | Ship one minimal second host adapter — **Hono (`TransportPort`) + Drizzle SQLite/D1 (`StorePort` + `SchemaPort`)** — alongside Better Auth, and mark `better-auth`, `react`, `react-dom`, `hono`, `drizzle-orm` as optional peers in `peerDependenciesMeta`.                                                                                                 | Proves ports work end-to-end without `better-auth` installed and directly matches Rumik's Worker + D1 runtime. Existing Better Auth factories (`waitlist()`, `earlyAccess()`, `features()`) remain 100% behaviour-preserving.  | Amends NIW2-655 D3 / ADR 0801 |
+| D7  | Ship one minimal second host adapter — **Hono (`TransportPort`) + Drizzle SQLite/D1 (`StorePort` + `SchemaPort`)** — alongside Better Auth, and mark `better-auth`, `react`, `react-dom`, `hono`, `drizzle-orm` as optional peers in `peerDependenciesMeta`.                                                                                                 | Proves ports work end-to-end without `better-auth` installed and directly matches the Worker + D1 runtime of the first consumer. Existing Better Auth factories (`waitlist()`, `earlyAccess()`, `features()`) remain 100% behaviour-preserving.  | Amends NIW2-655 D3 / ADR 0801 |
 | D8  | Split Better Auth runtime code out of `@niway/admin-kit` root eager imports (`@admin-kit/core/adapters/better-auth`), enforce oxlint `no-restricted-imports` forbidding `better-auth` outside `adapters/better-auth*.ts`, and replace `node:crypto` in `policies.ts` with Web Crypto.                                                                        | Today `packages/core/src/index.ts:2` eagerly imports `better-auth/api`, crashing any non-Better-Auth host at module load, and `policies.ts:1` imports `node:crypto`.                                                           | NIW2-655 D5 + Edge safety     |
 
 ### Open questions for the owner
 
-1. **Hook outcome storage vs `ak_audit_log` (ADR 0505):** Should Track 1 add the 5 nullable `lastHook*` columns directly on `waitlistEntry` / `earlyAccess` (fast, O(1) list badges, small migration), or wait to implement the full `ak_audit_log` table from NIW2-308? _Recommend: add the `lastHook*` columns in Track 1 (U2) so Rumik's panel ships immediately; when `ak_audit_log` lands later, it appends full history while the columns stay as the fast latest-state projection._
+1. **Hook outcome storage vs `ak_audit_log` (ADR 0505):** Should Track 1 add the 5 nullable `lastHook*` columns directly on `waitlistEntry` / `earlyAccess` (fast, O(1) list badges, small migration), or wait to implement the full `ak_audit_log` table from NIW2-308? _Recommend: add the `lastHook*` columns in Track 1 (U2) so the first consumer's panel ships immediately; when `ak_audit_log` lands later, it appends full history while the columns stay as the fast latest-state projection._
 2. **Default `maxBatchSize`:** Lower the default from `500` to `100` (with hosts able to set `1..500`, e.g. `25` on Workers) or keep `500` for strict compatibility? _Recommend: `100` (no existing unit test asserts `500`, matches NIW2-303 Q7, safer default for serverless hosts, and panel auto-chunks seamlessly above it)._
 3. **Waitlist / Early Access `hookStatus` filter in `/list`:** Should `GET /waitlist/list` and `GET /early-access/list` also accept `?hookStatus=failed` in U2 so operators can one-click filter to failed deliveries? _Recommend: yes — trivial filter on `lastHookStatus`, huge operational value._
 4. **Root export `@niway/admin-kit` backwards compatibility for `betterAuthHost`:** Moving `better-auth` runtime imports out of `packages/core/src/index.ts` is required so non-Better-Auth hosts don't crash on import, which changes `@niway/admin-kit` if anyone imported `betterAuthHost` from the root (pre-1.0, unpublished today). Should `betterAuthHost` live solely at `@niway/admin-kit/adapters/better-auth` before the first npm release, or stay re-exported from `@niway/admin-kit/better-auth`? _Recommend: move to `@niway/admin-kit/adapters/better-auth` (with `@niway/admin-kit/waitlist` etc. continuing to export the Better Auth plugin factories as before, or adding `@niway/admin-kit/waitlist/definition` for host-neutral definitions)._
@@ -41,16 +41,16 @@ This design splits the work into **two ordered tracks**:
 
 - Building Clerk, Auth0, Supabase Auth, Next.js, Fastify, or Prisma store adapters (follow-ups once a real host asks).
 - Background job queues, cron relays, scheduled automatic hook retries, or webhook delivery (per ADR 0504: hosts with queues enqueue from inside hooks using `ctx.event.id`; the kit provides synchronous manual operator retry only).
-- Full NIW2-308 data-model rewrite (`ak_` table prefix, polymorphic `subjectId`, `before*` veto hooks, `ak_audit_log` table) — Track 1 is designed to remain compatible with it without blocking Rumik on a breaking migration.
+- Full NIW2-308 data-model rewrite (`ak_` table prefix, polymorphic `subjectId`, `before*` veto hooks, `ak_audit_log` table) — Track 1 is designed to remain compatible with it without blocking the first consumer on a breaking migration.
 - CLI scaffolding (`admin-kit init` / `add`) for non-Better-Auth hosts (follow-up after Track 2 proves the Hono + Drizzle adapter).
 
 ---
 
 ## Context: why now
 
-Rumik is building its waitlist and Early Access operator panel on `@niway/admin-kit`, deployed on **Cloudflare Workers (Hono)** with **Better Auth on D1**, sitting behind **Cloudflare Access**. A spike proved `@niway/admin-kit` runs unchanged in that runtime.
+The first consumer, a Cloudflare Worker host behind Access, is building its waitlist and Early Access operator panel on `@niway/admin-kit`, deployed on **Cloudflare Workers (Hono)** with **Better Auth on D1**, sitting behind **Cloudflare Access**. A spike proved `@niway/admin-kit` runs unchanged in that runtime.
 
-The waitlist is not a release blocker for Rumik — it is the **proving ground** to make `@niway/admin-kit` a genuinely reusable, provider-based subsystem library where **identity/auth**, **database store**, **HTTP transport** (Better Auth vs bare Hono), **email**, and **captcha** can be swapped cleanly without rewriting add-ons.
+The waitlist is not a release blocker for that host — it is the **proving ground** to make `@niway/admin-kit` a genuinely reusable, provider-based subsystem library where **identity/auth**, **database store**, **HTTP transport** (Better Auth vs bare Hono), **email**, and **captcha** can be swapped cleanly without rewriting add-ons.
 
 ---
 
@@ -80,7 +80,7 @@ Every gap below was verified directly against `origin/main` (commit `08158d0`).
   - `packages/waitlist/src/service.ts:63-69` and `packages/early-access/src/service.ts:61-67`: `DecisionResult` is `{ updated, skipped, notFound }` — it carries no hook failure information.
   - `packages/admin/src/waitlist-section.tsx:274-288, 301-306` and `packages/admin/src/early-access-section.tsx:290-299, 316-321`: the admin panel displays a green `"Approved"` toast even when `onApprove` threw.
   - `packages/waitlist/src/plugin.ts:116-119` and `packages/early-access/src/plugin.ts:149-156`: once an entry moves to `approved`, trying to approve it again returns `409 Conflict` (`ENTRY_NOT_PENDING` / `ENTRY_WRONG_STATUS`), leaving the operator with zero built-in recovery path.
-- **ADR relationship:** `docs/adr/0504-host-methods-context-and-veto.md:96-100` explicitly set a reopen condition for retries when a real host without a queue needs delivery recovery. Rumik's Worker deployment hits this condition.
+- **ADR relationship:** `docs/adr/0504-host-methods-context-and-veto.md:96-100` explicitly set a reopen condition for retries when a real host without a queue needs delivery recovery. The first consumer's Worker deployment hits this condition.
 
 ### Gap 3: Deep Better Auth coupling and missing provider ports
 
@@ -122,7 +122,7 @@ Every gap below was verified directly against `origin/main` (commit `08158d0`).
 
 ## Detailed Design
 
-### Part 1: Rumik-First Gaps (Track 1)
+### Part 1: Worker-Host-First Gaps (Track 1)
 
 #### 1.1 Server-only fields (`input: false`) and scoped `ctx.patch()`
 
@@ -249,7 +249,7 @@ Every gap below was verified directly against `origin/main` (commit `08158d0`).
      ```ts
      async onApprove({ entry }, ctx) {
        if (!entry.inviteCreatedAt) {
-         await rumikApi.createInvite(entry.email, { idempotencyKey: `${ctx.event!.id}:invite` })
+         await hostApi.createInvite(entry.email, { idempotencyKey: `${ctx.event!.id}:invite` })
          await ctx.patch!({ inviteCreatedAt: new Date() })
        }
        if (!entry.emailSentAt) {
@@ -360,7 +360,7 @@ Better Auth Host Adapter                     Hono + Drizzle/D1 Adapter
    }
    ```
 
-   - `composeIdentity<Ctx>(providers: readonly IdentityPort<Ctx>[])`: tries each provider in order and returns the first non-null `HostUser`. Example for Rumik: `[cloudflareAccessIdentity, betterAuthIdentity]` — operators behind Cloudflare Access authenticate seamlessly via verified JWT without a second login, while normal app users continue using Better Auth sessions on `/early-access/request` and `/waitlist/status`.
+   - `composeIdentity<Ctx>(providers: readonly IdentityPort<Ctx>[])`: tries each provider in order and returns the first non-null `HostUser`. Example for a host behind Cloudflare Access: `[cloudflareAccessIdentity, betterAuthIdentity]` — operators behind Cloudflare Access authenticate seamlessly via verified JWT without a second login, while normal app users continue using Better Auth sessions on `/early-access/request` and `/waitlist/status`.
 
 2. **`StorePort<Ctx>`**
 
@@ -559,7 +559,7 @@ Subpath: `@niway/admin-kit/adapters/cloudflare-access` (implemented in `packages
 
 ```ts
 export type CloudflareAccessIdentityOptions = {
-  /** Team domain, e.g. `'https://rumik.cloudflareaccess.com'`. */
+  /** Team domain, e.g. `'https://example.cloudflareaccess.com'`. */
   teamDomain: string
   /** Application Audience (AUD) tag(s) from Cloudflare Zero Trust dashboard. */
   aud: string | readonly string[]
@@ -614,9 +614,9 @@ To prove the seven ports are genuinely host-agnostic, Track 2 ships a minimal, p
 
 ## Ordered implementation units (one PR per unit)
 
-### Phase 1 — Rumik-first gaps (ship first; unblocks Rumik's operator panel immediately)
+### Phase 1 — Worker-host-first gaps (ship first; unblocks the first consumer's operator panel immediately)
 
-| Unit | Title                                                              | Depends on | Blocks Rumik? |
+| Unit | Title                                                              | Depends on | Blocks the first consumer? |
 | ---- | ------------------------------------------------------------------ | ---------- | ------------- |
 | U1   | Server-only fields (`input: false`) + `HookContext.patch()`        | none       | **Yes**       |
 | U2   | Hook outcome recording, surface, `retry-hook` endpoint & UI        | U1         | **Yes**       |
@@ -813,7 +813,7 @@ _(U1, U3, and U4 can be built in parallel; U2 builds on U1 so hook retry docs/te
     - Spoofed `Cf-Access-Authenticated-User-Email` without valid JWT → returns `null`.
 - **Acceptance criteria:**
   - [ ] Zero external dependencies; pure Web Crypto (`crypto.subtle`).
-  - [ ] Composes cleanly with `betterAuthIdentity` via `composeIdentity` so Rumik operators need no second login.
+  - [ ] Composes cleanly with `betterAuthIdentity` via `composeIdentity` so operators behind Access need no second login.
 
 ---
 
@@ -911,4 +911,4 @@ _(U1, U3, and U4 can be built in parallel; U2 builds on U1 so hook retry docs/te
 
 | Date       | Change                                                                          | Approved by |
 | ---------- | ------------------------------------------------------------------------------- | ----------- |
-| 2026-12-20 | Proposed spec covering Rumik spike gaps (Track 1) and 7-port refactor (Track 2) | pending     |
+| 2026-12-20 | Proposed spec covering Worker spike gaps (Track 1) and 7-port refactor (Track 2) | pending     |
