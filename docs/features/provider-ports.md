@@ -1,0 +1,78 @@
+---
+title: Provider ports
+description: The swappable providers (identity, store, schema, transport, email, captcha, rate limit) the add-ons run on, the shared route runner, and how Better Auth plugs in as one adapter.
+lastVerified: 2026-12-20
+paths:
+  - packages/core/src/ports.ts
+  - packages/core/src/router.ts
+  - packages/core/src/identity.ts
+  - packages/core/src/adapters/better-auth.ts
+  - packages/core/src/host.ts
+---
+
+## What it does
+
+Every add-on needs the same few things from its host: who is calling, where records live, how
+the schema is written, how routes are served, and optionally email, captcha and a rate limiter.
+Each of those is a port, a small interface in `packages/core/src/ports.ts`. Better Auth fills
+them through one adapter; another host (for example a Cloudflare Worker behind Access, with its
+own database) fills them with others, without loading Better Auth.
+
+All of it is **experimental** until 1.0: the types carry `@experimental`, and the Better Auth
+plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry points.
+
+## How it works
+
+1. An add-on is described host-neutrally as an `AddonDefinition`: its `ModelDefinition`s and its
+   `RouteDefinition`s (id, method, path, `auth`, Standard Schema input, optional `captcha` and
+   `rateLimit`, handler).
+2. A transport mounts the routes and runs each one through `executeRoute`
+   (`packages/core/src/router.ts`), in this order:
+   1. rate limit, keyed on the route key plus the trusted client address (429 `RATE_LIMITED`);
+   2. captcha, token from the provider's header, else its body field, which is then removed
+      from the input (400 `CAPTCHA_REQUIRED`, 403 `CAPTCHA_FAILED`);
+   3. auth: `admin` runs the admin check or access policy chain (401, then 403), `user` needs a
+      caller, `optional-user` resolves one, `public` skips the lookup;
+   4. Standard Schema validation (400 `VALIDATION_ERROR`, first issue as the message);
+   5. the handler.
+3. `KitRuntime` carries what the runner needs: the identity port, the admin rule, the request
+   and logger accessors, and the optional email, captcha and rate-limit providers with the
+   `clientIp` resolver.
+4. `composeIdentity([...])` tries identity providers in order; `withIdentity(host, identity)`
+   gives the services a host whose caller comes from another identity.
+5. On Better Auth, `toBetterAuthPlugin(definition, options)`
+   (`packages/core/src/adapters/better-auth.ts`) turns a definition into a plugin: one endpoint
+   per route keyed by the route id, the models through `betterAuthSchemaPort` (Better Auth's
+   `mergeSchema` renames), and each route limit as a rule for Better Auth's own limiter. The
+   same file has `betterAuthIdentity` (session plus `user`-table lookups) and `betterAuthStore`.
+
+## Decisions
+
+- **Ports are experimental and additive.** The owner chose the full provider set over a smaller
+  cut because swappable providers are the point of the kit; marking the new types
+  `@experimental` keeps the extra public surface from freezing before 1.0. `HostAdapter` stays,
+  now as `IdentityPort & StorePort` plus secret, request and logger, so the services and custom
+  hosts compile unchanged.
+- **On Better Auth, input is validated before auth, as before.** `toBetterAuthPlugin` hands each
+  route's Standard Schema to `createAuthEndpoint`, so Better Auth answers a malformed request
+  with its own 400 and messages before the 401/403. Other transports use the runner's order
+  (auth before validation). Changing Better Auth's order would have changed existing responses.
+- **The runner does not read a client address on its own.** A rate limiter without a
+  `clientIp` resolver is a configuration error; `x-forwarded-for`, `forwarded` and `x-real-ip`
+  are refused by `trustedHeaderClientIp`. A request without the trusted header shares one
+  `unknown` bucket, so stripping the header limits a client harder, never exempts it (see
+  [rate limiting](rate-limiting.md)).
+- **A captcha provider can be a passthrough.** `CaptchaPort.passthrough` (an addition to the
+  spec's interface) tells the runner another layer, Better Auth's `captcha()` plugin, already
+  verified the token, so a single-use Turnstile token is not redeemed twice. The body field is
+  still stripped. A provider that throws counts as a failed verification.
+- **`KitRuntime` holds the identity, not a whole host.** The runner only needs the caller, the
+  admin rule and the request; the store stays with the services. This lets one runtime serve
+  add-ons whose services use different stores.
+
+## Gotchas
+
+- On Better Auth the captcha token must come in the header: Better Auth's body schema drops
+  unknown keys before the handler, so a body `captchaToken` never reaches the runner.
+- `toBetterAuthPlugin` returns loosely typed endpoints; the stable plugins keep their own typed
+  endpoints until each add-on moves onto its definition.
