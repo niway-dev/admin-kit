@@ -183,6 +183,13 @@ jobs:
         run: |
           set -euo pipefail
           BODY="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+          # A re-run after a partial failure must not append the section twice.
+          if grep -q '^## Integrity$' <<< "$BODY"; then
+            echo "The release notes already have an Integrity section."
+            exit 0
+          fi
+          # The backticks are Markdown, not command substitution.
+          # shellcheck disable=SC2016
           printf '%s\n\n## Integrity\n\n- Tarball: `%s`\n- sha512: `sha512-%s`\n- Built and published by: %s\n' \
             "$BODY" "$TARBALL" "$SHA512" "$RUN_URL" > "$RUNNER_TEMP/notes.md"
           gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

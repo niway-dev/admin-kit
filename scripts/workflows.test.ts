@@ -154,6 +154,8 @@ describe('release.yml', () => {
     expect([record?.needs ?? []].flat()).toEqual(expect.arrayContaining(['verify', 'publish']))
     expect(record?.permissions?.['id-token']).toBeUndefined()
     expect(JSON.stringify(record?.steps ?? [])).not.toContain('bun install')
+    // A re-run after a partial failure must not append the section twice.
+    expect(JSON.stringify(record?.steps ?? [])).toContain("grep -q '^## Integrity$'")
   })
 })
 

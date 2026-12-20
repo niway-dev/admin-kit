@@ -13,7 +13,7 @@ Measured for this decision: Bun 1.3.14, run as `bun install --frozen-lockfile --
 
 ## Decision
 
-- `packageManager` in the root `package.json` is the only place the Bun version is written. It is bumped to `bun@1.4.2`, the version that wrote the current lockfile.
+- `packageManager` in the root `package.json` is the only place the Bun version is written. It stays at `bun@1.3.14`: the measurement above shows 1.3.14 reads the lockfile 1.4.2 wrote, so a bump is not needed to make CI agree with the lockfile.
 - Workflows do not pass `bun-version` (or `bun-version-file`) to `setup-bun`; the action reads `packageManager`.
 - `scripts/workflows.test.ts` asserts that no workflow sets `bun-version`, and that `packageManager` matches `^bun@\d+\.\d+\.\d+$` (a malformed field would make `setup-bun` fall back to `latest` silently).
 - The contract: `bun install --frozen-lockfile` under the pinned version must succeed on every workflow. A developer may run a newer Bun locally; if the lockfile that Bun writes is not accepted by the pin, `Validate ✅` fails on that PR, and the fix is either to regenerate with the pinned version or to bump the pin in the same PR (a `build:` or `ci:` commit, never silently inside a feature).
