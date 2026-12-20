@@ -1,6 +1,6 @@
 # Admin Kit: agent rules
 
-`@niway/admin-kit` is a **private** package: opinionated product subsystems (waitlist, early access) shipped as an admin web panel, migrations and backend logic. Better Auth is the first host, behind a host adapter. Specs live in `docs/specs/`; the approved spec for a ticket is the contract.
+`@niway/admin-kit` is a **public** package on npm, licensed Apache-2.0: opinionated product subsystems (waitlist, early access) shipped as an admin web panel, migrations and backend logic. Only the workspace packages are private. Better Auth is the first host, behind a host adapter. Specs live in `docs/specs/`; the approved spec for a ticket is the contract.
 
 ## Layout
 
