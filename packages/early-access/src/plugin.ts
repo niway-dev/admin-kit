@@ -18,6 +18,8 @@ import {
   untrustedFieldsShape,
   untrustedInputFields,
   resolveMaxBatchSize,
+  warnUnsafeRateLimitConfig,
+  assertValidAccess,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
@@ -26,6 +28,7 @@ import {
   EARLY_ACCESS_BASE_FIELDS,
   EARLY_ACCESS_MODEL,
   EARLY_ACCESS_RESERVED_FIELDS,
+  DEFAULT_RATE_LIMIT,
   EARLY_ACCESS_STATUSES,
   buildSchema,
   type EarlyAccessOptions,
@@ -80,7 +83,12 @@ export const earlyAccess = <
   assertUntrustedInputCanFillRequired(additionalFields, '/early-access/request')
   assertValidActions(actions as never)
 
-  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
+  if (options.access && options.isAdmin) {
+    throw new Error('earlyAccess: pass either access or isAdmin, not both')
+  }
+  if (options.access) assertValidAccess(options.access)
+  const isAdmin =
+    options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createEarlyAccessService<BetterAuthCtx>({
     host: betterAuthHost,
     features,
@@ -180,6 +188,10 @@ export const earlyAccess = <
       message: 'Send exactly one of userId or email',
     })
 
+  const rate = options.rateLimit === false ? null : options.rateLimit
+  const requestLimit = { ...DEFAULT_RATE_LIMIT.request, ...rate?.request }
+  const statusLimit = { ...DEFAULT_RATE_LIMIT.status, ...rate?.status }
+
   return {
     id: 'early-access' as const,
     /** The configured feature names, in order. */
@@ -189,8 +201,17 @@ export const earlyAccess = <
       options.schema as Parameters<typeof mergeSchema>[1],
     ),
 
+    rateLimit:
+      options.rateLimit === false
+        ? []
+        : [
+            { pathMatcher: (path: string) => path === '/early-access/request', ...requestLimit },
+            { pathMatcher: (path: string) => path === '/early-access/status', ...statusLimit },
+          ],
+
     init(context: AuthContextArg) {
       provideContext(context)
+      warnUnsafeRateLimitConfig(context)
     },
 
     /**

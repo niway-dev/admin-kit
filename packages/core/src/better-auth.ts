@@ -157,3 +157,30 @@ export function toApiError(error: unknown): never {
   }
   throw error
 }
+
+const warnedRateLimit = new WeakSet<object>()
+
+export const UNSAFE_RATE_LIMIT_WARNING =
+  "admin-kit: Better Auth's rate limiter is on but reads the client IP from its default " +
+  'x-forwarded-for header. Unless your proxy overwrites that header, a client can set it and ' +
+  'skip the per-IP limits; behind a proxy that appends to it, every request shares one bucket. ' +
+  "Set advanced.ipAddress.ipAddressHeaders to a header only your edge sets (['cf-connecting-ip'] " +
+  'on Cloudflare) or advanced.ipAddress.trustedProxies. See the production checklist.'
+
+/**
+ * Warns once per Better Auth instance when its limiter is on but nothing tells
+ * it which IP header to trust. The kit's per-IP rules then key on a header the
+ * client may control (see `docs/features/rate-limiting.md`). The kit never
+ * reads the header itself; it only points at the host's configuration.
+ */
+export function warnUnsafeRateLimitConfig(
+  context: Pick<AuthContext, 'options' | 'logger'> & { rateLimit?: { enabled?: boolean } },
+): void {
+  if (warnedRateLimit.has(context.options)) return
+  warnedRateLimit.add(context.options)
+  if (context.rateLimit?.enabled !== true) return
+  const ip = context.options.advanced?.ipAddress
+  if (ip?.disableIpTracking) return
+  if (ip?.ipAddressHeaders?.length || ip?.trustedProxies?.length) return
+  context.logger.warn(UNSAFE_RATE_LIMIT_WARNING)
+}

@@ -1,6 +1,7 @@
 import {
   type AdditionalFields,
   type AdminAction,
+  type AccessConfig,
   type AdminCheck,
   type BetterAuthCtx,
   type EntryHookContext,
@@ -115,10 +116,23 @@ export type EarlyAccessOptions<
   hooks?: EarlyAccessHooks<EarlyAccessEntry<F, Features[number]>>
   /** Named admin actions, rendered by the panel as buttons. */
   actions?: AdminAction<EarlyAccessEntry<F, Features[number]>>[]
-  /** Replaces the default admin check (the `admin` role). */
+  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
+  /**
+   * A policy chain that decides who is an admin, with the reason on a denial.
+   * Replaces the default check. Not combinable with `isAdmin`.
+   */
+  access?: AccessConfig
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
+  /**
+   * Per-IP limits through Better Auth's rate limiter, which only runs when the
+   * host enables it (on by default in production). `false` turns them off.
+   * Default: `request` 10 and `status` 60 per 60 seconds.
+   */
+  rateLimit?:
+    | false
+    | { request?: Partial<EarlyAccessRateLimit>; status?: Partial<EarlyAccessRateLimit> }
   /**
    * The most ids one bulk request (bulk approve/reject/revoke, run-action,
    * retry-hook) may carry, from 1 to 500. A larger request gets a 400; the
@@ -127,6 +141,13 @@ export type EarlyAccessOptions<
    */
   maxBatchSize?: number
 }
+
+export type EarlyAccessRateLimit = { window: number; max: number }
+
+export const DEFAULT_RATE_LIMIT = {
+  request: { window: 60, max: 10 },
+  status: { window: 60, max: 60 },
+} as const
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
 export function buildSchema(additionalFields: AdditionalFields) {

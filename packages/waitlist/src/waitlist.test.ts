@@ -172,6 +172,41 @@ describe('join and status', () => {
   })
 })
 
+describe('rate-limit IP warning', () => {
+  const logged = () => {
+    const log = vi.fn()
+    return {
+      log,
+      warnings: () =>
+        log.mock.calls.filter(
+          ([level, message]) => level === 'warn' && String(message).startsWith('admin-kit:'),
+        ),
+    }
+  }
+
+  it('warns once at startup when the limiter is on and no IP header is configured', async () => {
+    const { log, warnings } = logged()
+    const h = await createHarness(waitlist(), {
+      rateLimit: { enabled: true, storage: 'memory' },
+      logger: { level: 'warn', log },
+    })
+    await h.auth.$context
+    expect(warnings()).toHaveLength(1)
+    expect(String(warnings()[0]?.[1])).toMatch(/ipAddressHeaders/)
+  })
+
+  it('stays silent when the host names the header its edge sets', async () => {
+    const { log, warnings } = logged()
+    const h = await createHarness(waitlist(), {
+      rateLimit: { enabled: true, storage: 'memory' },
+      advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+      logger: { level: 'warn', log },
+    })
+    await h.auth.$context
+    expect(warnings()).toEqual([])
+  })
+})
+
 describe('custom names', () => {
   it('renames the table and columns without changing the API shape', async () => {
     const h = await withAdmin(

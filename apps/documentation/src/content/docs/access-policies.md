@@ -5,7 +5,7 @@ description: Decide who may use the admin endpoints with a server-side chain of 
 
 The admin endpoints and the panel are guarded by a **policy chain** you declare in the backend. Every admin request resolves the session first, then runs the chain on the server. A denied request answers `403` with the id of the policy that denied it, and the panel shows a short reason for it.
 
-Until the core `adminKit()` plugin exists, `access` is accepted by each add-on exactly where it accepts `isAdmin`, and the `adminSince` column is declared by a helper you add to your user model. Both move into `adminKit()` later. Passing `access` and `isAdmin` together throws when the plugin is created.
+Until the core `adminKit()` plugin exists, `access` is accepted by each add-on (`waitlist`, `earlyAccess` and `features`) exactly where it accepts `isAdmin`, and the `adminSince` column is declared by a helper you add to your user model. Both move into `adminKit()` later. Passing `access` and `isAdmin` together throws when the plugin is created.
 
 ## Configure
 
@@ -46,16 +46,16 @@ The 403 body is `{ "code": "POLICY_DENIED", "message": "Access policy denied", "
 
 Each built-in has a stable id; the panel has a reason text for every one in English and Spanish. A `custom` policy shows the generic text.
 
-| Policy                                                        | Id              | Grants when                                                                                                                                                                                            |
-| ------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `policies.adminSince()`                                       | `admin-since`   | `user.adminSince` is a timestamp that is not in the future. `null` is not an admin.                                                                                                                    |
-| `policies.role(roles = ['admin'])`                            | `role`          | the user's comma-separated `role` holds one of `roles`.                                                                                                                                                |
-| `policies.users(ids)`                                         | `users`         | the user id is in the list. Entries are trimmed and empty ones dropped; an empty list throws.                                                                                                          |
-| `policies.emailDomains(domains)`                              | `email-domains` | the part after the `@` equals a listed domain, ignoring case. `niway.dev` does not match `mail.niway.dev`. The user's email must be verified (`emailVerified` is `true`), otherwise the policy denies. |
-| `policies.ipAllowlist(cidrs, { trustedProxies, ipResolver })` | `ip-allowlist`  | the client IP is inside a listed IPv4 or IPv6 CIDR.                                                                                                                                                    |
-| `policies.urlToken({ header, query, hash })`                  | `url-token`     | the request carries a token whose SHA-256 equals `hash`.                                                                                                                                               |
-| `policies.ssoGroup({ claim, groups, getClaims? })`            | `sso-group`     | the claim lists one of the groups.                                                                                                                                                                     |
-| `policies.custom(id, fn)`                                     | your id         | `fn({ user, ctx, request })` returns `true`.                                                                                                                                                           |
+| Policy                                                                                     | Id              | Grants when                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `policies.adminSince()`                                                                    | `admin-since`   | `user.adminSince` is a timestamp that is not in the future. `null` is not an admin.                                                                                                                    |
+| `policies.role(roles = ['admin'])`                                                         | `role`          | the user's comma-separated `role` holds one of `roles`.                                                                                                                                                |
+| `policies.users(ids)`                                                                      | `users`         | the user id is in the list. Entries are trimmed and empty ones dropped; an empty list throws.                                                                                                          |
+| `policies.emailDomains(domains)`                                                           | `email-domains` | the part after the `@` equals a listed domain, ignoring case. `niway.dev` does not match `mail.niway.dev`. The user's email must be verified (`emailVerified` is `true`), otherwise the policy denies. |
+| `policies.ipAllowlist(cidrs, { trustedProxies, ipResolver })` or `(cidrs, { edgeHeader })` | `ip-allowlist`  | the client IP is inside a listed IPv4 or IPv6 CIDR.                                                                                                                                                    |
+| `policies.urlToken({ header, query, hash })`                                               | `url-token`     | the request carries a token whose SHA-256 equals `hash`.                                                                                                                                               |
+| `policies.ssoGroup({ claim, groups, getClaims? })`                                         | `sso-group`     | the claim lists one of the groups.                                                                                                                                                                     |
+| `policies.custom(id, fn)`                                                                  | your id         | `fn({ user, ctx, request })` returns `true`.                                                                                                                                                           |
 
 ### IP allowlist needs trusted proxies
 
@@ -66,6 +66,21 @@ Behind a proxy the client address only exists in `x-forwarded-for`, and any clie
 - A missing peer, a missing header behind a proxy or an unparsable address denies.
 
 The limit: a `Request` does not carry the TCP peer, so the kit cannot know it. Correctness depends on your `ipResolver` (for example, the connection info your server runtime exposes) and on listing every proxy hop.
+
+### IP allowlist behind an edge that sets the client address
+
+On Cloudflare Workers there is no TCP peer to resolve: Cloudflare writes the client address into
+`cf-connecting-ip` and overwrites any copy the client sent. Name that header instead:
+
+```ts
+policies.ipAllowlist(['203.0.113.0/24'], { edgeHeader: 'cf-connecting-ip' })
+```
+
+The policy reads only that header, denies when it is missing, holds a list or does not parse, and
+ignores `x-forwarded-for`. Construction refuses `x-forwarded-for` and `forwarded`, which clients
+can write. It is only as safe as the edge: use it when clients cannot reach the origin without
+passing through it (`x-real-ip` set by your own nginx qualifies; a header nobody overwrites does
+not).
 
 ### URL token is stored hashed
 

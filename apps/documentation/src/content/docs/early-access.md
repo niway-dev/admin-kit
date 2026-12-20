@@ -120,8 +120,14 @@ User endpoints answer `401` without a session. Admin endpoints answer `401` with
 `403` for a signed-in non-admin; by default an admin is a user listed in the `admin` plugin's
 `adminUserIds`, or whose `role` contains one of `adminRoles` (the kit option, else the `admin`
 plugin's, else `admin`), read fresh from the user row on every request. Change the roles with
-`adminRoles`, or replace the rule with `isAdmin: ({ user }) => ...`. Each
-listed entry carries a `user` with the account's id, email and name.
+`adminRoles`, replace the rule with `isAdmin: ({ user }) => ...`, or pass an `access` policy chain
+(see [access policies](/access-policies/)). Each listed entry carries a `user` with the account's
+id, email and name.
+
+`request` and `status` are rate limited per IP through Better Auth's limiter: 10 and 60 requests a
+minute by default. Override with `earlyAccess({ rateLimit: { request: { max: 20 } } })`, or
+`rateLimit: false` to leave them to Better Auth's global limit. The limiter only runs when the host
+enables it; see the [production checklist](/production-checklist/#6-rate-limiting).
 
 ## Customize in the backend
 

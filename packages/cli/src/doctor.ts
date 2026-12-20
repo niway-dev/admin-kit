@@ -194,16 +194,16 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
     // The admin endpoints answer 401/403 unless the caller is an admin. That
     // depends on the host knowing who is an admin.
     const hasAdminPlugin = authSource !== null && callsFunction(authSource, 'admin')
-    const customCheck = authSource !== null && /\b(isAdmin|adminRoles)\s*:/.test(authSource)
+    const customCheck = authSource !== null && /\b(isAdmin|adminRoles|access)\s*:/.test(authSource)
     checks.push(
       hasAdminPlugin || customCheck
         ? ok(
             `${label}: admin role`,
-            hasAdminPlugin ? 'Better Auth admin() plugin' : 'custom isAdmin / adminRoles',
+            hasAdminPlugin ? 'Better Auth admin() plugin' : 'custom access / isAdmin / adminRoles',
           )
         : fail(
             `${label}: admin role`,
-            'no admin() plugin and no isAdmin option, so no user can ever be an admin',
+            'no admin() plugin and no access or isAdmin option, so no user can ever be an admin',
             'Add the Better Auth admin() plugin.',
           ),
     )
@@ -239,6 +239,8 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
       }
     }
   }
+
+  if (authSource !== null && config.addons.length > 0) checks.push(...authHardening(authSource))
 
   if (config.adminRoute) {
     const route = readIfExists(io.cwd, config.adminRoute)
@@ -280,4 +282,37 @@ export async function doctor(io: Io, url: string | undefined): Promise<number> {
     failed === 0 ? '\nAll checks passed.' : `\n${failed} check${failed === 1 ? '' : 's'} failed.`,
   )
   return failed === 0 ? 0 : 1
+}
+
+/**
+ * Static checks on the Better Auth config that the kit's public endpoints rely
+ * on. They read the source text, so an option built elsewhere is not seen; a
+ * warning then only means "not found here".
+ */
+function authHardening(authSource: string): Check[] {
+  const checks: Check[] = []
+  const disabled = ['disableOriginCheck', 'disableCSRFCheck'].filter((name) =>
+    new RegExp(`\\b${name}\\s*:\\s*true\\b`).test(authSource),
+  )
+  checks.push(
+    disabled.length > 0
+      ? fail(
+          'origin and CSRF checks',
+          `${disabled.join(' and ')} is true, so another site can post to the kit's endpoints with a user's session`,
+          `Remove ${disabled.join(' and ')} from the Better Auth config.`,
+        )
+      : ok('origin and CSRF checks'),
+  )
+  checks.push(
+    /\b(ipAddressHeaders|trustedProxies)\s*:/.test(authSource)
+      ? ok('rate-limit IP source', 'advanced.ipAddress is set')
+      : {
+          status: 'warn',
+          name: 'rate-limit IP source',
+          detail:
+            "no advanced.ipAddress.ipAddressHeaders or trustedProxies, so Better Auth's limiter reads x-forwarded-for, " +
+            "which a client can set unless your proxy overwrites it. Set ipAddressHeaders to a header only your edge sets (['cf-connecting-ip'] on Cloudflare) or trustedProxies.",
+        },
+  )
+  return checks
 }

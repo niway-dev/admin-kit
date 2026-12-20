@@ -22,7 +22,7 @@ import {
   runEntryHook,
   sanitizeHookError,
 } from './hooks'
-import { toApiError } from './better-auth'
+import { toApiError, UNSAFE_RATE_LIMIT_WARNING, warnUnsafeRateLimitConfig } from './better-auth'
 import { KitError, requireAdmin, roleAdminCheck, type HostAdapter, type HostUser } from './host'
 import { policies } from './policies'
 import { canTransition } from './lifecycle'
@@ -495,6 +495,37 @@ describe('resolveMaxBatchSize', () => {
     expect(() => resolveMaxBatchSize(0, 'waitlist')).toThrow(/^waitlist: maxBatchSize/)
     for (const value of [-1, 1.5, 501, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => resolveMaxBatchSize(value, 'x'), String(value)).toThrow(/maxBatchSize/)
+    }
+  })
+})
+
+describe('warnUnsafeRateLimitConfig', () => {
+  const context = (rateLimit: { enabled?: boolean } | undefined, ipAddress?: object) => ({
+    options: { advanced: ipAddress ? { ipAddress } : undefined } as never,
+    logger: { warn: vi.fn(), error: vi.fn() } as never,
+    rateLimit,
+  })
+  const warned = (c: ReturnType<typeof context>) =>
+    (c.logger as unknown as { warn: ReturnType<typeof vi.fn> }).warn.mock.calls
+
+  it('warns once per Better Auth instance when the limiter is on with the default IP header', () => {
+    const c = context({ enabled: true })
+    warnUnsafeRateLimitConfig(c)
+    warnUnsafeRateLimitConfig(c) // a second add-on on the same instance
+    expect(warned(c)).toEqual([[UNSAFE_RATE_LIMIT_WARNING]])
+    expect(UNSAFE_RATE_LIMIT_WARNING).toMatch(/cf-connecting-ip/)
+  })
+
+  it('stays silent when the limiter is off or the host named its IP source', () => {
+    for (const c of [
+      context({ enabled: false }),
+      context(undefined),
+      context({ enabled: true }, { ipAddressHeaders: ['cf-connecting-ip'] }),
+      context({ enabled: true }, { trustedProxies: ['10.0.0.0/8'] }),
+      context({ enabled: true }, { disableIpTracking: true }),
+    ]) {
+      warnUnsafeRateLimitConfig(c)
+      expect(warned(c)).toEqual([])
     }
   })
 })

@@ -321,6 +321,52 @@ describe('doctor', () => {
     expect(text(io)).toContain('✗ Waitlist: admin role')
   })
 
+  it('accepts an access policy chain as the admin source', async () => {
+    const root = await installed()
+    migrate(root)
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts')
+        .replace('admin(), ', '')
+        .replace("import { admin } from 'better-auth/plugins'\n", '')
+        .replace('waitlist()', 'waitlist({ access: { policies: [policies.adminSince()] } })'),
+    })
+    const io = fakeIo(root)
+    await run(['doctor'], io)
+    expect(text(io)).toContain('✓ Waitlist: admin role: custom access / isAdmin / adminRoles')
+  })
+
+  it('warns when the rate limiter has no trusted IP source, and passes once it has one', async () => {
+    const root = await installed()
+    migrate(root)
+    const io = fakeIo(root)
+    expect(await run(['doctor'], io)).toBe(0)
+    expect(text(io)).toMatch(/! rate-limit IP source: .*cf-connecting-ip/)
+
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts').replace(
+        'betterAuth({',
+        "betterAuth({\n  advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },",
+      ),
+    })
+    const fixed = fakeIo(root)
+    expect(await run(['doctor'], fixed)).toBe(0)
+    expect(text(fixed)).toContain('✓ rate-limit IP source')
+  })
+
+  it('fails when the origin or CSRF check is turned off', async () => {
+    const root = await installed()
+    migrate(root)
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts').replace(
+        'betterAuth({',
+        'betterAuth({\n  advanced: { disableCSRFCheck: true },',
+      ),
+    })
+    const io = fakeIo(root)
+    expect(await run(['doctor'], io)).toBe(1)
+    expect(text(io)).toContain('✗ origin and CSRF checks: disableCSRFCheck is true')
+  })
+
   it('probes a running server: 401 passes, an open endpoint fails', async () => {
     const root = await installed()
     migrate(root)

@@ -112,7 +112,8 @@ User endpoints are rate limited per IP (60 requests a minute by default; set
 `features({ rateLimit: { window, max } })`, or `rateLimit: false` to leave it to Better Auth's
 global limit). Admin endpoints answer `401` without a session and `403` for a signed-in non-admin;
 by default an admin is a user whose `role` contains `admin`. Change the roles with `adminRoles`, or
-replace the rule with `isAdmin: ({ user }) => ...`, the same as in early access.
+replace the rule with `isAdmin: ({ user }) => ...` or an `access` policy chain, the same as in
+early access.
 
 ## Clients outside the browser
 

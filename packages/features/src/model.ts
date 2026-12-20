@@ -1,4 +1,10 @@
-import type { AdminCheck, BetterAuthCtx, HookContext, HostUser } from '@admin-kit/core'
+import type {
+  AccessConfig,
+  AdminCheck,
+  BetterAuthCtx,
+  HookContext,
+  HostUser,
+} from '@admin-kit/core'
 
 /** Better Auth schema keys of the two models. `schema` options are keyed by them. */
 export const FEATURE_STATE_MODEL = 'featureState'
@@ -77,8 +83,13 @@ export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> = {
   hooks?: FeatureHooks
   /** Per-IP limits on the user endpoints; `false` leaves them to Better Auth's global limit. */
   rateLimit?: FeatureRateLimit | false
-  /** Replaces the default admin check (the `admin` role). */
+  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
+  /**
+   * A policy chain that decides who is an admin, with the reason on a denial.
+   * Replaces the default check. Not combinable with `isAdmin`.
+   */
+  access?: AccessConfig
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
 }

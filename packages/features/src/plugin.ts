@@ -8,6 +8,8 @@ import {
   requireAdmin,
   betterAuthAdminCheck,
   toApiError,
+  warnUnsafeRateLimitConfig,
+  assertValidAccess,
 } from '@admin-kit/core'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
@@ -89,7 +91,12 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
   validateRegistry(registry)
   const keys = Object.keys(registry)
 
-  const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
+  if (options.access && options.isAdmin) {
+    throw new Error('features: pass either access or isAdmin, not both')
+  }
+  if (options.access) assertValidAccess(options.access)
+  const isAdmin =
+    options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
 
   // Both are filled in `init`, when Better Auth hands over its context.
   let provideContext!: (context: AuthContextArg) => void
@@ -151,6 +158,7 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
 
     init(context: AuthContextArg) {
       provideContext(context)
+      warnUnsafeRateLimitConfig(context)
       // Read-through (spec D5): when the early-access add-on is installed, an
       // approved entry for a key both declare counts as a grant. Found here by
       // plugin id, so features never imports early access at runtime.
