@@ -7,7 +7,7 @@ import {
   type RecordStore,
   KitError,
   fireHook,
-  normalizeEmail,
+  findGrantTarget,
 } from '@admin-kit/core'
 import {
   FEATURE_GRANT_MODEL,
@@ -19,8 +19,6 @@ import {
   type FeatureRegistry,
   type FeatureStateRow,
 } from './model'
-
-type UserRow = { id: string; email: string; name?: string | null }
 
 /** What a key with no stored state behaves like: the owner has not decided anything yet. */
 const NO_STATE = { mode: 'targeted', optInAllowed: false } as const
@@ -242,14 +240,7 @@ export function createFeaturesService<Ctx>({
     actor: HostUser,
   ): Promise<{ grant: FeatureGrantRow; changed: boolean }> {
     definition(input.key)
-    const target = await host
-      .store<UserRow>(ctx, 'user')
-      .findOne([
-        input.userId !== undefined
-          ? { field: 'id', value: input.userId }
-          : { field: 'email', value: normalizeEmail(input.email ?? '') },
-      ])
-    if (!target) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'No such user')
+    const target = await findGrantTarget(host, ctx, input)
 
     const store = grants(ctx)
     const byKey: Filter[] = [
@@ -445,12 +436,9 @@ export function createFeaturesService<Ctx>({
       grants(ctx).count(where),
     ])
     const userIds = [...new Set(items.map((row) => row.userId))]
-    const users = userIds.length
-      ? await host.store<UserRow>(ctx, 'user').findMany({
-          where: [{ field: 'id', operator: 'in', value: userIds }],
-          limit: userIds.length,
-        })
-      : []
+    // A host without a user directory lists the grants without user details.
+    const users =
+      userIds.length && host.findUsersByIds ? await host.findUsersByIds(ctx, userIds) : []
     const byId = new Map(users.map((user) => [user.id, user]))
     return {
       grants: items.map((row) => {

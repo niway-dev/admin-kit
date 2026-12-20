@@ -10,6 +10,7 @@ import type {
   RecordStore,
 } from './host'
 import { KitError, roleAdminCheck } from './host'
+import type { IdentityUserRef } from './ports'
 
 /**
  * What the Better Auth host needs to serve one operation. It is built from an
@@ -114,9 +115,33 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
       adminSince: toDate(user.adminSince as Date | string | null | undefined),
     }
   },
+  // Directory lookups over Better Auth's `user` table, the queries the add-ons
+  // ran themselves before they went through the identity port.
+  async findUserById(ctx, id) {
+    const row = await storeFor<UserRow>(ctx, 'user').findOne([{ field: 'id', value: id }])
+    return row ? toUserRef(row) : null
+  },
+  async findUserByEmail(ctx, email) {
+    const row = await storeFor<UserRow>(ctx, 'user').findOne([{ field: 'email', value: email }])
+    return row ? toUserRef(row) : null
+  },
+  async findUsersByIds(ctx, ids) {
+    if (ids.length === 0) return []
+    const rows = await storeFor<UserRow>(ctx, 'user').findMany({
+      where: [{ field: 'id', operator: 'in', value: [...ids] }],
+      limit: ids.length,
+    })
+    return rows.map(toUserRef)
+  },
   secret: (ctx) => ctx.secret,
   request: (ctx) => ctx.request,
   logger: (ctx) => ctx.logger,
+}
+
+type UserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
+
+function toUserRef(row: UserRow): IdentityUserRef {
+  return { id: row.id, email: row.email, name: row.name ?? null, emailVerified: row.emailVerified }
 }
 
 type AdminPluginOptions = { adminUserIds?: string[]; adminRoles?: string | string[] }

@@ -1,9 +1,6 @@
 import {
   type AdditionalFields,
   type AdminAction,
-  type AccessConfig,
-  type AdminCheck,
-  type BetterAuthCtx,
   type EntryHookContext,
   type HookState,
   type HostUser,
@@ -13,6 +10,7 @@ import {
   hookStateSchema,
   toDbField,
   type EmailPort,
+  type ModelDefinition,
 } from '@admin-kit/core'
 
 /** The Better Auth schema key of the model. `schema` options are keyed by it. */
@@ -83,7 +81,8 @@ export type AutoApprove<Feature extends string = string> =
   | boolean
   | ((input: { user: HostUser; feature: Feature }) => boolean | Promise<boolean>)
 
-export type EarlyAccessOptions<
+/** The options every host shares; `earlyAccess()` adds the Better Auth ones. */
+export type EarlyAccessCoreOptions<
   Features extends readonly string[] = readonly string[],
   F extends AdditionalFields = {},
 > = {
@@ -108,34 +107,16 @@ export type EarlyAccessOptions<
    * other way. Default: `true`.
    */
   requireVerifiedEmail?: boolean
-  /**
-   * Renames the model and its columns, Better Auth's `modelName` / `fields`
-   * convention. The API shape does not change, only the schema and queries.
-   */
-  schema?: {
-    earlyAccess?: {
-      modelName?: string
-      fields?: Partial<Record<EarlyAccessBaseFieldName | (keyof F & string), string>>
-    }
-  }
   /** Extra typed fields: validated on request, stored, passed to hooks, listed in the panel. */
   additionalFields?: F
   hooks?: EarlyAccessHooks<EarlyAccessEntry<F, Features[number]>>
   /** Named admin actions, rendered by the panel as buttons. */
   actions?: AdminAction<EarlyAccessEntry<F, Features[number]>>[]
-  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
-  isAdmin?: AdminCheck<BetterAuthCtx>
   /**
-   * A policy chain that decides who is an admin, with the reason on a denial.
-   * Replaces the default check. Not combinable with `isAdmin`.
-   */
-  access?: AccessConfig
-  /** Roles that count as admin by default. Default: `['admin']`. */
-  adminRoles?: string[]
-  /**
-   * Per-IP limits through Better Auth's rate limiter, which only runs when the
-   * host enables it (on by default in production). `false` turns them off.
-   * Default: `request` 10 and `status` 60 per 60 seconds.
+   * Per-client limits on request and status. On Better Auth, its rate limiter
+   * enforces them when the host enables it (on by default in production); on
+   * other hosts, the runtime's `rateLimit` provider does. `false` turns them
+   * off. Default: `request` 10 and `status` 60 per 60 seconds.
    */
   rateLimit?:
     | false
@@ -155,6 +136,12 @@ export const DEFAULT_RATE_LIMIT = {
   request: { window: 60, max: 10 },
   status: { window: 60, max: 60 },
 } as const
+
+/** The model as a host-neutral definition, for any schema port. @experimental */
+export function buildModels(additionalFields: AdditionalFields): ModelDefinition[] {
+  const { modelName, fields, indexes } = buildSchema(additionalFields)[EARLY_ACCESS_MODEL]
+  return [{ key: EARLY_ACCESS_MODEL, defaultName: modelName, fields, indexes }]
+}
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
 export function buildSchema(additionalFields: AdditionalFields) {

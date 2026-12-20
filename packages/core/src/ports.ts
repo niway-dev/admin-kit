@@ -44,6 +44,8 @@ export type IdentityUserRef = {
   id: string
   email: string
   name: string | null
+  /** Whether the provider verified the email, when it knows. Missing means unverified. */
+  emailVerified?: boolean
 }
 
 /**

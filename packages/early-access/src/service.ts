@@ -14,7 +14,7 @@ import {
   retryBlocker,
   runEntryHook,
   validatePatch,
-  normalizeEmail,
+  findGrantTarget,
 } from '@admin-kit/core'
 import {
   EARLY_ACCESS_MODEL,
@@ -287,12 +287,9 @@ export function createEarlyAccessService<Ctx>({
     ])
 
     const userIds = [...new Set(items.map((entry) => entry.userId))]
-    const users = userIds.length
-      ? await host.store<UserRow>(ctx, 'user').findMany({
-          where: [{ field: 'id', operator: 'in', value: userIds }],
-          limit: userIds.length,
-        })
-      : []
+    // A host without a user directory lists the entries without user details.
+    const users =
+      userIds.length && host.findUsersByIds ? await host.findUsersByIds(ctx, userIds) : []
     const usersById = new Map(users.map((user) => [user.id, user]))
     const listed: ListedEntry[] = items.map((entry) => {
       const user = usersById.get(entry.userId)
@@ -377,14 +374,7 @@ export function createEarlyAccessService<Ctx>({
     actor: HostUser | null,
   ): Promise<{ entry: AnyEntry; changed: boolean; hookError?: string }> {
     assertFeature(input.feature)
-    const target = await host
-      .store<UserRow>(ctx, 'user')
-      .findOne([
-        input.userId !== undefined
-          ? { field: 'id', value: input.userId }
-          : { field: 'email', value: normalizeEmail(input.email ?? '') },
-      ])
-    if (!target) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'No such user')
+    const target = await findGrantTarget(host, ctx, input)
 
     const entries = store(ctx)
     const key = byKey(target.id, input.feature)
@@ -466,9 +456,16 @@ export function createEarlyAccessService<Ctx>({
       }
       let user: HostUser | null = null
       if (name === 'onRequest') {
-        const row = await host
-          .store<UserRow>(ctx, 'user')
-          .findOne([{ field: 'id', value: entry.userId }])
+        if (!host.findUserById) {
+          results.push({
+            id,
+            hook: name,
+            ok: false,
+            error: 'This host cannot look up the linked user',
+          })
+          continue
+        }
+        const row = await host.findUserById(ctx, entry.userId)
         if (!row) {
           results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
           continue
