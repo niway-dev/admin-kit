@@ -772,3 +772,108 @@ describe('admin actions', () => {
     expect(() => waitlist({ actions: [{ id: 'Not Kebab', ...action }] })).toThrow(/kebab-case/)
   })
 })
+
+describe('server-only fields', () => {
+  const serverOnly = (hooks: Parameters<typeof waitlist>[0] = {}) =>
+    waitlist({
+      additionalFields: {
+        company: { type: 'string' },
+        inviteSentAt: { type: 'date', input: false, label: 'Invite sent' },
+        lastError: { type: 'string', input: false },
+      },
+      ...hooks,
+    })
+
+  it('refuses a server-only field on the public join, and keeps it out of the public form', async () => {
+    const h = await withAdmin(serverOnly())
+
+    const res = await h.post('/waitlist/join', {
+      email: 'x@example.com',
+      lastError: 'forged',
+    })
+
+    expect(res.status).toBe(400)
+    expect((await h.auth.api.waitlistStats({ headers: h.adminHeaders })).total).toBe(0)
+    const { fields } = await h.auth.api.waitlistFields({})
+    expect(fields.map((field) => field.name)).toEqual(['company'])
+    const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })
+    expect(config.fields.map((field) => field.name)).toEqual([
+      'company',
+      'inviteSentAt',
+      'lastError',
+    ])
+  })
+
+  it('refuses a required server-only field at startup', () => {
+    expect(() =>
+      waitlist({
+        additionalFields: { inviteSentAt: { type: 'date', required: true, input: false } },
+      }),
+    ).toThrow(/server-only/)
+  })
+
+  it('lets onApprove write server-only state back with ctx.patch', async () => {
+    const sentAt = new Date('2026-12-20T10:00:00Z')
+    const h = await withAdmin(
+      serverOnly({
+        hooks: {
+          onApprove: async (_payload, ctx) => {
+            await ctx.patch({ inviteSentAt: sentAt, lastError: null })
+          },
+        },
+      }),
+    )
+    await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: entries[0]!.id } })
+
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'approved', lastError: null })
+    expect(new Date(after.entries[0]!.inviteSentAt as Date).toISOString()).toBe(
+      sentAt.toISOString(),
+    )
+  })
+
+  it('lets an admin action patch, and refuses kit columns, unknown fields and bad values', async () => {
+    const errors: string[] = []
+    const attempt = async (fn: () => Promise<void>) => {
+      try {
+        await fn()
+      } catch (error) {
+        errors.push((error as Error).message)
+      }
+    }
+    const h = await withAdmin(
+      serverOnly({
+        actions: [
+          {
+            id: 'resend',
+            label: 'Resend',
+            handler: async (_entry, ctx) => {
+              await attempt(() => ctx.patch({ status: 'completed' }))
+              await attempt(() => ctx.patch({ nope: 1 }))
+              await attempt(() => ctx.patch({ inviteSentAt: 'not a date' }))
+              await ctx.patch({ lastError: 'smtp down' })
+            },
+          },
+        ],
+      }),
+    )
+    await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+
+    const { results } = await h.auth.api.waitlistRunAction({
+      headers: h.adminHeaders,
+      body: { actionId: 'resend', ids: [entries[0]!.id] },
+    })
+
+    expect(results).toEqual([{ id: entries[0]!.id, ok: true }])
+    expect(errors).toHaveLength(3)
+    expect(errors[0]).toMatch(/"status" is not a declared additional field/)
+    expect(errors[1]).toMatch(/"nope" is not a declared additional field/)
+    expect(errors[2]).toMatch(/invalid value for "inviteSentAt"/)
+    const after = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(after.entries[0]).toMatchObject({ status: 'pending', lastError: 'smtp down' })
+  })
+})

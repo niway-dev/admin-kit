@@ -6,7 +6,17 @@ export type HookContext = {
   logger: Logger
 }
 
-type Hook<Payload> = (payload: Payload, ctx: HookContext) => void | Promise<void>
+/**
+ * The context of a hook or admin action that runs for one stored entry.
+ * `patch` writes declared `additionalFields` (typically `input: false` state
+ * such as `inviteSentAt`) back to that entry through the host's store. It
+ * refuses the kit's own columns and unknown names, and validates each value.
+ */
+export type EntryHookContext = HookContext & {
+  patch: (values: Record<string, unknown>) => Promise<void>
+}
+
+type Hook<Payload> = (payload: Payload, ctx: EntryHookContext) => void | Promise<void>
 
 /** Typed lifecycle hooks of a request-style model. `Entry` is the stored row. */
 export type LifecycleHooks<Entry> = {
@@ -22,11 +32,11 @@ export type LifecycleHooks<Entry> = {
  * never rolls the transition back: the state change already happened, and the
  * hook must not be able to fire a second time for it.
  */
-export async function fireHook<Payload>(
+export async function fireHook<Payload, C extends HookContext = HookContext>(
   name: string,
-  hook: Hook<Payload> | undefined,
+  hook: ((payload: Payload, ctx: C) => void | Promise<void>) | undefined,
   payload: Payload,
-  ctx: HookContext,
+  ctx: C,
 ): Promise<void> {
   if (!hook) return
   try {

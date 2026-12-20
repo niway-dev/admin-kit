@@ -5,8 +5,12 @@ import { normalizeEmail } from './email'
 import {
   additionalFieldsValidator,
   assertDistinctReferences,
+  assertUntrustedInputCanFillRequired,
   describeFields,
   toDbField,
+  untrustedFieldsShape,
+  untrustedInputFields,
+  validatePatch,
 } from './fields'
 import { fireHook } from './hooks'
 import { toApiError } from './better-auth'
@@ -302,5 +306,51 @@ describe('toApiError', () => {
         policy: 'users',
       })
     }
+  })
+})
+
+describe('server-only fields (input: false)', () => {
+  const fields = {
+    company: { type: 'string' },
+    sentAt: { type: 'date', input: false },
+    plan: { type: ['free', 'pro'], required: true },
+  } as const
+
+  it('keeps them out of untrusted input and refuses them with a clear error', async () => {
+    expect(Object.keys(untrustedInputFields(fields))).toEqual(['company', 'plan'])
+    const { z } = await import('zod')
+    const shape = z.object(untrustedFieldsShape(fields)).strict()
+    expect(shape.safeParse({ plan: 'free', company: 'Acme' }).success).toBe(true)
+    const forged = shape.safeParse({ plan: 'free', sentAt: '2026-01-01' })
+    expect(forged.success).toBe(false)
+    expect(JSON.stringify(forged.error?.issues)).toMatch(/server-only/)
+  })
+
+  it('marks the database field as not input and refuses required + input: false', () => {
+    expect(toDbField({ type: 'date', input: false })).toMatchObject({ input: false })
+    expect(() =>
+      assertUntrustedInputCanFillRequired(
+        { x: { type: 'date', required: true, input: false } },
+        'join',
+      ),
+    ).toThrow(/server-only/)
+    expect(() => assertUntrustedInputCanFillRequired(fields, 'join')).not.toThrow()
+  })
+
+  it('validates a patch: declared fields only, typed, null clears, undefined is skipped', () => {
+    expect(
+      validatePatch(fields, { sentAt: '2026-01-01T00:00:00Z', company: null, plan: undefined }),
+    ).toEqual({
+      sentAt: new Date('2026-01-01T00:00:00Z'),
+      company: null,
+    })
+    expect(() => validatePatch(fields, { status: 'approved' })).toThrow(/not a declared/)
+    expect(() => validatePatch(fields, { toString: 'x' })).toThrow(/not a declared/)
+    expect(() => validatePatch(fields, { plan: 'gold' })).toThrow(/invalid value for "plan"/)
+    expect(() => validatePatch(fields, { plan: null })).toThrow(/"plan" is required/)
+    // A date validator would coerce null to 1970-01-01; a required field refuses it first.
+    expect(() =>
+      validatePatch({ startsAt: { type: 'date', required: true } }, { startsAt: null }),
+    ).toThrow(/"startsAt" is required and cannot be cleared/)
   })
 })

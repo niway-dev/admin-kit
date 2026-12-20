@@ -124,6 +124,44 @@ reference the same host model twice, and `user` is already taken by `userId`: Be
 generator writes no relation name, so two references would produce an invalid schema. Store the
 id as a plain field instead.
 
+### Server-only fields and `ctx.patch()`
+
+`input: false` makes a field server-only state that the operator sees but the public cannot set,
+such as when an invite was sent or why it failed:
+
+```ts
+waitlist({
+  additionalFields: {
+    inviteSentAt: { type: 'date', input: false, label: 'Invite sent' },
+    lastError: { type: 'string', input: false },
+  },
+  hooks: {
+    async onApprove({ entry }, ctx) {
+      try {
+        await sendInvite(entry.email)
+        await ctx.patch({ inviteSentAt: new Date(), lastError: null })
+      } catch (error) {
+        // A string field holds at most 2000 characters; a longer patch throws.
+        await ctx.patch({ lastError: String(error).slice(0, 1000) })
+        throw error
+      }
+    },
+  },
+})
+```
+
+- `POST /waitlist/join` answers `400` when a server-only field is sent, and `GET /waitlist/fields`
+  leaves it out, so `<WaitlistForm />` renders no input for it. The panel lists it as a column, in
+  the detail drawer and in the CSV export.
+- A server-only field cannot be `required`: the public join creates the entry and could never fill
+  it. The plugin refuses that combination when it is created.
+- Every hook and admin action gets `ctx.patch(values)`, which writes to the entry the hook or
+  action runs for. It accepts only names declared in `additionalFields` (server-only or not),
+  validates each value like the field's type (a string holds at most 2000 characters), and `null`
+  clears an optional field; a required one refuses it. It refuses the
+  kit's own columns (`status`, `email`, `id`...): those move only through the lifecycle.
+- The `entry` a hook receives is the row before the patch.
+
 ### Table names and indexes
 
 The model key is `waitlistEntry`. The physical table name depends on the generator:

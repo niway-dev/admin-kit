@@ -1,4 +1,4 @@
-import type { HookContext } from './hooks'
+import type { EntryHookContext } from './hooks'
 
 /**
  * A named admin action declared in the backend. The panel renders each one as a
@@ -9,7 +9,7 @@ export type AdminAction<Entry> = {
   id: string
   label: string
   bulk?: boolean
-  handler: (entry: Entry, ctx: HookContext) => void | Promise<void>
+  handler: (entry: Entry, ctx: EntryHookContext) => void | Promise<void>
 }
 
 /** What the panel receives: the declaration without the handler. */

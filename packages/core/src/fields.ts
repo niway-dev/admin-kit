@@ -24,6 +24,14 @@ export type FieldDef<T extends FieldType = FieldType> = {
   type: T
   /** A required field must be present on `join`. Default: optional. */
   required?: boolean
+  /**
+   * Whether untrusted callers (the public join, a user's request) may set the
+   * field. `false` makes it server-only state, such as `inviteSentAt` or
+   * `lastError`: refused with a `400` on untrusted input, left out of the join
+   * form, still listed in the panel and written by hooks and admin actions
+   * through `ctx.patch()`. Default: `true`.
+   */
+  input?: boolean
   /** Shown as the column header in the panel. Defaults to the field name. */
   label?: string
   /** Points the field at a host model id, e.g. `{ model: 'organization' }`. */
@@ -59,7 +67,7 @@ export type InferFields<F extends AdditionalFields> = Prettify<
 export type DbField = {
   type: 'string' | 'number' | 'boolean' | 'date' | string[]
   required: boolean
-  input: true
+  input: boolean
   references?: { model: string; field: string; onDelete: NonNullable<FieldReference['onDelete']> }
 }
 
@@ -67,7 +75,7 @@ export function toDbField(def: FieldDef): DbField {
   const field: DbField = {
     type: typeof def.type === 'string' ? def.type : [...def.type],
     required: def.required === true,
-    input: true,
+    input: def.input !== false,
   }
   if (def.references) {
     const onDelete = def.references.onDelete ?? (def.required ? 'cascade' : 'set null')
@@ -169,17 +177,20 @@ export function assertNoReservedFields(fields: AdditionalFields, reserved: reado
 /**
  * The fields untrusted input may set. A field with `references` holds a host
  * model id (an organization, a team): the kit cannot check that the caller
- * owns that id, so public and user requests may not set it. Only the host's
- * own code (or an admin endpoint) writes it.
+ * owns that id, so public and user requests may not set it. A field declared
+ * `input: false` is server-only state. Only the host's own code (a hook, an
+ * admin action, an admin endpoint) writes either.
  */
 export function untrustedInputFields(fields: AdditionalFields): AdditionalFields {
-  return Object.fromEntries(Object.entries(fields).filter(([, def]) => !def.references))
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, def]) => !def.references && def.input !== false),
+  )
 }
 
 /**
  * Validates the `additionalFields` part of an untrusted request body: the
- * fields `untrustedInputFields` allows, and a `400` for any reference field
- * that is sent anyway.
+ * fields `untrustedInputFields` allows, and a `400` for any reference or
+ * server-only field that is sent anyway.
  */
 export function untrustedFieldsShape(fields: AdditionalFields): Record<string, z.ZodType> {
   const shape: Record<string, z.ZodType> = {
@@ -190,18 +201,63 @@ export function untrustedFieldsShape(fields: AdditionalFields): Record<string, z
       shape[name] = z
         .never({ error: `${name} references another record and cannot be set by this request` })
         .optional()
+    } else if (def.input === false) {
+      shape[name] = z
+        .never({ error: `${name} is server-only and cannot be set by this request` })
+        .optional()
     }
   }
   return shape
 }
 
-/** Fails fast on a reference field that untrusted input would have to fill. */
-export function assertNoRequiredReferences(fields: AdditionalFields, endpoint: string) {
+/**
+ * Fails fast on a required field that untrusted input may not set: the public
+ * endpoint creates the row, so the column could never be filled.
+ */
+export function assertUntrustedInputCanFillRequired(fields: AdditionalFields, endpoint: string) {
   for (const [name, def] of Object.entries(fields)) {
-    if (def.references && def.required) {
+    if (!def.required) continue
+    if (def.references) {
       throw new Error(
         `additionalFields.${name} is required but references ${def.references.model}: ${endpoint} cannot accept a reference from untrusted input, so it could never be filled`,
       )
     }
+    if (def.input === false) {
+      throw new Error(
+        `additionalFields.${name} is required but server-only (input: false): ${endpoint} creates the entry from untrusted input, so it could never be filled. Make it optional.`,
+      )
+    }
   }
+}
+
+/**
+ * Validates the values a hook or admin action writes back with `ctx.patch()`.
+ * Only declared `additionalFields` may be written: the kit's own columns
+ * (`status`, `email`, `id`) move through the lifecycle, never through a patch.
+ * `null` clears an optional field.
+ */
+export function validatePatch(
+  fields: AdditionalFields,
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) continue
+    const def = Object.hasOwn(fields, name) ? fields[name] : undefined
+    if (!def) {
+      throw new Error(
+        `ctx.patch: "${name}" is not a declared additional field; only additionalFields can be patched`,
+      )
+    }
+    // Checked before parsing: a date validator coerces null to the epoch.
+    if (value === null && def.required) {
+      throw new Error(`ctx.patch: "${name}" is required and cannot be cleared`)
+    }
+    const parsed = fieldValidator(def).safeParse(value)
+    if (!parsed.success) {
+      throw new Error(`ctx.patch: invalid value for "${name}": ${parsed.error.issues[0]?.message}`)
+    }
+    out[name] = parsed.data ?? null
+  }
+  return out
 }
