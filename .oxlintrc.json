@@ -4,5 +4,37 @@
   "ignorePatterns": [
     "apps/playground/src/routeTree.gen.ts",
     "examples/tanstack-start/src/routeTree.gen.ts"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "packages/core/src/**",
+        "packages/waitlist/src/**",
+        "packages/early-access/src/**",
+        "packages/features/src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^better-auth(/.*)?$",
+                "allowTypeImports": true,
+                "message": "Better Auth is an optional peer: import it only from adapters/better-auth*.ts, so a host without it can load the kit."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/*/src/adapters/better-auth*.ts",
+        "packages/*/src/**/*.test.ts",
+        "packages/*/src/test-harness.ts"
+      ],
+      "rules": { "no-restricted-imports": "off" }
+    }
   ]
 }

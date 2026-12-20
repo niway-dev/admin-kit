@@ -27,6 +27,34 @@ function targets(value: string | Record<string, string>): string[] {
 const subpaths = Object.keys(pkg.exports).filter((key) => key !== './package.json')
 const codeSubpaths = subpaths.filter((key) => !key.endsWith('.css'))
 
+// Better Auth is an optional peer: a host on another stack (a Cloudflare
+// Worker behind Access, say) installs none of it. A resolve hook makes every
+// `better-auth` import fail, as it would there, and each subpath is sorted
+// into "loads" or "needs Better Auth". A new subpath has to pick a side.
+// `module.register` needs Node 20.6 or later to run these tests; the
+// published package itself still supports every Node 20.
+const needsBetterAuth = ['./waitlist', './early-access', './features', './adapters/better-auth']
+const withoutBetterAuth = (specifier: string) => {
+  const hook = `export async function resolve(s, c, next) {
+    if (s === 'better-auth' || s.startsWith('better-auth/')) {
+      throw Object.assign(new Error('better-auth is not installed: ' + s), { code: 'ERR_MODULE_NOT_FOUND' })
+    }
+    return next(s, c)
+  }`
+  const register = `import { register } from 'node:module'; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`)})`
+  return execFileSync(
+    'node',
+    [
+      '--import',
+      `data:text/javascript,${encodeURIComponent(register)}`,
+      '--input-type=module',
+      '-e',
+      `try { await import(${JSON.stringify(specifier)}); console.log('loaded') } catch (e) { console.log(e.message) }`,
+    ],
+    { cwd: pkgDir, encoding: 'utf8' },
+  ).trim()
+}
+
 describe('published package exports', () => {
   it('declares every documented subpath', () => {
     expect(subpaths).toEqual([
@@ -35,6 +63,7 @@ describe('published package exports', () => {
       './early-access',
       './features',
       './client',
+      './adapters/better-auth',
       './adapters/cloudflare-access',
       './providers/captcha',
       './providers/email',
@@ -77,6 +106,22 @@ describe('published package exports', () => {
       { cwd: pkgDir, encoding: 'utf8' },
     )
     expect(Number(out.trim())).toBeGreaterThan(0)
+  })
+
+  it.each(codeSubpaths)('loads %s without better-auth only when it does not need it', (subpath) => {
+    const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
+    const out = withoutBetterAuth(specifier)
+    if (needsBetterAuth.includes(subpath)) expect(out).toMatch(/better-auth is not installed/)
+    else expect(out).toBe('loaded')
+  })
+
+  it('marks every peer dependency optional', () => {
+    const meta = (
+      pkg as unknown as { peerDependenciesMeta: Record<string, { optional?: boolean }> }
+    ).peerDependenciesMeta
+    for (const name of Object.keys(pkg.peerDependencies)) {
+      expect(meta[name]?.optional, name).toBe(true)
+    }
   })
 
   it('serves the stylesheet by its package specifier', () => {

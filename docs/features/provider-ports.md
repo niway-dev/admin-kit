@@ -7,6 +7,8 @@ paths:
   - packages/core/src/router.ts
   - packages/core/src/identity.ts
   - packages/core/src/adapters/better-auth.ts
+  - packages/core/src/adapters/better-auth-host.ts
+  - .oxlintrc.json
   - packages/core/src/adapters/cloudflare-access.ts
   - packages/core/src/host.ts
   - packages/core/src/providers/email/
@@ -140,6 +142,22 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - **`waitlist()` takes `identity` and `captcha` (experimental).** Both default to the old
   behaviour: the Better Auth session, and no kit captcha. With Better Auth's `captcha()` plugin
   in front, pass `betterAuthCaptchaPassthrough()` or nothing, never a second verifier.
+- **Better Auth lives only behind `/adapters/better-auth`.** `betterAuthHost`, `toApiError`,
+  `fromEndpoint`, `fromAuthContext`, `betterAuthAdminCheck`, `warnUnsafeRateLimitConfig` and
+  `BetterAuthCtx` moved from the `@niway/admin-kit` root to `@niway/admin-kit/adapters/better-auth`
+  (in core, `src/better-auth.ts` became `src/adapters/better-auth-host.ts`), and `better-auth`
+  is an optional peer. The root used to import `better-auth/api` at load, so a host without
+  Better Auth crashed on `import '@niway/admin-kit'`. The move landed before the first release,
+  so no published version had the old root names. The add-on plugins (`/waitlist`,
+  `/early-access`, `/features`) still import Better Auth: they are the Better Auth mounting.
+  `exports.test.ts` loads every subpath with `better-auth` made unresolvable and pins which ones
+  need it.
+- **oxlint guards the boundary.** `no-restricted-imports` fails a value import of `better-auth`
+  in `core`, `waitlist`, `early-access` or `features` outside `adapters/better-auth*.ts`, tests
+  and `test-harness.ts`. Type-only imports are allowed: the `*Client()` plugins type themselves
+  as `BetterAuthClientPlugin` and erase at build.
+  _Rejected:_ a gitignore-style `group: ["better-auth"]`: it matches any path segment, so it also
+  flagged the relative `./adapters/better-auth` re-exports. The rule uses an anchored `regex`.
 
 ## Gotchas
 

@@ -8,9 +8,9 @@ import type {
   Logger,
   RecordQuery,
   RecordStore,
-} from './host'
-import { KitError, roleAdminCheck } from './host'
-import type { IdentityUserRef } from './ports'
+} from '../host'
+import { KitError, roleAdminCheck } from '../host'
+import type { IdentityUserRef } from '../ports'
 
 /**
  * What the Better Auth host needs to serve one operation. It is built from an
