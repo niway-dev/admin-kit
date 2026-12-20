@@ -1,0 +1,306 @@
+/**
+ * The kit's provider ports: the narrow interfaces a host fills to run the
+ * add-ons. Better Auth is one set of adapters; a Worker with its own identity
+ * provider and database is another. Nothing in this file imports a host.
+ *
+ * @experimental Every type here is new and may change before 1.0. The Better
+ * Auth plugins (`waitlist()`, `earlyAccess()`, `features()`) stay the stable
+ * entry points.
+ */
+
+import type { AccessConfig } from './policies'
+import type { AdminCheck, HostUser, Logger, RecordStore } from './host'
+
+/**
+ * The Standard Schema v1 interface (https://standardschema.dev), inlined so the
+ * kit carries no runtime dependency for it. Zod 4 implements it natively.
+ *
+ * @experimental
+ */
+export interface StandardSchemaV1<Input = unknown, Output = Input> {
+  readonly '~standard': {
+    readonly version: 1
+    readonly vendor: string
+    readonly validate: (
+      value: unknown,
+    ) => StandardSchemaV1.Result<Output> | Promise<StandardSchemaV1.Result<Output>>
+    readonly types?: { readonly input: Input; readonly output: Output } | undefined
+  }
+}
+
+export declare namespace StandardSchemaV1 {
+  type Result<Output> = SuccessResult<Output> | FailureResult
+  type SuccessResult<Output> = { readonly value: Output; readonly issues?: undefined }
+  type FailureResult = { readonly issues: ReadonlyArray<Issue> }
+  type Issue = {
+    readonly message: string
+    readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined
+  }
+  type InferOutput<S extends StandardSchemaV1> = NonNullable<S['~standard']['types']>['output']
+}
+
+/** A user as a directory lookup returns it. @experimental */
+export type IdentityUserRef = {
+  id: string
+  email: string
+  name: string | null
+}
+
+/**
+ * Who is calling. A session cookie (Better Auth), a verified edge JWT
+ * (Cloudflare Access), or several of them in order (`composeIdentity`).
+ *
+ * @experimental
+ */
+export interface IdentityPort<Ctx> {
+  readonly id: string
+  /**
+   * The signed-in user of this request, or null. `authoritative` asks the
+   * provider to re-validate the session against its server-side store (admin
+   * checks need it); providers without a cache may ignore it.
+   */
+  getUser(ctx: Ctx, options?: { authoritative?: boolean }): Promise<HostUser | null>
+  /**
+   * Directory lookups used by early access (grant, list) and features (grants).
+   * A host without a local user table can query its identity provider, or
+   * leave them out; the add-ons then fall back to their own records.
+   */
+  findUserById?(ctx: Ctx, id: string): Promise<IdentityUserRef | null>
+  findUserByEmail?(ctx: Ctx, email: string): Promise<IdentityUserRef | null>
+  findUsersByIds?(ctx: Ctx, ids: readonly string[]): Promise<IdentityUserRef[]>
+}
+
+/**
+ * The host's database, one model at a time. `model` is the kit's logical
+ * model key; the adapter maps it to the host's table and column names.
+ *
+ * @experimental
+ */
+export interface StorePort<Ctx> {
+  readonly id: string
+  store<Row>(ctx: Ctx, model: string): RecordStore<Row>
+  transaction?<T>(ctx: Ctx, work: (txCtx: Ctx) => Promise<T>): Promise<T>
+}
+
+/** A column, in host-neutral terms. @experimental */
+export type KitSchemaField = {
+  type: 'string' | 'number' | 'boolean' | 'date' | string[]
+  required: boolean
+  unique?: boolean
+  index?: boolean
+  /** `false`: the column is never filled from client input. */
+  input?: boolean
+  defaultValue?: string | number | boolean | (() => Date)
+  references?: {
+    model: string
+    field: string
+    onDelete: 'no action' | 'restrict' | 'cascade' | 'set null' | 'set default'
+  }
+}
+
+/** @experimental */
+export type ModelIndex = { fields: [string, ...string[]]; unique?: boolean }
+
+/**
+ * A model an add-on owns, declared without any host import. `key` is the
+ * logical name the services query (`store(ctx, key)`); `defaultName` is the
+ * table name before the host's renames.
+ *
+ * @experimental
+ */
+export type ModelDefinition = {
+  key: string
+  defaultName: string
+  fields: Record<string, KitSchemaField>
+  indexes?: ModelIndex[]
+}
+
+/**
+ * The host's renames, keyed by model key: Better Auth's `modelName` / `fields`
+ * convention, which every schema port honours.
+ *
+ * @experimental
+ */
+export type SchemaOverrides = Record<
+  string,
+  { modelName?: string; fields?: Record<string, string | undefined> } | undefined
+>
+
+/** Turns model definitions into the host's schema format. @experimental */
+export interface SchemaPort<HostSchema = unknown> {
+  readonly id: string
+  emit(models: readonly ModelDefinition[], overrides?: SchemaOverrides): HostSchema
+}
+
+/**
+ * Who may call a route:
+ * - `public`: nobody is looked up.
+ * - `optional-user`: the caller is resolved, and may be null.
+ * - `user`: a signed-in caller, else 401.
+ * - `admin`: the runtime's admin check or access policy chain, else 401 / 403.
+ *
+ * @experimental
+ */
+export type RouteAuth = 'public' | 'optional-user' | 'user' | 'admin'
+
+/**
+ * A per-client limit: at most `max` requests per `window` seconds. `key`
+ * names the bucket; the client address is appended to it.
+ *
+ * @experimental
+ */
+export type RateLimitSpec = { key: string; window: number; max: number }
+
+/**
+ * One operation of an add-on, independent of the HTTP framework that serves
+ * it. Each transport adapter mounts it under its own base path.
+ *
+ * @experimental
+ */
+export type RouteDefinition<Ctx, Input = unknown, Output = unknown> = {
+  /** Stable operation id, e.g. `waitlistJoin` (also the Better Auth endpoint key). */
+  id: string
+  method: 'GET' | 'POST'
+  /** Logical path without the base path, e.g. `/waitlist/join`. */
+  path: string
+  auth: RouteAuth
+  /** Validates the body (POST) or query (GET). */
+  input?: StandardSchemaV1<unknown, Input>
+  /** Where the input comes from. Default: `body` for POST, `query` for GET. */
+  inputSource?: 'body' | 'query'
+  /** When true and a captcha provider is configured, the token is verified before the handler. */
+  captcha?: boolean
+  rateLimit?: RateLimitSpec | null
+  handler(args: {
+    ctx: Ctx
+    input: Input
+    user: HostUser | null
+    request: Request | null
+  }): Promise<Output>
+}
+
+/** A message the kit (or a hook) sends. @experimental */
+export type EmailMessage = {
+  to: string | readonly string[]
+  from?: string
+  replyTo?: string
+  subject: string
+  html?: string
+  text?: string
+  headers?: Record<string, string>
+  /** Sent as the provider's idempotency key where it has one (Resend `Idempotency-Key`). */
+  idempotencyKey?: string
+  tags?: Record<string, string>
+}
+
+/** @experimental */
+export type EmailSendResult = { id: string }
+
+/** Sends email: Resend, Cloudflare Email, an SMTP transport, or memory in tests. @experimental */
+export interface EmailPort {
+  readonly id: string
+  send(message: EmailMessage): Promise<EmailSendResult>
+}
+
+/** @experimental */
+export type CaptchaVerifyInput = {
+  token: string
+  /** The client address from the adapter's trusted resolver, when it has one. */
+  remoteIp?: string | null
+  action?: string
+  request: Request
+}
+
+/** @experimental */
+export type CaptchaVerifyResult = { ok: true } | { ok: false; code?: string }
+
+/** Verifies a captcha token: Turnstile, a Better Auth passthrough, or a test double. @experimental */
+export interface CaptchaPort {
+  readonly id: string
+  /** The header that carries the token. Default: `x-captcha-response`. */
+  readonly headerName?: string
+  /**
+   * The body field that carries the token when the header is absent. Default:
+   * `captchaToken`. Only on transports that hand the router the raw body: on
+   * Better Auth the body schema drops the field first, so send the header.
+   */
+  readonly bodyField?: string
+  /**
+   * `true` when something else already verified the token (Better Auth's
+   * `captcha()` plugin). The router then neither requires nor redeems it, so
+   * a single-use token is never spent twice.
+   */
+  readonly passthrough?: boolean
+  /**
+   * Bound the provider call yourself (for example `AbortSignal.timeout`): the
+   * router waits for it. A rejection counts as a failed verification.
+   */
+  verify(input: CaptchaVerifyInput): Promise<CaptchaVerifyResult>
+}
+
+/** @experimental */
+export type RateLimitHit = {
+  allowed: boolean
+  remaining: number
+  /**
+   * When the window resets, in epoch milliseconds. A refusal reports it to the
+   * client as `retryAfter` seconds in the 429 body; transports may also set a
+   * `Retry-After` header.
+   */
+  resetAt: number
+}
+
+/** Counts requests per key: memory in tests, a Cloudflare Rate Limiting binding on Workers. @experimental */
+export interface RateLimitPort {
+  readonly id: string
+  /** `window` is in seconds. Bound slow backends yourself: the router waits for the answer. */
+  check(input: { key: string; window: number; max: number }): Promise<RateLimitHit>
+}
+
+/**
+ * Reads the client address from a request. Only trust a header your edge
+ * overwrites (`cloudflareClientIp`, `trustedHeaderClientIp`); `x-forwarded-for`
+ * is client-controlled unless a proxy rewrites it.
+ *
+ * @experimental
+ */
+export type ClientIpResolver = (request: Request) => string | null
+
+/**
+ * Everything a transport needs to run the add-ons' routes for one host.
+ *
+ * @experimental
+ */
+export type KitRuntime<Ctx> = {
+  identity: IdentityPort<Ctx>
+  /** Who is an admin on `auth: 'admin'` routes: a check or an access policy chain. */
+  admin: AdminCheck<Ctx> | AccessConfig
+  /** The request of this operation, for captcha, policies and client-IP keys. */
+  request(ctx: Ctx): Request | null
+  logger(ctx: Ctx): Logger
+  email?: EmailPort
+  captcha?: CaptchaPort
+  rateLimit?: RateLimitPort
+  /** Required with `rateLimit`: the limiter keys on it. */
+  clientIp?: ClientIpResolver
+}
+
+/**
+ * An add-on in host-neutral form: its models, its routes, and what the host
+ * can call on it. A transport adapter mounts the routes; a schema port emits
+ * the models.
+ *
+ * @experimental
+ */
+export type AddonDefinition<Ctx> = {
+  id: string
+  models: ModelDefinition[]
+  // Each route carries its own input and output types.
+  routes: RouteDefinition<Ctx, any, any>[]
+  /** Host-triggered lifecycle hooks, e.g. the waitlist's `userSignedUp`. */
+  triggers?: Record<string, (...args: never[]) => Promise<void>>
+  /** A programmatic server API, e.g. `earlyAccess.has`. */
+  api?: Record<string, unknown>
+  /** Called once with every installed add-on, so one can read through another. */
+  wire?(siblings: ReadonlyMap<string, AddonDefinition<Ctx>>): void
+}

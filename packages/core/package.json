@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./adapters/better-auth": "./src/adapters/better-auth.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -10,6 +10,7 @@ export type Logger = {
 }
 
 import { evaluateAccess, isAccessConfig, type AccessConfig } from './policies'
+import type { IdentityPort, StorePort } from './ports'
 
 export type HostUser = {
   id: string
@@ -58,7 +59,11 @@ export interface RecordStore<Row> {
   deleteWhere(where: Filter[]): Promise<number>
 }
 
-export interface HostAdapter<Ctx> {
+/**
+ * The host as one object: an identity port, a store port, and the request
+ * plumbing. The add-on services take this; `withIdentity` swaps its identity.
+ */
+export interface HostAdapter<Ctx> extends IdentityPort<Ctx>, StorePort<Ctx> {
   readonly id: string
   /** The model's store. `model` is the kit's logical model key. */
   store<Row>(ctx: Ctx, model: string): RecordStore<Row>
@@ -74,6 +79,9 @@ export interface HostAdapter<Ctx> {
   logger(ctx: Ctx): Logger
 }
 
+/** What resolving an admin needs: the caller, and the request for access policies. */
+export type AdminResolver<Ctx> = Pick<HostAdapter<Ctx>, 'getUser' | 'request' | 'logger'>
+
 export type AdminCheck<Ctx> = (input: { user: HostUser; ctx: Ctx }) => boolean | Promise<boolean>
 
 /** The default admin check: the user's role list contains one of `adminRoles`. */
@@ -84,7 +92,13 @@ export function roleAdminCheck(adminRoles: readonly string[] = ['admin']): Admin
   }
 }
 
-export type KitErrorStatus = 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT'
+export type KitErrorStatus =
+  | 'BAD_REQUEST'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'TOO_MANY_REQUESTS'
 
 /** A failure the host adapter turns into an HTTP error response. */
 export class KitError extends Error {
@@ -102,7 +116,7 @@ export class KitError extends Error {
 
 /** Resolves the admin making the request, or throws 401 / 403. */
 export async function requireAdmin<Ctx>(
-  host: HostAdapter<Ctx>,
+  host: AdminResolver<Ctx>,
   ctx: Ctx,
   check: AdminCheck<Ctx> | AccessConfig,
 ): Promise<HostUser> {
