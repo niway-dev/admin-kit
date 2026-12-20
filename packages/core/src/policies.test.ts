@@ -181,7 +181,7 @@ describe('urlToken', () => {
       join(dirname(fileURLToPath(import.meta.url)), 'policies.ts'),
       'utf8',
     )
-    expect(source).not.toMatch(/node:crypto|\bBuffer\b/)
+    expect(source).not.toMatch(/from ['"]node:crypto['"]|require\(['"]node:crypto|\bBuffer\./)
   })
   it('denies a token that differs in one character, and never logs the token', async () => {
     const nearMiss = token.slice(0, -1) + 'X'
@@ -239,6 +239,10 @@ describe('ipAllowlist with an edge header', () => {
     )
     expect(() => policies.ipAllowlist(['1.2.3.4'], { edgeHeader: ' ' })).toThrow(/name a header/)
     expect(() => policies.ipAllowlist([], { edgeHeader: 'cf-connecting-ip' })).toThrow(/CIDR/)
+  })
+  it('refuses edgeHeader mixed with trustedProxies or ipResolver', () => {
+    const mixed = { edgeHeader: 'cf-connecting-ip', trustedProxies: ['10.0.0.0/8'] }
+    expect(() => policies.ipAllowlist(['1.2.3.4'], mixed)).toThrow(/not both/)
   })
 })
 

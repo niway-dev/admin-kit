@@ -283,6 +283,11 @@ export const policies = {
    */
   ipAllowlist(cidrs: readonly string[], options: IpAllowlistOptions): Policy {
     if (options && 'edgeHeader' in options) {
+      if ('trustedProxies' in options || 'ipResolver' in options) {
+        throw new Error(
+          'admin-kit: ipAllowlist takes either edgeHeader or trustedProxies/ipResolver, not both',
+        )
+      }
       return edgeHeaderAllowlist(cidrs, options.edgeHeader)
     }
     if (

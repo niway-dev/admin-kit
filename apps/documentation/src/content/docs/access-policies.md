@@ -91,7 +91,7 @@ Configure the SHA-256 of the token, never the token:
 policies.urlToken({ header: 'x-admin-token', hash: process.env.ADMIN_TOKEN_SHA256! })
 ```
 
-The kit hashes what the request sends and compares the two digests with `crypto.timingSafeEqual`. The token is never passed to a logger. A token in a query string can still land in your proxy's access log, so prefer the header. The policy runs after the session exists: a token alone does not sign anyone in.
+The kit hashes what the request sends and compares the two digests in constant time, with Web Crypto, so it also runs on Workers. The token is never passed to a logger. A token in a query string can still land in your proxy's access log, so prefer the header. The policy runs after the session exists: a token alone does not sign anyone in.
 
 ### SSO group claims
 

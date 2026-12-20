@@ -335,6 +335,19 @@ describe('doctor', () => {
     expect(text(io)).toContain('✓ Waitlist: admin role: custom access / isAdmin / adminRoles')
   })
 
+  it('does not take an unrelated access key for an admin source', async () => {
+    const root = await installed()
+    migrate(root)
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts')
+        .replace('admin(), ', "other({ access: 'public' }), ")
+        .replace("import { admin } from 'better-auth/plugins'\n", ''),
+    })
+    const io = fakeIo(root)
+    expect(await run(['doctor'], io)).toBe(1)
+    expect(text(io)).toContain('✗ Waitlist: admin role')
+  })
+
   it('warns when the rate limiter has no trusted IP source, and passes once it has one', async () => {
     const root = await installed()
     migrate(root)
@@ -351,6 +364,16 @@ describe('doctor', () => {
     const fixed = fakeIo(root)
     expect(await run(['doctor'], fixed)).toBe(0)
     expect(text(fixed)).toContain('✓ rate-limit IP source')
+
+    writeFiles(root, {
+      'src/server/auth.ts': read(root, 'src/server/auth.ts').replace(
+        "ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }",
+        'ipAddress: { disableIpTracking: true }',
+      ),
+    })
+    const untracked = fakeIo(root)
+    await run(['doctor'], untracked)
+    expect(text(untracked)).toContain('✓ rate-limit IP source')
   })
 
   it('fails when the origin or CSRF check is turned off', async () => {

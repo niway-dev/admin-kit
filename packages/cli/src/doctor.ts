@@ -194,7 +194,10 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
     // The admin endpoints answer 401/403 unless the caller is an admin. That
     // depends on the host knowing who is an admin.
     const hasAdminPlugin = authSource !== null && callsFunction(authSource, 'admin')
-    const customCheck = authSource !== null && /\b(isAdmin|adminRoles|access)\s*:/.test(authSource)
+    const customCheck =
+      authSource !== null &&
+      (/\b(isAdmin|adminRoles)\s*:/.test(authSource) ||
+        /\baccess\s*:\s*\{[^}]*?\bpolicies\b/.test(authSource))
     checks.push(
       hasAdminPlugin || customCheck
         ? ok(
@@ -304,7 +307,7 @@ function authHardening(authSource: string): Check[] {
       : ok('origin and CSRF checks'),
   )
   checks.push(
-    /\b(ipAddressHeaders|trustedProxies)\s*:/.test(authSource)
+    /\b(ipAddressHeaders|trustedProxies)\s*:|\bdisableIpTracking\s*:\s*true\b/.test(authSource)
       ? ok('rate-limit IP source', 'advanced.ipAddress is set')
       : {
           status: 'warn',
