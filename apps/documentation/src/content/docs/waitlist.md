@@ -254,8 +254,16 @@ waitlist({
 
 The providers are `resendEmail` (honours the key), `cloudflareEmail` for a Workers `send_email`
 binding and `smtpEmail` for a host transport such as Nodemailer (neither has an idempotency key,
-so record what you sent with `ctx.patch()`), and `memoryEmail` for tests. The same `email` option
-exists on `earlyAccess()` and `features()`.
+so record what you sent with `ctx.patch()`), and `memoryEmail` for tests. Each provider gives up
+after 10 seconds (`timeoutMs`), because hooks run inside the request.
+
+A retry must build the same message. Resend refuses a reused key with a different body (it answers
+409), and `memoryEmail` throws in the same case so a test catches it. A body that changes on every
+run, such as one with a freshly signed link, needs its own `idempotencyKey` or a record in
+`ctx.patch()`.
+
+The same `email` option exists on `earlyAccess()` (with the same default keys) and on
+`features()`, whose hooks have no event id and get no default key.
 
 The columns are part of the generated schema. A host with an existing table adds them with a
 migration; the playground's `drizzle/0005_hook_outcomes.sql` is an example.

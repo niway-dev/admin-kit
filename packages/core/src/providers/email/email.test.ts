@@ -14,6 +14,8 @@ const message: EmailMessage = {
   idempotencyKey: 'waitlist:e1:onApprove:1',
 }
 
+const never = () => new Promise<never>(() => {})
+
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
     status,
@@ -131,11 +133,33 @@ describe('smtpEmail', () => {
   })
 })
 
+describe('provider timeouts', () => {
+  it('rejects when the binding or the transport stalls', async () => {
+    const cf = cloudflareEmail({
+      binding: { send: never },
+      defaultFrom: 'a@example.com',
+      timeoutMs: 5,
+    })
+    await expect(cf.send(message)).rejects.toThrow(/cloudflareEmail did not answer within 5 ms/)
+    const smtp = smtpEmail({
+      transport: { sendMail: never },
+      defaultFrom: 'a@example.com',
+      timeoutMs: 5,
+    })
+    await expect(smtp.send(message)).rejects.toThrow(/smtpEmail did not answer within 5 ms/)
+  })
+})
+
 describe('memoryEmail', () => {
   it('records messages and keeps one per idempotency key', async () => {
     const port = memoryEmail()
     const first = await port.send(message)
-    const again = await port.send({ ...message, subject: 'Changed' })
+    const again = await port.send({ ...message })
+    await expect(port.send({ ...message, subject: 'Changed' })).rejects.toThrow(/different message/)
+    await expect(port.send({ ...message, headers: { 'X-Entry': 'e2' } })).rejects.toThrow(
+      /different message/,
+    )
+    await port.send({ ...message, to: [message.to as string] })
     await port.send({ ...message, idempotencyKey: undefined })
     expect(again).toEqual(first)
     expect(port.sent.map((m) => m.subject)).toEqual(['Hello', 'Hello'])

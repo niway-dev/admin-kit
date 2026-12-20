@@ -76,8 +76,9 @@ type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string>
 export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> = {
   /**
    * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
-   * from `@niway/admin-kit/providers/email`. In a lifecycle hook each message
-   * gets a default idempotency key from `ctx.event.id`. @experimental
+   * from `@niway/admin-kit/providers/email`. Feature hooks have no event id and
+   * are not retried, so no default idempotency key is added; pass one yourself
+   * if a send must not repeat. @experimental
    */
   email?: EmailPort
   /** The flags the app knows. The backend stores state only for these keys. */

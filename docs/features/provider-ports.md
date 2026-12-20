@@ -77,10 +77,14 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   `<event.id>:<n>` as its default idempotency key, so a retried hook that sends in the same order
   maps each message to the same key. Resend honours the key; the Cloudflare binding and SMTP have
   none (SMTP only traces it in `X-Idempotency-Key`), so hooks on those record what they sent with
-  `ctx.patch()`. The kit itself sends no email.
+  `ctx.patch()`. A retry must build the same message: Resend answers 409 to a reused key with a
+  different body, and `memoryEmail` throws in that case so tests see it. Feature-flag hooks have
+  no event and get no default key. The kit itself sends no email.
 - **Providers use `fetch` and host-given objects only.** `resendEmail` calls the HTTP API with a
   10-second timeout; `cloudflareEmail` takes the binding's structured `send()`; `smtpEmail` takes
-  any `{ sendMail }` transport, so the package never depends on Nodemailer or an SDK.
+  any `{ sendMail }` transport, so the package never depends on Nodemailer or an SDK. Every
+  provider gives up after `timeoutMs` (default 10 s), because hooks run inside the request that
+  caused the transition; a timed-out Cloudflare or SMTP send is not cancelled and may still arrive.
 
 ## Gotchas
 
