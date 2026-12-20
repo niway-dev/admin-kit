@@ -1,7 +1,8 @@
 import {
   type AdminAction,
   type Filter,
-  type HookContext,
+  type AdditionalFields,
+  type EntryHookContext,
   type HostAdapter,
   type HostUser,
   type RecordStore,
@@ -10,6 +11,7 @@ import {
   KitError,
   TRANSITIONS,
   fireHook,
+  validatePatch,
   normalizeEmail,
   signToken,
   verifyToken,
@@ -74,6 +76,8 @@ export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
   hooks: WaitlistHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
+  /** The declared `additionalFields`: the only columns `ctx.patch()` may write. */
+  fields?: AdditionalFields
   /** Only a verified email links or completes an entry. Default: true. */
   requireVerifiedEmail?: boolean
   /** Lifetime of the status token handed to `onJoin`, in seconds. */
@@ -93,11 +97,18 @@ export function createWaitlistService<Ctx>({
   actions,
   requireVerifiedEmail = true,
   statusTokenExpiresIn = DEFAULT_STATUS_TOKEN_EXPIRES_IN,
+  fields = {},
 }: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, WAITLIST_MODEL)
-  const hookCtx = (ctx: Ctx): HookContext => ({
+  /** The context a hook or action gets for one entry; `patch` writes back to that entry. */
+  const hookCtx = (ctx: Ctx, entryId: string): EntryHookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
+    patch: async (values) => {
+      const update = validatePatch(fields, values)
+      if (Object.keys(update).length === 0) return
+      await store(ctx).updateWhere([{ field: 'id', value: entryId }], update)
+    },
   })
 
   /** A signed token that proves the holder received mail for this entry. */
@@ -150,7 +161,7 @@ export function createWaitlistService<Ctx>({
     }
 
     const statusToken = await statusTokenFor(ctx, entry)
-    await fireHook('onJoin', hooks.onJoin, { entry, statusToken }, hookCtx(ctx))
+    await fireHook('onJoin', hooks.onJoin, { entry, statusToken }, hookCtx(ctx, entry.id))
     return { ok: true }
   }
 
@@ -263,7 +274,7 @@ export function createWaitlistService<Ctx>({
         transition === 'approve' ? 'onApprove' : 'onReject',
         hook,
         { entry, actor },
-        hookCtx(ctx),
+        hookCtx(ctx, entry.id),
       )
     }
     return result
@@ -297,7 +308,12 @@ export function createWaitlistService<Ctx>({
         status: to,
         userId: user.id,
       }
-      await fireHook('onComplete', hooks.onComplete, { entry: completed, user }, hookCtx(ctx))
+      await fireHook(
+        'onComplete',
+        hooks.onComplete,
+        { entry: completed, user },
+        hookCtx(ctx, completed.id),
+      )
       return
     }
 
@@ -334,7 +350,7 @@ export function createWaitlistService<Ctx>({
         continue
       }
       try {
-        await action.handler(entry, hookCtx(ctx))
+        await action.handler(entry, hookCtx(ctx, entry.id))
         results.push({ id, ok: true })
       } catch (error) {
         host.logger(ctx).error(`admin-kit: action ${actionId} failed`, error)

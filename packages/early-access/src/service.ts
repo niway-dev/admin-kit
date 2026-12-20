@@ -1,12 +1,14 @@
 import {
   type AdminAction,
   type Filter,
-  type HookContext,
+  type AdditionalFields,
+  type EntryHookContext,
   type HostAdapter,
   type HostUser,
   type RecordStore,
   KitError,
   fireHook,
+  validatePatch,
   normalizeEmail,
 } from '@admin-kit/core'
 import {
@@ -76,6 +78,8 @@ export type ServiceConfig<Ctx> = {
   requireVerifiedEmail?: boolean
   hooks: EarlyAccessHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
+  /** The declared `additionalFields`: the only columns `ctx.patch()` may write. */
+  fields?: AdditionalFields
 }
 
 const DEFAULT_LIMIT = 50
@@ -97,11 +101,18 @@ export function createEarlyAccessService<Ctx>({
   requireVerifiedEmail = true,
   hooks,
   actions,
+  fields = {},
 }: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, EARLY_ACCESS_MODEL)
-  const hookCtx = (ctx: Ctx): HookContext => ({
+  /** The context a hook or action gets for one entry; `patch` writes back to that entry. */
+  const hookCtx = (ctx: Ctx, entryId: string): EntryHookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
+    patch: async (values) => {
+      const update = validatePatch(fields, values)
+      if (Object.keys(update).length === 0) return
+      await store(ctx).updateWhere([{ field: 'id', value: entryId }], update)
+    },
   })
 
   function assertFeature(feature: string) {
@@ -174,9 +185,9 @@ export function createEarlyAccessService<Ctx>({
       return { status: winner.status, alreadyRequested: true }
     }
 
-    await fireHook('onRequest', hooks.onRequest, { entry, user }, hookCtx(ctx))
+    await fireHook('onRequest', hooks.onRequest, { entry, user }, hookCtx(ctx, entry.id))
     if (approved) {
-      await fireHook('onApprove', hooks.onApprove, { entry, actor: null }, hookCtx(ctx))
+      await fireHook('onApprove', hooks.onApprove, { entry, actor: null }, hookCtx(ctx, entry.id))
     }
     return { status: entry.status, alreadyRequested: false }
   }
@@ -268,7 +279,7 @@ export function createEarlyAccessService<Ctx>({
       const entry = (await entries.findOne([{ field: 'id', value: id }])) ?? current
       result.updated.push(entry)
       const name = HOOK_OF[transition]
-      await fireHook(name, hooks[name], { entry, actor }, hookCtx(ctx))
+      await fireHook(name, hooks[name], { entry, actor }, hookCtx(ctx, entry.id))
     }
     return result
   }
@@ -333,7 +344,12 @@ export function createEarlyAccessService<Ctx>({
     }
 
     if (outcome.changed) {
-      await fireHook('onApprove', hooks.onApprove, { entry: outcome.entry, actor }, hookCtx(ctx))
+      await fireHook(
+        'onApprove',
+        hooks.onApprove,
+        { entry: outcome.entry, actor },
+        hookCtx(ctx, outcome.entry.id),
+      )
     }
     return outcome
   }
@@ -359,7 +375,7 @@ export function createEarlyAccessService<Ctx>({
         continue
       }
       try {
-        await action.handler(entry, hookCtx(ctx))
+        await action.handler(entry, hookCtx(ctx, entry.id))
         results.push({ id, ok: true })
       } catch (error) {
         host.logger(ctx).error(`admin-kit: action ${actionId} failed`, error)

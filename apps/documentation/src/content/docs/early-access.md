@@ -158,6 +158,14 @@ NOT NULL). A model cannot reference the same host model twice, and `user` is tak
 Better Auth's Prisma generator writes no relation name, so two references would produce an invalid
 schema. Store the id as a plain field instead.
 
+### Server-only fields and `ctx.patch()`
+
+A field declared `input: false` is server-only: `POST /early-access/request` answers `400` when a
+user sends it, while the admin `grant` endpoint may set it. Hooks and admin actions write it back
+with `ctx.patch(values)`, which accepts only declared `additionalFields` and validates each value.
+A server-only field cannot be `required`. The [waitlist page](/waitlist/#server-only-fields-and-ctxpatch)
+has the full rules and an example.
+
 ### Table names and indexes
 
 The model key is `earlyAccess`. The physical table name depends on the generator:

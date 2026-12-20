@@ -788,3 +788,57 @@ describe('reference fields', () => {
     ).toThrow(/untrusted input/)
   })
 })
+
+describe('server-only fields', () => {
+  it('refuses a server-only field on a user request, lets a grant set it and a hook patch it', async () => {
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        additionalFields: { provisionedAt: { type: 'date', input: false } },
+        hooks: {
+          onApprove: async ({ entry }, ctx) => {
+            // A value the admin set on grant wins over the hook's default.
+            if (entry.provisionedAt) return
+            await ctx.patch({ provisionedAt: new Date('2026-12-20T00:00:00Z') })
+          },
+        },
+      }),
+    )
+
+    const asked = await h.post(
+      '/early-access/request',
+      { feature: 'alpha', provisionedAt: '2026-01-01T00:00:00Z' },
+      { origin: h.ORIGIN, cookie: h.ada.get('cookie')! },
+    )
+    expect(asked.status).toBe(400)
+
+    const id = await adaRequests(h)
+    await h.auth.api.earlyAccessApprove({ headers: h.adminHeaders, body: { id } })
+    const { entries } = await h.auth.api.earlyAccessList({ headers: h.adminHeaders, query: {} })
+    expect(new Date(entries[0]!.provisionedAt as Date).toISOString()).toBe(
+      '2026-12-20T00:00:00.000Z',
+    )
+
+    const granted = await h.auth.api.earlyAccessGrant({
+      headers: h.adminHeaders,
+      body: {
+        feature: 'cloud-beta',
+        email: 'bob@example.com',
+        provisionedAt: '2026-11-01T00:00:00Z',
+      } as never,
+    })
+    expect(granted.entry).toMatchObject({ feature: 'cloud-beta' })
+    expect(new Date(granted.entry.provisionedAt as Date).toISOString()).toBe(
+      '2026-11-01T00:00:00.000Z',
+    )
+  })
+
+  it('refuses a required server-only field at startup', () => {
+    expect(() =>
+      earlyAccess({
+        features: FEATURES,
+        additionalFields: { provisionedAt: { type: 'date', required: true, input: false } },
+      }),
+    ).toThrow(/server-only/)
+  })
+})

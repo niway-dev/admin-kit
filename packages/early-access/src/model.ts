@@ -3,7 +3,7 @@ import {
   type AdminAction,
   type AdminCheck,
   type BetterAuthCtx,
-  type HookContext,
+  type EntryHookContext,
   type HostUser,
   type InferFields,
   assertDistinctReferences,
@@ -62,7 +62,7 @@ export type EarlyAccessEntry<
   Feature extends string = string,
 > = EarlyAccessEntryBase<Feature> & InferFields<F>
 
-type Hook<Payload> = (payload: Payload, ctx: HookContext) => void | Promise<void>
+type Hook<Payload> = (payload: Payload, ctx: EntryHookContext) => void | Promise<void>
 
 export type EarlyAccessHooks<Entry> = {
   /** A person asked for a feature (also fires for an auto-approved request). */

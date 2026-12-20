@@ -3,7 +3,7 @@ import {
   type AdditionalFields,
   type BetterAuthCtx,
   type AdminAction,
-  type HookContext,
+  type EntryHookContext,
   type AdminCheck,
   type EntryStatus,
   type InferFields,
@@ -57,7 +57,7 @@ export type WaitlistRateLimit = { window: number; max: number }
 export type WaitlistHooks<Entry> = Omit<LifecycleHooks<Entry>, 'onJoin'> & {
   onJoin?: (
     payload: { entry: Entry; statusToken: string },
-    ctx: HookContext,
+    ctx: EntryHookContext,
   ) => void | Promise<void>
 }
 

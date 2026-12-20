@@ -1,7 +1,7 @@
 import {
   type AdditionalFields,
   type BetterAuthCtx,
-  assertNoRequiredReferences,
+  assertUntrustedInputCanFillRequired,
   assertValidAccess,
   assertNoReservedFields,
   assertValidActions,
@@ -49,7 +49,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
   assertNoReservedFields(additionalFields, BASE_FIELDS)
-  assertNoRequiredReferences(additionalFields, 'the public /waitlist/join')
+  assertUntrustedInputCanFillRequired(additionalFields, 'the public /waitlist/join')
   assertValidActions(actions as never)
 
   const honeypotField = options.honeypotField ?? 'website'
@@ -70,6 +70,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     host: betterAuthHost,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
+    fields: additionalFields,
     requireVerifiedEmail: options.requireVerifiedEmail !== false,
     statusTokenExpiresIn: options.statusTokenExpiresIn,
   })

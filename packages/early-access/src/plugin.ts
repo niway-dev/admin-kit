@@ -3,7 +3,7 @@ import {
   type BetterAuthCtx,
   type HostUser,
   additionalFieldsValidator,
-  assertNoRequiredReferences,
+  assertUntrustedInputCanFillRequired,
   assertNoReservedFields,
   assertValidActions,
   betterAuthHost,
@@ -79,7 +79,7 @@ export const earlyAccess = <
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
   assertNoReservedFields(additionalFields, EARLY_ACCESS_RESERVED_FIELDS)
-  assertNoRequiredReferences(additionalFields, '/early-access/request')
+  assertUntrustedInputCanFillRequired(additionalFields, '/early-access/request')
   assertValidActions(actions as never)
 
   const isAdmin = options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
@@ -90,6 +90,7 @@ export const earlyAccess = <
     requireVerifiedEmail: options.requireVerifiedEmail !== false,
     hooks: (options.hooks ?? {}) as never,
     actions: actions as never,
+    fields: additionalFields,
   })
 
   // `hasEarlyAccess` needs the auth context (the database adapter), which
