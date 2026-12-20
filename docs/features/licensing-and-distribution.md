@@ -80,7 +80,5 @@ secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1,
 
 ## Gotchas
 
-- `.github/workflows/release.yml` line 4 still says "AGPL-3.0-only"; the comment is stale until the
-  pull request that rewrites that file lands.
 - Legacy specs `docs/specs/NIW2-246…250` still say AGPL-3.0-only and private; they are historical
   and are left as they are.

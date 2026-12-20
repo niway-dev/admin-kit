@@ -2,14 +2,14 @@
 
 > **Proposed release runbook & prep spec, awaiting owner approval.** Design only; no code changes in this PR.
 > Path: `docs/specs/2026-12-20-first-npm-release.md` · Date: 2026-12-20 ·
-> Builds on: `docs/specs/NIW2-305-ak-11-release-hardening.md` (AK-11), `docs/specs/NIW2-656-ak-19-go-public.md` (AK-19) ·
-> Related ADRs: `0201`, `0202`, `0203`, `0402`, `0901`
+> Builds on: `docs/specs/NIW2-305-ak-11-release-hardening.md` (AK-11), `docs/features/licensing-and-distribution.md` (AK-19, migrated) ·
+> Related ADRs: `0201`, `0202`, `0203`, `0402`
 
 ## One-minute block
 
 ### Summary
 
-`@niway/admin-kit` (currently `0.0.0`, AGPL-3.0-only) has never been published to npm: there are zero git tags, zero GitHub Releases, and `npm view @niway/admin-kit` returns `404`. Installing from git fails for consumers because `dist/` and `packages/admin-kit/LICENSE` are build outputs (`tsdown.config.ts:45`), and `npm pack` leaves Bun `"catalog:"` specifiers unresolved (`packages/admin-kit/package.json:66, 94-96`).
+`@niway/admin-kit` (currently `0.0.0`, Apache-2.0) has never been published to npm: there are zero git tags, zero GitHub Releases, and `npm view @niway/admin-kit` returns `404`. Installing from git fails for consumers because `dist/` and `packages/admin-kit/LICENSE` are build outputs (`tsdown.config.ts:45`), and `npm pack` leaves Bun `"catalog:"` specifiers unresolved (`packages/admin-kit/package.json:66, 94-96`).
 
 Most of the packaging and public-npm workflow scaffolding is already merged on `main`, **but six concrete blockers prevent cutting the first release today (observed 2026-12-20)**:
 
@@ -18,7 +18,7 @@ Most of the packaging and public-npm workflow scaffolding is already merged on `
 3. The `niway-dev` org has an active **GitHub Actions billing failure** that blocks all `ubuntu-latest` jobs (`release-please.yml` and `release.yml`) before a single step runs.
 4. `release-please.yml` still points at the unconfigured `environment: production` and non-existent `RELEASE_PLEASE_TOKEN`; NIW2-305's GitHub App token, `RELEASE_ACTOR` gate, `record` job, single Bun pin, and `bump-minor-pre-major` guard are not merged yet.
 5. The npm `@niway` scope, GitHub `release` environment, and bootstrap `NPM_TOKEN` (to be replaced by npm OIDC Trusted Publishing after `0.1.0` exists) are not created yet.
-6. The pre-public `gitleaks` full-history scan and internal-doc hygiene pass (NIW2-656 D5 / ADR 0901) have not been executed yet.
+6. The pre-public `gitleaks` full-history scan and internal-doc hygiene pass are done by the relicense PR (R2 below); see `docs/features/licensing-and-distribution.md`.
 
 This spec inventories what is done, defines the small prep PRs (R1–R3), gives the owner's exact ordered manual checklist, provides a dual Bun + npm post-publish verification script, and documents rollback constraints.
 
@@ -43,8 +43,8 @@ This spec inventories what is done, defines the small prep PRs (R1–R3), gives 
 ### Out of scope
 
 - Publishing individual internal `@admin-kit/*` workspace packages (they stay `"private": true`, bundled into `@niway/admin-kit` by `tsdown`).
-- Publishing to GitHub Packages (prohibited by ADR 0901 and `packages/admin-kit/src/exports.test.ts:218-225`).
-- Changing the package name (`@niway/admin-kit`) or license (`AGPL-3.0-only`).
+- Publishing to GitHub Packages (prohibited by `docs/features/licensing-and-distribution.md` and `packages/admin-kit/src/exports.test.ts:218-225`).
+- Changing the package name (`@niway/admin-kit`) or license (`Apache-2.0`, see `docs/features/licensing-and-distribution.md`).
 
 ---
 
@@ -56,7 +56,7 @@ All facts below were verified directly from `origin/main` (`08158d0`), live GitH
 
 | Area                  | Verified evidence in repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Package manifest      | `packages/admin-kit/package.json:1-101`: `name: "@niway/admin-kit"`, `version: "0.0.0"`, `license: "AGPL-3.0-only"`, `publishConfig: { access: "public", provenance: true }` (lines 53–56), no `registry` field, `files: ["dist", "LICENSE", "README.md"]` (lines 15–19), complete `exports` map for `.`, `./waitlist`, `./early-access`, `./features`, `./client`, `./react`, `./admin`, `./admin.css`, `./package.json` (lines 21–52), `bin.admin-kit: "./dist/cli.js"` (lines 12–14).                                                                                                                                    |
+| Package manifest      | `packages/admin-kit/package.json:1-101`: `name: "@niway/admin-kit"`, `version: "0.0.0"`, `license: "Apache-2.0"`, `publishConfig: { access: "public", provenance: true }` (lines 53–56), no `registry` field, `files: ["dist", "LICENSE", "README.md"]` (lines 15–19), complete `exports` map for `.`, `./waitlist`, `./early-access`, `./features`, `./client`, `./react`, `./admin`, `./admin.css`, `./package.json` (lines 21–52), `bin.admin-kit: "./dist/cli.js"` (lines 12–14).                                                                                                                                    |
 | Bundle & CSS/fonts    | `packages/admin-kit/tsdown.config.ts:11-48`: bundles all 7 `@admin-kit/*` workspace packages + tree-shaken `lucide-react`; compiles StyleX + self-hosted Geist fonts into `dist/admin.css`; `dts: { eager: true }` under one TS program (`exports.test.ts:249-270`); copies root `LICENSE` into `packages/admin-kit/LICENSE` on `build:done` (line 45).                                                                                                                                                                                                                                                                     |
 | Tarball packing       | Empirically verified `bun pm pack` on `packages/admin-kit` resolves `"zod": "catalog:"` → `"^4.5.4"`, `"better-auth": "catalog:"` → `"^1.7.7"`, `"react"`/`"react-dom"` → `"^19.0.0"`, and `"@admin-kit/*": "workspace:*"` → `"0.0.0"`, leaving **zero** `"catalog:` or `"workspace:` strings in `package/package.json`.                                                                                                                                                                                                                                                                                                    |
 | Export & public tests | `packages/admin-kit/src/exports.test.ts:30-270`: verifies every subpath resolves and imports in Node, `admin-kit --help` runs, `admin.css` self-hosts fonts and only styles `.ak-*`/`:root`, every built JS import is declared in `dependencies`/`peerDependencies`, `publishConfig` is public + provenance, the GitHub Packages registry host appears nowhere in the repo, and all other workspace packages are `private: true`.                                                                                                                                                                                           |
@@ -73,7 +73,7 @@ All facts below were verified directly from `origin/main` (`08158d0`), live GitH
 | B3  | **`niway-dev` org GitHub Actions billing failure blocks every `ubuntu-latest` job** | Live run `50403409122` (`Release Please 🏷️` on `main`, 2026-12-18) failed with 0 steps executed and annotation: `"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"`. Both `release-please.yml:21` and `release.yml:49, 113` run on `ubuntu-latest`.                                                                                                                                | Owner Step A (+ Step B) |
 | B4  | **`release-please.yml` auth is broken + NIW2-305 workflow gaps remain unmerged**    | `release-please.yml:24, 33` still uses `environment: production` + `secrets.RELEASE_PLEASE_TOKEN`. Live API shows `0` repo secrets, `0` repo variables, and only `["production"]` environment. Also pending from NIW2-305: `RELEASE_ACTOR` gate and `record` job in `release.yml`, single Bun pin (`bun-version: 1.3.14` still hardcoded in 4 workflows vs ADR 0203), `lowest-peers.yml` candidate-tier trigger (failed on run `50393219093`), and `bump-minor-pre-major: true` in `release-please-config.json`. | PR R1 + Owner Step D    |
 | B5  | **npm `@niway` scope, `release` environment, and `NPM_TOKEN` do not exist**         | `npm view @niway/admin-kit` → `E404`. `gh api repos/niway-dev/admin-kit/environments` → `["production"]` (no `release` environment, no `NPM_TOKEN`).                                                                                                                                                                                                                                                                                                                                                             | Owner Steps C & E       |
-| B6  | **Pre-public `gitleaks` scan and internal-doc review not completed**                | Audit only ran a pattern scan (`docs/plans/NIW2-347-audit-findings.md:43`). Internal artifacts/notes still live in `docs/plans/NIW2-347-audit-findings.md:3` (private Claude artifact link) and `docs/plans/NIW2-347-ak-15-handoff.md:5, 13, 59, 174, 176` (private links, SSH key path, local dev creds). `AGENTS.md:3` and `CONTRIBUTING.md:3` still call the package/repo "private". `gh api` reports `license: "NOASSERTION"` (verify root `LICENSE` formatting).                                            | PR R2 + Owner Step B    |
+| B6  | **Pre-public `gitleaks` scan and internal-doc review (done by the relicense PR, R2)**                | Audit only ran a pattern scan (`docs/plans/NIW2-347-audit-findings.md:43`). Internal artifacts/notes still live in `docs/plans/NIW2-347-audit-findings.md:3` (private Claude artifact link) and `docs/plans/NIW2-347-ak-15-handoff.md:5, 13, 59, 174, 176` (private links, SSH key path, local dev creds). `AGENTS.md:3` and `CONTRIBUTING.md:3` still call the package/repo "private". `gh api` reports `license: "NOASSERTION"` (verify root `LICENSE` formatting).                                            | PR R2 + Owner Step B    |
 
 ---
 
@@ -115,13 +115,15 @@ All facts below were verified directly from `origin/main` (`08158d0`), live GitH
 
 ### Unit R2 — Pre-public security & documentation hygiene
 
+> Status: done by the relicense PR (Apache-2.0, `docs/features/licensing-and-distribution.md`): gitleaks scan, doc hygiene, `AGENTS.md`/`CONTRIBUTING.md` wording and license detection. The list below is kept as the checklist it satisfied.
+
 - **Dependencies:** None (must land **before** flipping repository visibility to public).
 - **Files to touch:**
   - Run `gitleaks detect --source . --verbose` across full git history (`--log-opts="--all"`). If any secret is found, rotate it and scrub/rewrite history **before** flipping public. Record the scan result (date, tool version, commit SHA, findings count) in the PR description.
-  - `AGENTS.md:3`: change `` `@niway/admin-kit` is a **private** package `` → `` `@niway/admin-kit` is a **public** package (AGPL-3.0-only) ``.
+  - `AGENTS.md:3`: change `` `@niway/admin-kit` is a **private** package `` → `` `@niway/admin-kit` is a **public** package (Apache-2.0) ``.
   - `CONTRIBUTING.md:3`: replace `This repository is private.` with public-repo contribution wording + note on release gate and Bun pin.
   - `docs/plans/NIW2-347-audit-findings.md:3` & `docs/plans/NIW2-347-ak-15-handoff.md`: remove private `claude.ai/artifact/...` URLs, the local SSH key filename, Claude Design project ID, and any internal Linear/env notes that should not be public (or delete superseded working docs since git history check is already done — note: deleting a file does **not** remove it from git history, so confirm nothing in those commits is actually secret; only sensitive credentials require history rewrite!).
-  - Root `LICENSE`: check why `gh api` reported `license: "NOASSERTION"` (typically minor whitespace or header mismatch vs standard GNU AGPL-3.0 text) and ensure GitHub detects `AGPL-3.0`.
+  - Root `LICENSE`: check why `gh api` reported `license: "NOASSERTION"` (typically minor whitespace or header mismatch vs the standard Apache-2.0 text) and ensure GitHub detects `Apache-2.0`.
 - **Tests & verification:**
   - `gitleaks` exits `0` with `0` leaks on full history.
   - `bun run verify` passes.

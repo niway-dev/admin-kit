@@ -1,7 +1,7 @@
 name: Publish to npm 📦
 
 # Tier: release (tag). Publishes @niway/admin-kit to PUBLIC npm with provenance
-# (ADR 0901: the kit is public, AGPL-3.0-only).
+# (docs/features/licensing-and-distribution.md: the kit is public, Apache-2.0).
 #
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
 # what ships is exactly the released commit. A version cannot be republished.
