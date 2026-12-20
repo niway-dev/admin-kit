@@ -23,7 +23,9 @@ resource (the email, the user and feature), never on the caller's IP.
    - waitlist: `/waitlist/join` 5 per 60 s, `/waitlist/status` 30 per 60 s;
    - early access: `/early-access/request` 10 per 60 s, `/early-access/status` 60 per 60 s,
      overridable per endpoint through `earlyAccess({ rateLimit })`, or `rateLimit: false` to drop
-     them.
+     them;
+   - features: `/features/me`, `/features/labs` and `/features/opt-in` share one rule, 60 per
+     60 s, overridable through `features({ rateLimit })` or dropped with `rateLimit: false`.
 2. Better Auth resolves the IP from `advanced.ipAddress.ipAddressHeaders` (default
    `x-forwarded-for`). A single value is trusted; a comma-separated chain only with
    `trustedProxies`. Otherwise every request shares one `no-trusted-ip|<path>` bucket.
@@ -65,4 +67,8 @@ resource (the email, the user and feature), never on the caller's IP.
   `rateLimit.storage: 'database'` or `'secondary-storage'`.
 - Behind Cloudflare, set `ipAddressHeaders: ['cf-connecting-ip']`; on a Worker there is no TCP
   peer to check `trustedProxies` against.
+- List pollution (many distinct addresses from one client) is bounded only by the host's limiter
+  and captcha; the honeypot and idempotency do not stop it.
+- Future public endpoints follow the same rule: declare a per-IP plugin rule, make the write
+  idempotent on its natural key, never read headers.
 - Limits on admin endpoints are Better Auth's global default; the kit adds none.

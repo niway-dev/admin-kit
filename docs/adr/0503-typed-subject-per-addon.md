@@ -44,7 +44,7 @@ kit knows who may request access for it; for any other model it cannot.
 4. `authorize({ user, subjectId, db })` decides whether the signed-in user may act for a subject. The
    kit supplies it for `user` (`subjectId === user.id`, body value ignored) and **requires** it for
    any other model; construction fails otherwise. It runs after the endpoint's rate limit (NIW2-303
-   ADR-0003) and a refusal is a 403 that does not reveal whether the subject exists (NIW2-303
+   [rate limiting](../features/rate-limiting.md)) and a refusal is a 403 that does not reveal whether the subject exists (NIW2-303
    ADR-0002's privacy stance, applied to subjects).
 5. The panel never resolves subjects itself: `list` endpoints return `subject: { model, id, label,
    secondary, missing }`, resolved server-side in one batched query per page (or a join when the host

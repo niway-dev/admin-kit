@@ -115,12 +115,12 @@ playground and example migrations, and Better Auth 1.7.7's dist:
   generator writes no relation names). NIW2-303 (in flight) adds verified-email linking, a fresh admin
   check and action error handling, recorded as ADR-0001 (email trust: only a verified email links or
   completes an entry, never auto-approve an unverified one), ADR-0002 (status privacy: public
-  endpoints do not reveal membership) and ADR-0003 (rate limiting in the kit, per email, never trusting
+  endpoints do not reveal membership) and [rate limiting](../features/rate-limiting.md) (rate limiting in the kit, per email, never trusting
   forwarded headers alone). This spec builds on all of it and does not restate it; where it bends to
   ADR-0102 (`decidedBy` without FK) it says so, and where a decision here depends on a NIW2-303 ADR it
   names it (D2 `beforeComplete` and the waitlist `link` endpoint on ADR-0001; the `subject` object in
   admin responses only, never in public ones, on ADR-0002; `authorize` running after the rate limit,
-  on ADR-0003).
+  on [rate limiting](../features/rate-limiting.md)).
 
 ### What Better Auth 1.7.7 gives us (read from `node_modules`, not from memory)
 
@@ -323,7 +323,7 @@ earlyAccess({
   (status privacy) defines them.
 - **Early access** has a required subject; `request` takes `subjectId` from the body only when
   `model !== 'user'`, and runs `authorize` before any read or write, after the endpoint's rate limit
-  (NIW2-303 ADR-0003), so a failing `authorize` cannot be used to probe subjects faster than the limit
+  (NIW2-303, [rate limiting](../features/rate-limiting.md)), so a failing `authorize` cannot be used to probe subjects faster than the limit
   allows. A refused `authorize` answers 403 without saying whether the subject exists.
 
 **Cascade semantics.** `onDelete` may be given per add-on; when omitted, NIW2-304's ADR-0101 defaults

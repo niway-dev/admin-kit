@@ -25,7 +25,7 @@ A person does legitimately want to know their own status. The kit has no mailer,
 
 ## Alternatives rejected
 
-- **Uniform `join`, keep `status?email=` but rate-limit it harder.** Gives up nothing visible and fixes nothing: an oracle at 30 queries a minute is still an oracle, and the IP key is only as good as the host's proxy config (ADR-0003).
+- **Uniform `join`, keep `status?email=` but rate-limit it harder.** Gives up nothing visible and fixes nothing: an oracle at 30 queries a minute is still an oracle, and the IP key is only as good as the host's proxy config ([rate limiting](../features/rate-limiting.md)).
 - **Signed-in only, no token.** Gives up the anonymous person's ability to check without creating an account, which for a waitlist is most people most of the time.
 - **A stored random token** (a `token` column or table, single-use or revocable). Gives up statelessness and needs a schema change the data-model ticket (NIW2-308) has not made; the read-only nature of the view makes single-use a weak gain. Reopen condition below.
 - **Keep `alreadyJoined` and position in the `join` answer for the referral use case.** Gives up privacy for a growth feature none of the kit's hosts has asked for; a host that wants it can build a referral page from the token in `onJoin`.
@@ -43,7 +43,7 @@ A person does legitimately want to know their own status. The kit has no mailer,
 
 - Hiding the list from admins or from the host's own code.
 - Protecting the token from the person it was mailed to (sharing it is their choice).
-- Preventing list pollution (an attacker inserting many unrelated addresses); that is the honeypot, the host's rate limits and a captcha (ADR-0003 and the production checklist).
+- Preventing list pollution (an attacker inserting many unrelated addresses); that is the honeypot, the host's rate limits and a captcha ([rate limiting](../features/rate-limiting.md) and the production checklist).
 - Any timing-equalization beyond sharing the validation path; the remaining difference is one database round trip, acceptable for this surface.
 
 ## Reopen when
