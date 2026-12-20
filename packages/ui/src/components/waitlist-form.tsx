@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { FieldDescriptor } from '@admin-kit/core/client'
 import type { WaitlistFields } from '@admin-kit/waitlist/client'
 import type { AdminKitClient } from '../client'
@@ -70,6 +70,22 @@ export type WaitlistFormProps = {
    * form to learn who signed up.
    */
   onJoined?: () => void
+  /**
+   * A captcha token the page already holds. It is sent in the
+   * `x-captcha-response` header, which Better Auth's `captcha()` plugin and
+   * the kit's captcha providers read. Tokens are single-use: give the form a
+   * new one after each submit (`onJoined` or a failed attempt). @experimental
+   */
+  captchaToken?: string
+  /**
+   * Renders your captcha widget (Turnstile, reCAPTCHA…) above the submit
+   * button; the kit ships no widget script. Call `onToken` with the token, or
+   * `null` when it expires. Tokens are single-use, so after every submit the
+   * form forgets the token and bumps `attempt`: use it as the widget's `key`
+   * to get a fresh one. Submitting without a token shows an error and sends
+   * nothing. @experimental
+   */
+  renderCaptcha?: (props: { onToken: (token: string | null) => void; attempt: number }) => ReactNode
 }
 
 type Values = Record<string, string | boolean>
@@ -93,6 +109,8 @@ export function WaitlistForm({
   source,
   honeypotField = 'website',
   onJoined,
+  captchaToken,
+  renderCaptcha,
 }: WaitlistFormProps) {
   const kit = useAdminKit()
   const { t, locale, accent, theme } = kit
@@ -102,6 +120,8 @@ export function WaitlistForm({
   const [values, setValues] = useState<Values>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'joined' | 'failed'>('idle')
+  const [widgetToken, setWidgetToken] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!waitlist) return
@@ -118,6 +138,16 @@ export function WaitlistForm({
 
   if (!waitlist) return null
 
+  const receiveToken = (token: string | null) => {
+    setWidgetToken(token)
+    if (!token) return
+    setErrors((current) => {
+      if (!('captcha' in current)) return current
+      const { captcha: _solved, ...rest } = current
+      return rest
+    })
+  }
+
   const set = (name: string, value: string | boolean) =>
     setValues((current) => ({ ...current, [name]: value }))
 
@@ -133,6 +163,8 @@ export function WaitlistForm({
         next[field.name] = t('form.required')
       }
     }
+    const token = captchaToken || widgetToken
+    if (renderCaptcha && !token) next.captcha = t('form.captchaRequired')
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
@@ -148,7 +180,14 @@ export function WaitlistForm({
     }
 
     setState('sending')
-    const result = await waitlist.join(body as { email: string })
+    const result = token
+      ? await waitlist.join(body as { email: string }, { captchaToken: token })
+      : await waitlist.join(body as { email: string })
+    if (renderCaptcha) {
+      // The token was spent on this request; the widget must issue a new one.
+      setWidgetToken(null)
+      setAttempt((n) => n + 1)
+    }
     if (result.error) {
       setState('failed')
       return
@@ -208,11 +247,18 @@ export function WaitlistForm({
           </label>
         </div>
 
+        {renderCaptcha ? renderCaptcha({ onToken: receiveToken, attempt }) : null}
+
         <Button type="submit" variant="primary" loading={sending} fullWidth>
           {sending ? t('form.submitting') : t('form.submit')}
         </Button>
 
         <div role="status" aria-live="polite">
+          {errors.captcha ? (
+            <Status icon="circle-alert" tone="danger">
+              {errors.captcha}
+            </Status>
+          ) : null}
           {state === 'joined' ? (
             <Status icon="circle-check" tone="success">
               {t('form.joined')}

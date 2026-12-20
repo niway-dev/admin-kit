@@ -241,6 +241,7 @@ const en = {
   'form.required': 'This field is required.',
   'form.failed': 'We could not add you. Try again in a moment.',
   'form.optional': 'Optional',
+  'form.captchaRequired': 'Complete the verification first.',
 
   'earlyAccess.request': 'Request early access',
   'earlyAccess.requesting': 'Requesting…',
@@ -495,6 +496,7 @@ const es: Record<MessageKey, string> = {
   'form.required': 'Este campo es obligatorio.',
   'form.failed': 'No pudimos registrarte. Inténtalo de nuevo en un momento.',
   'form.optional': 'Opcional',
+  'form.captchaRequired': 'Completa la verificación primero.',
 
   'earlyAccess.request': 'Solicitar acceso anticipado',
   'earlyAccess.requesting': 'Solicitando…',

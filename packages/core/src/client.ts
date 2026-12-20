@@ -22,7 +22,8 @@ export type HttpClientOptions = {
 
 export type HttpClient = {
   get<T>(path: string, query?: Record<string, string | number | undefined>): Promise<ApiResult<T>>
-  post<T>(path: string, body?: unknown): Promise<ApiResult<T>>
+  /** `headers` are added to the request, e.g. a captcha token in `x-captcha-response`. */
+  post<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<ApiResult<T>>
 }
 
 export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
@@ -63,10 +64,13 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       const qs = params.size > 0 ? `?${params}` : ''
       return request(`${path}${qs}`, { method: 'GET' })
     },
-    post(path, body) {
+    post(path, body, headers = {}) {
+      const extra = Object.fromEntries(
+        Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'content-type'),
+      )
       return request(path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...extra, 'content-type': 'application/json' },
         body: JSON.stringify(body ?? {}),
       })
     },

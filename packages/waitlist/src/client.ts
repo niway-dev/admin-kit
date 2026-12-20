@@ -57,8 +57,19 @@ export type WaitlistApi<E = WaitlistEntry> = ReturnType<typeof createWaitlistApi
  */
 export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
   return {
-    join: (body: { email: string; source?: string; locale?: string } & Record<string, unknown>) =>
-      http.post<JoinResult>('/waitlist/join', body),
+    /**
+     * `captchaToken` is sent in the `x-captcha-response` header, the one Better
+     * Auth's `captcha()` plugin and the kit's captcha providers read.
+     * (`captchaToken` is experimental.)
+     */
+    join: (
+      body: { email: string; source?: string; locale?: string } & Record<string, unknown>,
+      options: { captchaToken?: string; headers?: Record<string, string> } = {},
+    ) =>
+      http.post<JoinResult>('/waitlist/join', body, {
+        ...options.headers,
+        ...(options.captchaToken ? { 'x-captcha-response': options.captchaToken } : {}),
+      }),
     /**
      * The caller's own entry: pass the `token` from the link the host emailed
      * on join, or call it signed in to ask about the account's own email.

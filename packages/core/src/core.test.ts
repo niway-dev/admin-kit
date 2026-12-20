@@ -321,6 +321,23 @@ describe('createHttpClient', () => {
       error: { status: 403, code: 'NOT_AN_ADMIN', message: 'no' },
     })
   })
+
+  it('adds extra headers to a POST but keeps the JSON content type', async () => {
+    const fetch = respond(200, { ok: true })
+    const http = createHttpClient({ fetch })
+    await http.post(
+      '/waitlist/join',
+      { email: 'a@x.dev' },
+      {
+        'x-captcha-response': 'tok',
+        'Content-Type': 'text/plain',
+      },
+    )
+    expect(fetch.mock.calls[0]![1].headers).toEqual({
+      'x-captcha-response': 'tok',
+      'content-type': 'application/json',
+    })
+  })
 })
 
 describe('signed tokens', () => {
