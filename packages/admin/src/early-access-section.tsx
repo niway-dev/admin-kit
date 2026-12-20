@@ -68,6 +68,9 @@ type Row = {
   createdAt: string | Date
   decidedAt: string | Date | null
   user: { id: string; email: string; name: string | null } | null
+  lastHookName?: string | null
+  lastHookStatus?: string | null
+  lastHookError?: string | null
 } & Record<string, unknown>
 
 type Sort = {
@@ -297,6 +300,7 @@ export function EarlyAccessSection({
             : t(TOAST_MANY[kind], { count: updated.length }),
         )
       }
+      warnHookFailures(result.data.hookFailures)
       if (skipped.length > 0) {
         toast(
           'warning',
@@ -313,10 +317,35 @@ export function EarlyAccessSection({
     }
   }
 
+  /** The transition was saved, but its hook failed: say so, so the operator can retry. */
+  function warnHookFailures(failures: { hook: string; error: string }[] | undefined) {
+    if (!failures || failures.length === 0) return
+    const [first] = failures
+    if (failures.length === 1 && first) {
+      toast('warning', t('common.hookFailedOne', { hook: first.hook }), first.error)
+    } else toast('warning', t('common.hookFailedMany', { count: failures.length }), first?.error)
+  }
+
   async function approveOne(row: Row) {
     const result = await api.approve(row.id)
     if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else toast('success', t('earlyAccess.toast.approvedOne', { name: nameOf(row) }))
+    else {
+      toast('success', t('earlyAccess.toast.approvedOne', { name: nameOf(row) }))
+      const { hookError } = result.data
+      if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
+    }
+    await load()
+  }
+
+  async function retryHook(row: Row) {
+    const result = await api.retryHook([row.id])
+    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+    else {
+      const [item] = result.data.results
+      const hook = item?.hook ?? row.lastHookName ?? ''
+      if (item?.ok) toast('success', t('common.hookRetried', { hook }))
+      else toast('error', t('common.hookRetryFailed', { hook }), item?.error)
+    }
     await load()
   }
 
@@ -349,6 +378,8 @@ export function EarlyAccessSection({
       result.data.changed ? 'success' : 'info',
       t(result.data.changed ? 'earlyAccess.grant.done' : 'earlyAccess.grant.unchanged', { who }),
     )
+    const { hookError } = result.data
+    if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
     await load()
   }
 
@@ -604,6 +635,14 @@ export function EarlyAccessSection({
                       <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
                         {statusLabel(row.status)}
                       </Badge>
+                      {row.lastHookStatus === 'failed' ? (
+                        <>
+                          {' '}
+                          <Badge tone="danger" icon="triangle-alert">
+                            {t('common.hookFailed')}
+                          </Badge>
+                        </>
+                      ) : null}
                     </TableCell>
                     <TableCell tall muted>
                       {row.note ? (
@@ -742,6 +781,13 @@ export function EarlyAccessSection({
               <FieldRow label={t('earlyAccess.field.decided')}>
                 {formatDate(detail.decidedAt, locale) ?? dash}
               </FieldRow>
+              {detail.lastHookName ? (
+                <FieldRow label={t('common.lastHook')}>
+                  {detail.lastHookStatus === 'failed'
+                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
+                    : detail.lastHookName}
+                </FieldRow>
+              ) : null}
             </div>
             <ButtonRow>
               {detail.status === 'pending' ? (
@@ -769,6 +815,15 @@ export function EarlyAccessSection({
                   onClick={() => setPending({ kind: 'revoke', rows: [detail] })}
                 >
                   {t('earlyAccess.revokeAccess')}
+                </Button>
+              ) : null}
+              {detail.lastHookStatus === 'failed' ? (
+                <Button
+                  variant="secondary"
+                  iconLeft="refresh-cw"
+                  onClick={() => void retryHook(detail)}
+                >
+                  {t('common.retryHook')}
                 </Button>
               ) : null}
               {rowActions.map((action) => (

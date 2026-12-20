@@ -78,15 +78,20 @@ model Verification {
 }
 
 model EarlyAccess {
-  id         String    @id
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  feature    String    @db.Text
-  status     String    @db.VarChar(191)
-  note       String?   @db.Text
-  requestKey String
-  createdAt  DateTime  @default(now())
-  decidedAt  DateTime?
+  id               String    @id
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feature          String    @db.Text
+  status           String    @db.VarChar(191)
+  note             String?   @db.Text
+  requestKey       String
+  createdAt        DateTime  @default(now())
+  decidedAt        DateTime?
+  lastHookName     String?   @db.Text
+  lastHookStatus   String?   @db.Text
+  lastHookError    String?   @db.Text
+  lastHookAt       DateTime?
+  lastHookAttempts Int       @default(0)
 
   @@unique([requestKey])
   @@index([status, createdAt], map: "earlyAccess_status_createdAt_idx")
@@ -94,5 +99,6 @@ model EarlyAccess {
   @@index([feature(length: 191)])
   @@index([createdAt])
   @@index([decidedAt])
+  @@index([lastHookStatus(length: 191)])
   @@map("earlyAccess")
 }

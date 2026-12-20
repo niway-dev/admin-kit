@@ -102,7 +102,7 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/request`    | user  | `{ feature, note?, ...additionalFields }`, idempotent   |
 | `GET /early-access/status`      | user  | `?feature=`, answers `none` when the person never asked |
 | `GET /early-access/config`      | admin | Features, statuses, declared fields and actions         |
-| `GET /early-access/list`        | admin | Filter by status, feature or user; sort and paginate    |
+| `GET /early-access/list`        | admin | Filter by status, feature, user or `hookStatus`         |
 | `GET /early-access/stats`       | admin | Totals per status                                       |
 | `POST /early-access/approve`    | admin | `{ id }`                                                |
 | `POST /early-access/reject`     | admin | `{ id }`                                                |
@@ -110,6 +110,7 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/grant`      | admin | `{ feature, userId or email, note? }`                   |
 | `POST /early-access/bulk-*`     | admin | `bulk-approve`, `bulk-reject`, `bulk-revoke`: `{ ids }` |
 | `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
+| `POST /early-access/retry-hook` | admin | `{ ids }`: runs each entry's failed latest hook again   |
 
 User endpoints answer `401` without a session. Admin endpoints answer `401` without a session and
 `403` for a signed-in non-admin; by default an admin is a user listed in the `admin` plugin's
@@ -188,5 +189,18 @@ the generated schema; copy them if you maintain the schema by hand. `stats` runs
   request, before `onApprove`.
 - Each hook fires **once** per transition, even when two admins decide the same entry at once: the
   status check is part of the database update.
-- A hook runs after the transition is saved. If it throws, the error is logged and the transition
-  stays. The kit never retries a hook, so make the side effect safe to repeat or queue it.
+- A hook runs after the transition is saved. If it throws, the error is logged, the transition
+  stays, and the outcome is recorded on the entry. Single decisions and `grant` answer
+  `hookError`, bulk decisions list `hookFailures`, and an operator can retry from the panel or with
+  `POST /early-access/retry-hook`. The rules are the waitlist's: see
+  [Failed hooks and retry](/waitlist/#failed-hooks-and-retry).
+- A retry runs only while the entry is still in the status its hook announced: a failed
+  `onApprove` cannot be retried once the entry is revoked. `onRequest` is retryable in any status.
+- `event.id` is `early-access:<entryId>:<hook>:<time in ms>`, where the time is `createdAt` for
+  `onRequest` and `decidedAt` for the others. An entry can be approved, revoked and granted
+  again; each approval is a new occurrence with a new `event.id`, so an email provider does not
+  drop the second invite as a duplicate.
+- On a retry, `actor` is the admin who retried (an auto-approval's first run had `null`), and a
+  retried `onRequest` reads the user row again: `id`, `email`, `name`, `emailVerified`.
+- When an auto-approved request's `onRequest` fails, a successful `onApprove` does not hide that
+  failure from the panel.

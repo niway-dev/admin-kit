@@ -877,3 +877,274 @@ describe('server-only fields', () => {
     expect(after.entries[0]).toMatchObject({ status: 'pending', lastError: 'smtp down' })
   })
 })
+
+describe('hook outcomes and retry', () => {
+  /** A hook that fails until `failing` is set to false, recording each call's event. */
+  const flaky = () => {
+    const state = { failing: true, events: [] as unknown[] }
+    const hook = vi.fn(async (_payload: unknown, ctx: { event?: unknown }) => {
+      state.events.push(ctx.event)
+      if (state.failing) throw new Error('provider down\n    at send (mail.ts:1:1)')
+    })
+    return { state, hook }
+  }
+
+  const joinOne = async (h: Awaited<ReturnType<typeof withAdmin>>, email = 'a@example.com') => {
+    await h.auth.api.waitlistJoin({ body: { email } })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    return entries.find((entry) => entry.email === email)!
+  }
+
+  it('keeps the transition when a hook fails, records the outcome and reports it', async () => {
+    const { hook } = flaky()
+    const h = await withAdmin(waitlist({ hooks: { onApprove: hook } }))
+    const a = await joinOne(h, 'a@example.com')
+    const b = await joinOne(h, 'b@example.com')
+
+    const single = await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+    const bulk = await h.auth.api.waitlistBulkApprove({
+      headers: h.adminHeaders,
+      body: { ids: [b.id] },
+    })
+
+    expect(single.hookError).toBe('provider down at send (mail.ts:1:1)')
+    expect(single.entry).toMatchObject({
+      status: 'approved',
+      lastHookName: 'onApprove',
+      lastHookStatus: 'failed',
+      lastHookError: 'provider down at send (mail.ts:1:1)',
+      lastHookAttempts: 1,
+    })
+    expect(bulk.hookFailures).toEqual([{ id: b.id, hook: 'onApprove', error: expect.any(String) }])
+    expect(bulk.updated[0]).toMatchObject({ status: 'approved', lastHookStatus: 'failed' })
+  })
+
+  it('records a successful hook, and leaves the state empty when no hook is registered', async () => {
+    const h = await withAdmin(waitlist({ hooks: { onApprove: vi.fn() } }))
+    const a = await joinOne(h)
+    expect(a).toMatchObject({ lastHookName: null, lastHookStatus: null, lastHookAttempts: 0 })
+
+    const { entry } = await h.auth.api.waitlistApprove({
+      headers: h.adminHeaders,
+      body: { id: a.id },
+    })
+
+    expect(entry).toMatchObject({
+      lastHookName: 'onApprove',
+      lastHookStatus: 'ok',
+      lastHookError: null,
+    })
+  })
+
+  it('filters the list by the latest hook outcome', async () => {
+    const onApprove = vi.fn(async ({ entry }: { entry: { email: string } }) => {
+      if (entry.email === 'bad@example.com') throw new Error('nope')
+    })
+    const h = await withAdmin(waitlist({ hooks: { onApprove } }))
+    const good = await joinOne(h, 'good@example.com')
+    const bad = await joinOne(h, 'bad@example.com')
+    await joinOne(h, 'untouched@example.com')
+    await h.auth.api.waitlistBulkApprove({
+      headers: h.adminHeaders,
+      body: { ids: [good.id, bad.id] },
+    })
+
+    const failed = await h.auth.api.waitlistList({
+      headers: h.adminHeaders,
+      query: { hookStatus: 'failed' },
+    })
+    const ok = await h.auth.api.waitlistList({
+      headers: h.adminHeaders,
+      query: { hookStatus: 'ok' },
+    })
+
+    expect(failed.entries.map((entry) => entry.email)).toEqual(['bad@example.com'])
+    expect(ok.entries.map((entry) => entry.email)).toEqual(['good@example.com'])
+  })
+
+  it('retries with the same event id, without moving the status', async () => {
+    const { state, hook } = flaky()
+    const h = await withAdmin(waitlist({ hooks: { onApprove: hook } }))
+    const a = await joinOne(h)
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+
+    state.failing = false
+    const retry = await h.auth.api.waitlistRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [a.id] },
+    })
+
+    expect(retry.results).toEqual([{ id: a.id, hook: 'onApprove', ok: true }])
+    const [first, second] = state.events as { id: string; attempt: number; isRetry: boolean }[]
+    expect(first).toMatchObject({ hook: 'onApprove', attempt: 1, isRetry: false })
+    expect(first!.id).toMatch(new RegExp(`^waitlist:${a.id}:onApprove:\\d+$`))
+    expect(second).toEqual({ ...first, attempt: 2, isRetry: true })
+    const { entries } = await h.auth.api.waitlistList({ headers: h.adminHeaders, query: {} })
+    expect(entries[0]).toMatchObject({
+      status: 'approved',
+      lastHookStatus: 'ok',
+      lastHookError: null,
+      lastHookAttempts: 2,
+    })
+  })
+
+  it('refuses entries with no failed hook and unknown ids', async () => {
+    const onApprove = vi.fn()
+    const h = await withAdmin(waitlist({ hooks: { onApprove } }))
+    const ok = await joinOne(h, 'ok@example.com')
+    const fresh = await joinOne(h, 'fresh@example.com')
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: ok.id } })
+
+    const retry = await h.auth.api.waitlistRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [ok.id, fresh.id, 'missing'] },
+    })
+
+    expect(retry.results).toEqual([
+      { id: ok.id, ok: false, error: 'No failed hook to retry' },
+      { id: fresh.id, ok: false, error: 'No failed hook to retry' },
+      { id: 'missing', ok: false, error: 'Entry not found' },
+    ])
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a multi-step hook skip the step it already finished, using ctx.patch', async () => {
+    const sent: string[] = []
+    let failSecondStep = true
+    const h = await withAdmin(
+      waitlist({
+        additionalFields: { inviteSentAt: { type: 'date', input: false } },
+        hooks: {
+          onApprove: async ({ entry }, ctx) => {
+            if (!entry.inviteSentAt) {
+              sent.push(`invite:${ctx.event!.id}`)
+              await ctx.patch({ inviteSentAt: new Date() })
+            }
+            if (failSecondStep) throw new Error('CRM down')
+            sent.push('crm')
+          },
+        },
+      }),
+    )
+    const a = await joinOne(h)
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+
+    failSecondStep = false
+    await h.auth.api.waitlistRetryHook({ headers: h.adminHeaders, body: { ids: [a.id] } })
+
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toMatch(/^invite:waitlist:/)
+    expect(sent[1]).toBe('crm')
+  })
+
+  it('re-mints a valid status token when onJoin is retried', async () => {
+    const tokens: string[] = []
+    let failing = true
+    const h = await withAdmin(
+      waitlist({
+        hooks: {
+          onJoin: async ({ statusToken }) => {
+            tokens.push(statusToken)
+            if (failing) throw new Error('mail down')
+          },
+        },
+      }),
+    )
+    const a = await joinOne(h)
+    expect(a.lastHookStatus).toBe('failed')
+
+    failing = false
+    const retry = await h.auth.api.waitlistRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [a.id] },
+    })
+
+    expect(retry.results[0]).toMatchObject({ hook: 'onJoin', ok: true })
+    expect(tokens).toHaveLength(2)
+    expect(await h.auth.api.waitlistStatus({ query: { token: tokens[1]! } })).toMatchObject({
+      status: 'pending',
+    })
+  })
+
+  it('resolves the linked user when onComplete is retried', async () => {
+    const users: unknown[] = []
+    let failing = true
+    const h = await withAdmin(
+      waitlist({
+        hooks: {
+          onComplete: async ({ user }) => {
+            users.push(user)
+            if (failing) throw new Error('welcome mail down')
+          },
+        },
+      }),
+    )
+    const a = await joinOne(h, 'ada@example.com')
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+    await h.signUp('ada@example.com', 'Ada')
+    await h.verifyEmail('ada@example.com')
+
+    failing = false
+    const retry = await h.auth.api.waitlistRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [a.id] },
+    })
+
+    expect(retry.results[0]).toMatchObject({ hook: 'onComplete', ok: true })
+    expect(users).toHaveLength(2)
+    expect(users[1]).toMatchObject({ email: 'ada@example.com' })
+  })
+
+  it('runs the hook once when two operators retry at the same moment', async () => {
+    const { state, hook } = flaky()
+    const h = await withAdmin(waitlist({ hooks: { onApprove: hook } }))
+    const a = await joinOne(h)
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+
+    state.failing = false
+    const results = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        h.auth.api.waitlistRetryHook({ headers: h.adminHeaders, body: { ids: [a.id] } }),
+      ),
+    )
+
+    expect(results.flatMap((r) => r.results).filter((r) => r.ok)).toHaveLength(1)
+    expect(hook).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses a second retry that starts while the first one is still running its hook', async () => {
+    let release = () => {}
+    let failing = true
+    const onApprove = vi.fn(async () => {
+      if (failing) throw new Error('down')
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    const h = await withAdmin(waitlist({ hooks: { onApprove } }))
+    const a = await joinOne(h)
+    await h.auth.api.waitlistApprove({ headers: h.adminHeaders, body: { id: a.id } })
+
+    failing = false
+    const first = h.auth.api.waitlistRetryHook({ headers: h.adminHeaders, body: { ids: [a.id] } })
+    await vi.waitFor(() => expect(onApprove).toHaveBeenCalledTimes(2))
+    const second = await h.auth.api.waitlistRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [a.id] },
+    })
+    release()
+
+    expect(second.results).toEqual([{ id: a.id, ok: false, error: 'Another retry is running' }])
+    expect((await first).results).toEqual([{ id: a.id, hook: 'onApprove', ok: true }])
+    expect(onApprove).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the retry endpoint admin-only', async () => {
+    const h = await withAdmin(waitlist())
+    const stranger = await h.sessionFor('someone@example.com')
+
+    expect(
+      await statusOf(h.auth.api.waitlistRetryHook({ headers: stranger, body: { ids: ['x'] } })),
+    ).toBe(403)
+  })
+})

@@ -842,3 +842,139 @@ describe('server-only fields', () => {
     ).toThrow(/server-only/)
   })
 })
+
+describe('hook outcomes and retry', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 2))
+
+  it('reports a failed grant hook and gives a re-approval after a revoke a new event id', async () => {
+    const events: { id: string; attempt: number }[] = []
+    let failing = true
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        hooks: {
+          onApprove: async (_payload, ctx) => {
+            events.push(ctx.event!)
+            if (failing) throw new Error('invite failed')
+          },
+        },
+      }),
+    )
+    const id = await adaRequests(h)
+
+    const approved = await h.auth.api.earlyAccessApprove({ headers: h.adminHeaders, body: { id } })
+    await tick()
+    await h.auth.api.earlyAccessRevoke({ headers: h.adminHeaders, body: { id } })
+    await tick()
+    failing = false
+    const granted = await h.auth.api.earlyAccessGrant({
+      headers: h.adminHeaders,
+      body: { feature: 'alpha', userId: h.idOf('ada@example.com') },
+    })
+
+    expect(approved.hookError).toBe('invite failed')
+    expect(granted).toMatchObject({ changed: true, entry: { lastHookStatus: 'ok' } })
+    expect(granted.hookError).toBeUndefined()
+    expect(events).toHaveLength(2)
+    expect(events[0]!.id).toMatch(new RegExp(`^early-access:${id}:onApprove:\\d+$`))
+    expect(events[1]!.id).not.toBe(events[0]!.id)
+  })
+
+  it('refuses to retry a hook once the entry left the status it announced', async () => {
+    const onApprove = vi.fn(async () => {
+      throw new Error('invite failed')
+    })
+    const h = await setup(earlyAccess({ features: FEATURES, hooks: { onApprove } }))
+    const id = await adaRequests(h)
+    await h.auth.api.earlyAccessApprove({ headers: h.adminHeaders, body: { id } })
+    // A change outside the kit (a migration, a manual fix) leaves the failure in place.
+    h.sqlite.prepare(`UPDATE earlyAccess SET status = 'revoked' WHERE id = ?`).run(id)
+
+    const retry = await h.auth.api.earlyAccessRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [id] },
+    })
+
+    expect(retry.results).toEqual([
+      { id, hook: 'onApprove', ok: false, error: 'Entry is revoked now' },
+    ])
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries onRequest with the requesting user, and a later success does not hide it', async () => {
+    const users: { email: string }[] = []
+    let failing = true
+    const onApprove = vi.fn()
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        autoApprove: true,
+        hooks: {
+          onRequest: async ({ user }) => {
+            users.push(user)
+            if (failing) throw new Error('CRM down')
+          },
+          onApprove,
+        },
+      }),
+    )
+    const id = await adaRequests(h)
+
+    const failed = await h.auth.api.earlyAccessList({
+      headers: h.adminHeaders,
+      query: { hookStatus: 'failed' },
+    })
+    expect(onApprove).toHaveBeenCalledTimes(1)
+    expect(failed.entries.map((entry) => [entry.id, entry.lastHookName])).toEqual([
+      [id, 'onRequest'],
+    ])
+
+    failing = false
+    const retry = await h.auth.api.earlyAccessRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [id] },
+    })
+
+    expect(retry.results).toEqual([{ id, hook: 'onRequest', ok: true }])
+    expect(users.map((user) => user.email)).toEqual(['ada@example.com', 'ada@example.com'])
+  })
+
+  it('clears a failure that can no longer be retried once a transition with no hook moves on', async () => {
+    const onApprove = vi.fn(async () => {
+      throw new Error('invite failed')
+    })
+    const h = await setup(earlyAccess({ features: FEATURES, hooks: { onApprove } }))
+    const id = await adaRequests(h)
+    await h.auth.api.earlyAccessApprove({ headers: h.adminHeaders, body: { id } })
+
+    const revoked = await h.auth.api.earlyAccessRevoke({ headers: h.adminHeaders, body: { id } })
+    const retry = await h.auth.api.earlyAccessRetryHook({
+      headers: h.adminHeaders,
+      body: { ids: [id] },
+    })
+
+    expect(revoked.entry).toMatchObject({
+      status: 'revoked',
+      lastHookStatus: null,
+      lastHookName: null,
+    })
+    expect(retry.results).toEqual([{ id, ok: false, error: 'No failed hook to retry' }])
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports failures from a bulk decision', async () => {
+    const onReject = vi.fn(async () => {
+      throw new Error('mail down')
+    })
+    const h = await setup(earlyAccess({ features: FEATURES, hooks: { onReject } }))
+    const id = await adaRequests(h)
+
+    const result = await h.auth.api.earlyAccessBulkReject({
+      headers: h.adminHeaders,
+      body: { ids: [id] },
+    })
+
+    expect(result.hookFailures).toEqual([{ id, hook: 'onReject', error: 'mail down' }])
+    expect(result.updated[0]).toMatchObject({ status: 'rejected', lastHookStatus: 'failed' })
+  })
+})

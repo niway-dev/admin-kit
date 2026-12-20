@@ -104,6 +104,11 @@ export const feature_access = pgTable(
     orgId: text("org_id").references(() => session.id, { onDelete: "cascade" }),
     asked_at: timestamp("asked_at").defaultNow().notNull(),
     decidedAt: timestamp("decided_at"),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at"),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("feature_access_status_asked_at_idx").on(
@@ -114,6 +119,7 @@ export const feature_access = pgTable(
     index("feature_access_feature_name_idx").on(table.feature_name),
     index("feature_access_asked_at_idx").on(table.asked_at),
     index("feature_access_decidedAt_idx").on(table.decidedAt),
+    index("feature_access_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

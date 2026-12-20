@@ -53,6 +53,7 @@ function fakeApi(overrides: Record<string, unknown> = {}) {
     bulkReject: vi.fn(),
     bulkRevoke: vi.fn(),
     runAction: vi.fn(),
+    retryHook: vi.fn(),
     ...overrides,
   }
 }
@@ -165,6 +166,43 @@ describe('early access section', () => {
     expect(within(drawer).getByText('user-1')).toBeTruthy()
     expect(within(drawer).getByText('We sync a lot', { selector: 'span' })).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: 'Reject' })).toBeTruthy()
+  })
+
+  it('warns when an approval was saved but its hook failed', async () => {
+    const api = fakeApi({
+      approve: vi.fn(() => ok({ entry: entries[0], hookError: 'invite failed' })),
+    })
+    panel(api)
+    const row = (await screen.findByText('Ada Lovelace')).closest('tr')!
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Approve' }))
+
+    expect(await screen.findByText('onApprove failed; the change was saved')).toBeTruthy()
+    expect(screen.getByText('invite failed')).toBeTruthy()
+  })
+
+  it('badges a failed hook and retries it from the drawer', async () => {
+    const failed = {
+      ...entries[1]!,
+      lastHookName: 'onApprove',
+      lastHookStatus: 'failed',
+      lastHookError: 'invite failed',
+    }
+    const api = fakeApi({
+      list: vi.fn(() => ok({ entries: [failed], total: 1, limit: 200, offset: 0 })),
+      retryHook: vi.fn(() => ok({ results: [{ id: 'e2', hook: 'onApprove', ok: true }] })),
+    })
+    panel(api)
+    const row = (await screen.findByText('Grace Hopper')).closest('tr')!
+    expect(within(row).getByText('Hook failed')).toBeTruthy()
+
+    await userEvent.click(within(row).getByText('Grace Hopper'))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('onApprove: invite failed')).toBeTruthy()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Retry hook' }))
+
+    await waitFor(() => expect(api.retryHook).toHaveBeenCalledWith(['e2']))
+    expect(await screen.findByText('onApprove ran again')).toBeTruthy()
   })
 
   describe('grant access', () => {

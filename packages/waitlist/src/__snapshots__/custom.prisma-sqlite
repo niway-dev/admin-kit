@@ -79,23 +79,28 @@ model Verification {
 }
 
 model Early_list {
-  id            String    @id
-  email_address String
-  source        String?
-  locale        String?
-  status        String    @default("pending")
-  position      Int
-  account_id    String?
-  user          User?     @relation(fields: [account_id], references: [id], onDelete: SetNull)
-  plan          String
-  company       String?
-  seats         Int?
-  newsletter    Boolean?
-  invitedAt     DateTime?
-  orgId         String?
-  session       Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  joined_at     DateTime  @default(now())
-  decidedAt     DateTime?
+  id               String    @id
+  email_address    String
+  source           String?
+  locale           String?
+  status           String    @default("pending")
+  position         Int
+  account_id       String?
+  user             User?     @relation(fields: [account_id], references: [id], onDelete: SetNull)
+  plan             String
+  company          String?
+  seats            Int?
+  newsletter       Boolean?
+  invitedAt        DateTime?
+  orgId            String?
+  session          Session?  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  joined_at        DateTime  @default(now())
+  decidedAt        DateTime?
+  lastHookName     String?
+  lastHookStatus   String?
+  lastHookError    String?
+  lastHookAt       DateTime?
+  lastHookAttempts Int       @default(0)
 
   @@unique([email_address])
   @@index([status, position], map: "early_list_status_position_idx")
@@ -105,5 +110,6 @@ model Early_list {
   @@index([account_id])
   @@index([joined_at])
   @@index([decidedAt])
+  @@index([lastHookStatus])
   @@map("early_list")
 }

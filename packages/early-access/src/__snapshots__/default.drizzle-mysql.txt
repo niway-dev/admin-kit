@@ -5,6 +5,7 @@ import {
   text,
   timestamp,
   boolean,
+  int,
   index,
 } from "drizzle-orm/mysql-core";
 
@@ -98,6 +99,11 @@ export const earlyAccess = mysqlTable(
     requestKey: varchar("request_key", { length: 255 }).notNull().unique(),
     createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
     decidedAt: timestamp("decided_at", { fsp: 3 }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: varchar("last_hook_status", { length: 255 }),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at", { fsp: 3 }),
+    lastHookAttempts: int("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("earlyAccess_status_createdAt_idx").on(table.status, table.createdAt),
@@ -105,6 +111,7 @@ export const earlyAccess = mysqlTable(
     index("earlyAccess_feature_idx").on(table.feature),
     index("earlyAccess_createdAt_idx").on(table.createdAt),
     index("earlyAccess_decidedAt_idx").on(table.decidedAt),
+    index("earlyAccess_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

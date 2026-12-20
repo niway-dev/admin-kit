@@ -7,7 +7,7 @@ import type {
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { EarlyAccessEntry, EarlyAccessStatus } from './model'
 import type { earlyAccess } from './plugin'
-import type { ActionResult, DecisionResult, ListQuery, ListedEntry } from './service'
+import type { ActionResult, DecisionResult, ListQuery, ListedEntry, RetryResult } from './service'
 
 /**
  * The Better Auth client plugin. It adds `authClient.earlyAccess.request(...)`,
@@ -68,9 +68,13 @@ export function createEarlyAccessApi<E = EarlyAccessEntry, Feature extends strin
         offset: number
       }>('/early-access/list', query),
     stats: () => http.get<EarlyAccessStats>('/early-access/stats'),
-    approve: (id: string) => http.post<{ entry: E }>('/early-access/approve', { id }),
-    reject: (id: string) => http.post<{ entry: E }>('/early-access/reject', { id }),
-    revoke: (id: string) => http.post<{ entry: E }>('/early-access/revoke', { id }),
+    /** `hookError` is set when the transition happened but its hook failed. */
+    approve: (id: string) =>
+      http.post<{ entry: E; hookError?: string }>('/early-access/approve', { id }),
+    reject: (id: string) =>
+      http.post<{ entry: E; hookError?: string }>('/early-access/reject', { id }),
+    revoke: (id: string) =>
+      http.post<{ entry: E; hookError?: string }>('/early-access/revoke', { id }),
     /** Gives a person access directly. Send exactly one of `userId` or `email`. */
     grant: (
       body: { feature: Feature; note?: string } & (
@@ -78,7 +82,7 @@ export function createEarlyAccessApi<E = EarlyAccessEntry, Feature extends strin
         | { email: string; userId?: never }
       ) &
         Record<string, unknown>,
-    ) => http.post<{ entry: E; changed: boolean }>('/early-access/grant', body),
+    ) => http.post<{ entry: E; changed: boolean; hookError?: string }>('/early-access/grant', body),
     bulkApprove: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
       http.post('/early-access/bulk-approve', { ids }),
     bulkReject: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
@@ -87,5 +91,8 @@ export function createEarlyAccessApi<E = EarlyAccessEntry, Feature extends strin
       http.post('/early-access/bulk-revoke', { ids }),
     runAction: (actionId: string, ids: string[]): Promise<ApiResult<ActionResult>> =>
       http.post('/early-access/run-action', { actionId, ids }),
+    /** Runs each entry's failed latest hook again, without moving its status. */
+    retryHook: (ids: string[]): Promise<ApiResult<RetryResult>> =>
+      http.post('/early-access/retry-hook', { ids }),
   }
 }

@@ -76,6 +76,11 @@ export const waitlistEntry = sqliteTable(
     company: text('company'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+    lastHookName: text('last_hook_name'),
+    lastHookStatus: text('last_hook_status'),
+    lastHookError: text('last_hook_error'),
+    lastHookAt: integer('last_hook_at', { mode: 'timestamp_ms' }),
+    lastHookAttempts: integer('last_hook_attempts').default(0).notNull(),
   },
   (table) => [
     index('waitlistEntry_status_position_idx').on(table.status, table.position),
@@ -85,6 +90,7 @@ export const waitlistEntry = sqliteTable(
     index('waitlistEntry_userId_idx').on(table.userId),
     index('waitlistEntry_createdAt_idx').on(table.createdAt),
     index('waitlistEntry_decidedAt_idx').on(table.decidedAt),
+    index('waitlistEntry_lastHookStatus_idx').on(table.lastHookStatus),
   ],
 )
 
@@ -104,6 +110,11 @@ export const earlyAccess = sqliteTable(
     requestKey: text('request_key').notNull().unique(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+    lastHookName: text('last_hook_name'),
+    lastHookStatus: text('last_hook_status'),
+    lastHookError: text('last_hook_error'),
+    lastHookAt: integer('last_hook_at', { mode: 'timestamp_ms' }),
+    lastHookAttempts: integer('last_hook_attempts').default(0).notNull(),
   },
   (table) => [
     index('earlyAccess_status_createdAt_idx').on(table.status, table.createdAt),
@@ -111,6 +122,7 @@ export const earlyAccess = sqliteTable(
     index('earlyAccess_feature_idx').on(table.feature),
     index('earlyAccess_createdAt_idx').on(table.createdAt),
     index('earlyAccess_decidedAt_idx').on(table.decidedAt),
+    index('earlyAccess_lastHookStatus_idx').on(table.lastHookStatus),
   ],
 )
 

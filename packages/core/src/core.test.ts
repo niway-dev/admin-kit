@@ -12,7 +12,15 @@ import {
   untrustedInputFields,
   validatePatch,
 } from './fields'
-import { fireHook } from './hooks'
+import {
+  EMPTY_HOOK_STATE,
+  RETRY_CLAIM_TTL_MS,
+  fireHook,
+  hookEventId,
+  retryBlocker,
+  runEntryHook,
+  sanitizeHookError,
+} from './hooks'
 import { toApiError } from './better-auth'
 import { KitError, requireAdmin, roleAdminCheck, type HostAdapter, type HostUser } from './host'
 import { policies } from './policies'
@@ -152,8 +160,128 @@ describe('roleAdminCheck', () => {
 describe('fireHook', () => {
   it('logs a failing hook instead of throwing', async () => {
     const logger = { error: vi.fn(), warn: vi.fn() }
-    await fireHook('onJoin', () => Promise.reject(new Error('boom')), {}, { request: null, logger })
+    const outcome = await fireHook(
+      'onJoin',
+      () => Promise.reject(new Error('boom')),
+      {},
+      { request: null, logger },
+    )
     expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(outcome).toEqual({ ok: false, error: 'boom' })
+  })
+
+  it('returns ok for a hook that resolves, and null when none is registered', async () => {
+    const ctx = { request: null, logger: { error: vi.fn(), warn: vi.fn() } }
+    expect(await fireHook('onJoin', () => {}, {}, ctx)).toEqual({ ok: true })
+    expect(await fireHook('onJoin', undefined, {}, ctx)).toBeNull()
+  })
+
+  it('stores a one-line, bounded error message', () => {
+    const error = new Error('provider down\n    at send (mail.ts:1:1)\n    at run')
+    expect(sanitizeHookError(error)).toBe('provider down at send (mail.ts:1:1) at run')
+    expect(sanitizeHookError('x'.repeat(600))).toHaveLength(500)
+    expect(sanitizeHookError('x'.repeat(600)).endsWith('…')).toBe(true)
+    expect(sanitizeHookError(new Error('  '))).toBe('Hook failed')
+  })
+})
+
+describe('retryBlocker', () => {
+  it('allows a failed hook and an abandoned claim, and refuses a live claim or no failure', () => {
+    const now = new Date('2026-12-20T12:00:00Z')
+    const ago = (ms: number) => new Date(now.getTime() - ms)
+    const failed = { ...EMPTY_HOOK_STATE, lastHookStatus: 'failed' as const }
+    const running = (at: Date) => ({
+      ...EMPTY_HOOK_STATE,
+      lastHookStatus: 'running' as const,
+      lastHookAt: at,
+    })
+
+    expect(retryBlocker(failed, now)).toBeNull()
+    expect(retryBlocker(running(ago(1000)), now)).toBe('Another retry is running')
+    expect(retryBlocker(running(ago(RETRY_CLAIM_TTL_MS + 1)), now)).toBeNull()
+    expect(retryBlocker({ ...EMPTY_HOOK_STATE, lastHookStatus: 'ok' }, now)).toBe(
+      'No failed hook to retry',
+    )
+    expect(retryBlocker(EMPTY_HOOK_STATE, now)).toBe('No failed hook to retry')
+  })
+})
+
+describe('runEntryHook', () => {
+  const setup = () => {
+    const updates: Record<string, unknown>[] = []
+    const store = {
+      updateWhere: vi.fn(async (_where: unknown, data: Record<string, unknown>) => {
+        updates.push(data)
+        return 1
+      }),
+    }
+    const logger = { error: vi.fn(), warn: vi.fn() }
+    const ctx = { request: null, logger, patch: async () => {} }
+    return { updates, store, logger, ctx }
+  }
+  const occurredAt = new Date('2026-12-20T10:00:00.123Z')
+
+  it('passes a stable event and records the outcome on the entry', async () => {
+    const { updates, store, ctx } = setup()
+    const seen: unknown[] = []
+    const outcome = await runEntryHook({
+      addon: 'waitlist',
+      name: 'onApprove',
+      hook: (_payload, hookCtx) => void seen.push(hookCtx.event),
+      payload: {},
+      entryId: 'e1',
+      occurredAt,
+      ctx,
+      store: store as never,
+      attempt: 3,
+    })
+
+    expect(outcome).toEqual({ ok: true })
+    expect(seen).toEqual([
+      {
+        id: hookEventId('waitlist', 'e1', 'onApprove', occurredAt),
+        hook: 'onApprove',
+        attempt: 3,
+        isRetry: true,
+      },
+    ])
+    expect(hookEventId('waitlist', 'e1', 'onApprove', occurredAt)).toBe(
+      `waitlist:e1:onApprove:${occurredAt.getTime()}`,
+    )
+    expect(updates).toEqual([
+      expect.objectContaining({
+        lastHookName: 'onApprove',
+        lastHookStatus: 'ok',
+        lastHookAttempts: 3,
+      }),
+    ])
+  })
+
+  it('never fails the caller when recording fails, and can keep an earlier failure', async () => {
+    const { store, ctx, logger } = setup()
+    store.updateWhere.mockRejectedValueOnce(new Error('db down'))
+    const args = {
+      addon: 'a',
+      name: 'onX',
+      payload: {},
+      entryId: 'e1',
+      occurredAt,
+      ctx,
+      store: store as never,
+    }
+
+    expect(await runEntryHook({ ...args, hook: () => {} })).toEqual({ ok: true })
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+
+    store.updateWhere.mockClear()
+    await runEntryHook({ ...args, hook: () => {}, recordSuccess: false })
+    expect(store.updateWhere).not.toHaveBeenCalled()
+    await runEntryHook({
+      ...args,
+      hook: () => Promise.reject(new Error('x')),
+      recordSuccess: false,
+    })
+    expect(store.updateWhere).toHaveBeenCalledTimes(1)
   })
 })
 

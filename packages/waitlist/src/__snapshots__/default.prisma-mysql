@@ -78,16 +78,21 @@ model Verification {
 }
 
 model WaitlistEntry {
-  id        String    @id
-  email     String
-  source    String?   @db.Text
-  locale    String?   @db.Text
-  status    String    @db.VarChar(191)
-  position  Int
-  userId    String?
-  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt DateTime  @default(now())
-  decidedAt DateTime?
+  id               String    @id
+  email            String
+  source           String?   @db.Text
+  locale           String?   @db.Text
+  status           String    @db.VarChar(191)
+  position         Int
+  userId           String?
+  user             User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  decidedAt        DateTime?
+  lastHookName     String?   @db.Text
+  lastHookStatus   String?   @db.Text
+  lastHookError    String?   @db.Text
+  lastHookAt       DateTime?
+  lastHookAttempts Int       @default(0)
 
   @@unique([email])
   @@index([status, position], map: "waitlistEntry_status_position_idx")
@@ -97,5 +102,6 @@ model WaitlistEntry {
   @@index([userId(length: 191)])
   @@index([createdAt])
   @@index([decidedAt])
+  @@index([lastHookStatus(length: 191)])
   @@map("waitlistEntry")
 }

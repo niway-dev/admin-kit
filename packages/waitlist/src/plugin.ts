@@ -118,7 +118,8 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     if (skipped) {
       throw new KitError('CONFLICT', 'ENTRY_NOT_PENDING', `Entry is already ${skipped.status}`)
     }
-    return { entry: result.updated[0] }
+    const failure = result.hookFailures[0]
+    return { entry: result.updated[0], ...(failure ? { hookError: failure.error } : {}) }
   }
 
   const rate = options.rateLimit === false ? null : options.rateLimit
@@ -256,6 +257,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
             search: z.string().trim().min(1).max(254).optional(),
             source: z.string().min(1).max(100).optional(),
             locale: z.string().min(1).max(35).optional(),
+            hookStatus: z.enum(['ok', 'failed']).optional(),
             sortBy: z.enum(sortable).optional(),
             sortDirection: z.enum(['asc', 'desc']).optional(),
             limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -314,6 +316,16 @@ export const waitlist = <const F extends AdditionalFields = {}>(
         (c) =>
           asAdmin(c, async (ctx) =>
             c.json(await service.runAction(ctx, c.body.actionId, c.body.ids)),
+          ),
+      ),
+
+      // Runs each entry's failed latest hook again; never moves the status.
+      waitlistRetryHook: createAuthEndpoint(
+        '/waitlist/retry-hook',
+        { method: 'POST', body: bulkBody },
+        (c) =>
+          asAdmin(c, async (ctx, actor) =>
+            c.json(await service.retryHooks(ctx, c.body.ids, actor)),
           ),
       ),
     },

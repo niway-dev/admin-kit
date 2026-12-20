@@ -107,6 +107,11 @@ export const earlyAccess = sqliteTable(
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: text("last_hook_status"),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: integer("last_hook_at", { mode: "timestamp_ms" }),
+    lastHookAttempts: integer("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("earlyAccess_status_createdAt_idx").on(table.status, table.createdAt),
@@ -114,6 +119,7 @@ export const earlyAccess = sqliteTable(
     index("earlyAccess_feature_idx").on(table.feature),
     index("earlyAccess_createdAt_idx").on(table.createdAt),
     index("earlyAccess_decidedAt_idx").on(table.decidedAt),
+    index("earlyAccess_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 

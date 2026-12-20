@@ -8,9 +8,13 @@ import {
   type RecordStore,
   type Transition,
   ENTRY_STATUSES,
+  EMPTY_HOOK_STATE,
   KitError,
   TRANSITIONS,
-  fireHook,
+  claimHookRetry,
+  dropUnretryableFailure,
+  retryBlocker,
+  runEntryHook,
   validatePatch,
   normalizeEmail,
   signToken,
@@ -53,6 +57,8 @@ export const STATUS_TOKEN_PURPOSE = 'admin-kit:waitlist-status:v1'
 
 export type ListQuery = {
   status?: AnyEntry['status']
+  /** Only entries whose latest hook run ended this way. */
+  hookStatus?: 'ok' | 'failed'
   search?: string
   source?: string
   locale?: string
@@ -68,9 +74,28 @@ export type DecisionResult = {
   /** Ids that exist but were not in a status the transition leaves (already decided). */
   skipped: { id: string; status: AnyEntry['status'] }[]
   notFound: string[]
+  /** Updated entries whose hook failed. The transition stays; the operator can retry. */
+  hookFailures: { id: string; hook: string; error: string }[]
 }
 
 export type ActionResult = { results: { id: string; ok: boolean; error?: string }[] }
+
+export type RetryResult = { results: { id: string; hook?: string; ok: boolean; error?: string }[] }
+
+/** The add-on name in `event.id`. */
+const ADDON = 'waitlist'
+
+/**
+ * The statuses in which a failed hook may still be retried: the entry must
+ * still be in the state the hook announced, or the retry would announce
+ * something that is no longer true.
+ */
+const RETRYABLE_IN: Record<string, readonly AnyEntry['status'][]> = {
+  onJoin: ['pending', 'approved', 'completed'],
+  onApprove: ['approved', 'completed'],
+  onReject: ['rejected'],
+  onComplete: ['completed'],
+}
 
 export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
@@ -120,6 +145,61 @@ export function createWaitlistService<Ctx>({
       statusTokenExpiresIn,
     )
 
+  const fireOnJoin = async (ctx: Ctx, entry: AnyEntry, attempt?: number) =>
+    runEntryHook({
+      addon: ADDON,
+      name: 'onJoin',
+      hook: hooks.onJoin,
+      // A retry mints a fresh token: the first one may have expired.
+      payload: { entry, statusToken: await statusTokenFor(ctx, entry) },
+      entryId: entry.id,
+      occurredAt: entry.createdAt,
+      ctx: hookCtx(ctx, entry.id),
+      store: store(ctx),
+      attempt,
+    })
+
+  const fireDecision = (
+    ctx: Ctx,
+    name: 'onApprove' | 'onReject',
+    entry: AnyEntry,
+    actor: HostUser | null,
+    attempt?: number,
+  ) =>
+    runEntryHook({
+      addon: ADDON,
+      name,
+      hook: hooks[name],
+      payload: { entry, actor },
+      entryId: entry.id,
+      occurredAt: entry.decidedAt ?? entry.createdAt,
+      ctx: hookCtx(ctx, entry.id),
+      store: store(ctx),
+      attempt,
+    })
+
+  const fireOnComplete = (ctx: Ctx, entry: AnyEntry, user: HostUser, attempt?: number) =>
+    runEntryHook({
+      addon: ADDON,
+      name: 'onComplete',
+      hook: hooks.onComplete,
+      payload: { entry, user },
+      entryId: entry.id,
+      // Completing happens once per entry; the approval time keeps the id stable.
+      occurredAt: entry.decidedAt ?? entry.createdAt,
+      ctx: hookCtx(ctx, entry.id),
+      store: store(ctx),
+      attempt,
+    })
+
+  /** The account linked to an entry, for an `onComplete` retry. */
+  const userOf = async (ctx: Ctx, userId: string): Promise<HostUser | null> => {
+    const row = await host.store<HostUser>(ctx, 'user').findOne([{ field: 'id', value: userId }])
+    return row
+      ? { id: row.id, email: row.email, name: row.name ?? null, emailVerified: row.emailVerified }
+      : null
+  }
+
   /**
    * Adds the email to the list. Idempotent per normalized email, and the
    * answer is the same for a new email, a known one and a bot, so join cannot
@@ -152,6 +232,7 @@ export function createWaitlistService<Ctx>({
         userId: null,
         createdAt: new Date(),
         decidedAt: null,
+        ...EMPTY_HOOK_STATE,
       })
     } catch (error) {
       // A concurrent join with the same email won the unique index: join is idempotent.
@@ -160,8 +241,7 @@ export function createWaitlistService<Ctx>({
       return { ok: true }
     }
 
-    const statusToken = await statusTokenFor(ctx, entry)
-    await fireHook('onJoin', hooks.onJoin, { entry, statusToken }, hookCtx(ctx, entry.id))
+    await fireOnJoin(ctx, entry)
     return { ok: true }
   }
 
@@ -203,6 +283,7 @@ export function createWaitlistService<Ctx>({
     if (query.status) where.push({ field: 'status', value: query.status })
     if (query.source) where.push({ field: 'source', value: query.source })
     if (query.locale) where.push({ field: 'locale', value: query.locale })
+    if (query.hookStatus) where.push({ field: 'lastHookStatus', value: query.hookStatus })
     if (query.search) {
       where.push({ field: 'email', operator: 'contains', value: normalizeEmail(query.search) })
     }
@@ -247,7 +328,7 @@ export function createWaitlistService<Ctx>({
   ): Promise<DecisionResult> {
     const entries = store(ctx)
     const { from, to } = TRANSITIONS[transition]
-    const result: DecisionResult = { updated: [], skipped: [], notFound: [] }
+    const result: DecisionResult = { updated: [], skipped: [], notFound: [], hookFailures: [] }
 
     for (const id of new Set(ids)) {
       const current = await entries.findOne([{ field: 'id', value: id }])
@@ -268,13 +349,14 @@ export function createWaitlistService<Ctx>({
         continue
       }
       const entry = (await entries.findOne([{ field: 'id', value: id }])) ?? current
-      result.updated.push(entry)
-      const hook = transition === 'approve' ? hooks.onApprove : hooks.onReject
-      await fireHook(
-        transition === 'approve' ? 'onApprove' : 'onReject',
-        hook,
-        { entry, actor },
-        hookCtx(ctx, entry.id),
+      const name = transition === 'approve' ? 'onApprove' : 'onReject'
+      const outcome = await fireDecision(ctx, name, entry, actor)
+      if (outcome && !outcome.ok) result.hookFailures.push({ id, hook: name, error: outcome.error })
+      const rowChanged =
+        outcome !== null || (await dropUnretryableFailure(entries, entry, RETRYABLE_IN))
+      // Re-read when the row changed again: the caller sees the hook outcome and any ctx.patch() writes.
+      result.updated.push(
+        rowChanged ? ((await entries.findOne([{ field: 'id', value: id }])) ?? entry) : entry,
       )
     }
     return result
@@ -308,12 +390,7 @@ export function createWaitlistService<Ctx>({
         status: to,
         userId: user.id,
       }
-      await fireHook(
-        'onComplete',
-        hooks.onComplete,
-        { entry: completed, user },
-        hookCtx(ctx, completed.id),
-      )
+      await fireOnComplete(ctx, completed, user)
       return
     }
 
@@ -327,6 +404,60 @@ export function createWaitlistService<Ctx>({
         { userId: user.id },
       )
     }
+  }
+
+  /**
+   * Runs the failed latest hook of each entry again, without moving its
+   * status. Only an entry whose latest hook failed, and that is still in the
+   * status the hook announced, is retried. Claiming the retry is a
+   * compare-and-set on the attempt counter, so two operators clicking Retry at
+   * once run the hook once. `event.id` is the one the first run had.
+   */
+  async function retryHooks(ctx: Ctx, ids: string[], actor: HostUser | null): Promise<RetryResult> {
+    const entries = store(ctx)
+    const results: RetryResult['results'] = []
+    for (const id of new Set(ids)) {
+      const entry = await entries.findOne([{ field: 'id', value: id }])
+      if (!entry) {
+        results.push({ id, ok: false, error: 'Entry not found' })
+        continue
+      }
+      const name = entry.lastHookName
+      const allowed = name ? RETRYABLE_IN[name] : undefined
+      const blocker = retryBlocker(entry)
+      if (blocker || !name || !allowed || !hooks[name as keyof typeof hooks]) {
+        results.push({ id, ok: false, error: blocker ?? 'No failed hook to retry' })
+        continue
+      }
+      if (!allowed.includes(entry.status)) {
+        results.push({ id, hook: name, ok: false, error: `Entry is ${entry.status} now` })
+        continue
+      }
+      const user = name === 'onComplete' && entry.userId ? await userOf(ctx, entry.userId) : null
+      if (name === 'onComplete' && !user) {
+        results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
+        continue
+      }
+      const attempt = await claimHookRetry(entries, id, entry)
+      if (attempt === null) {
+        results.push({ id, hook: name, ok: false, error: 'Another retry is running' })
+        continue
+      }
+
+      let outcome
+      if (name === 'onJoin') outcome = await fireOnJoin(ctx, entry, attempt)
+      else if (name === 'onComplete' && user)
+        outcome = await fireOnComplete(ctx, entry, user, attempt)
+      else {
+        outcome = await fireDecision(ctx, name as 'onApprove' | 'onReject', entry, actor, attempt)
+      }
+      results.push(
+        outcome?.ok === false
+          ? { id, hook: name, ok: false, error: outcome.error }
+          : { id, hook: name, ok: true },
+      )
+    }
+    return { results }
   }
 
   async function runAction(ctx: Ctx, actionId: string, ids: string[]): Promise<ActionResult> {
@@ -364,7 +495,7 @@ export function createWaitlistService<Ctx>({
     return { results }
   }
 
-  return { join, status, list, stats, decide, userSignedUp, runAction }
+  return { join, status, list, stats, decide, userSignedUp, retryHooks, runAction }
 }
 
 export type WaitlistService<Ctx> = ReturnType<typeof createWaitlistService<Ctx>>

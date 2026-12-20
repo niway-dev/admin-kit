@@ -108,6 +108,11 @@ export const feature_access = mysqlTable(
     }),
     asked_at: timestamp("asked_at", { fsp: 3 }).defaultNow().notNull(),
     decidedAt: timestamp("decided_at", { fsp: 3 }),
+    lastHookName: text("last_hook_name"),
+    lastHookStatus: varchar("last_hook_status", { length: 255 }),
+    lastHookError: text("last_hook_error"),
+    lastHookAt: timestamp("last_hook_at", { fsp: 3 }),
+    lastHookAttempts: int("last_hook_attempts").default(0).notNull(),
   },
   (table) => [
     index("feature_access_status_asked_at_idx").on(
@@ -118,6 +123,7 @@ export const feature_access = mysqlTable(
     index("feature_access_feature_name_idx").on(table.feature_name),
     index("feature_access_asked_at_idx").on(table.asked_at),
     index("feature_access_decidedAt_idx").on(table.decidedAt),
+    index("feature_access_lastHookStatus_idx").on(table.lastHookStatus),
   ],
 );
 
