@@ -1,5 +1,5 @@
 import { earlyAccess } from '@admin-kit/early-access'
-import type { Filter, HostAdapter, RecordStore } from '@admin-kit/core'
+import { policies, type Filter, type HostAdapter, type RecordStore } from '@admin-kit/core'
 import { describe, expect, it, vi } from 'vitest'
 import { features, type FeatureKeyOf } from './plugin'
 import { createFeaturesService } from './service'
@@ -583,5 +583,29 @@ describe('service reads', () => {
     reads.length = 0
     expect(await service.evaluate(null, null)).toEqual({ a: false, b: true })
     expect(reads).toEqual(['featureState'])
+  })
+})
+
+describe('access policies', () => {
+  it('lets a policy chain decide who is an admin, with the denying policy in the 403', async () => {
+    const h = await setup(
+      makePlugin({ access: { policies: [policies.emailDomains(['niway.dev'])] } }),
+    )
+    const ops = await h.sessionFor('ops@niway.dev')
+    h.sqlite.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run('ops@niway.dev')
+    await expect(h.api.featuresList({ headers: ops })).resolves.toBeDefined()
+    let body: Record<string, unknown> | undefined
+    try {
+      await h.api.featuresList({ headers: h.adminHeaders })
+    } catch (error) {
+      body = (error as { body?: Record<string, unknown> }).body
+    }
+    expect(body).toMatchObject({ code: 'POLICY_DENIED', policy: 'email-domains' })
+  })
+
+  it('refuses access together with isAdmin', () => {
+    expect(() =>
+      makePlugin({ access: { policies: [policies.role()] }, isAdmin: () => true }),
+    ).toThrow(/either access or isAdmin/)
   })
 })

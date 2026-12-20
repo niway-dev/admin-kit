@@ -1,3 +1,4 @@
+import { policies } from '@admin-kit/core'
 import { describe, expect, it, vi } from 'vitest'
 import { earlyAccess } from './plugin'
 import { createHarness } from './test-harness'
@@ -1018,5 +1019,74 @@ describe('batch size', () => {
   it('defaults to 100', async () => {
     const h = await setup(earlyAccess({ features: FEATURES }))
     expect((await h.auth.api.earlyAccessConfig({ headers: h.adminHeaders })).maxBatchSize).toBe(100)
+  })
+})
+
+describe('access policies', () => {
+  const bodyOf = async (promise: Promise<unknown>) => {
+    try {
+      await promise
+    } catch (error) {
+      return (error as { body?: Record<string, unknown> }).body
+    }
+    return undefined
+  }
+
+  it('lets a policy chain decide who is an admin, with the denying policy in the 403', async () => {
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        access: { policies: [policies.emailDomains(['niway.dev'])] },
+      }),
+    )
+    const ops = await h.verifiedSessionFor('ops@niway.dev')
+    expect((await h.auth.api.earlyAccessStats({ headers: ops })).total).toBe(0)
+    // The `admin` role no longer counts: the chain replaced the default check.
+    expect(await bodyOf(h.auth.api.earlyAccessStats({ headers: h.adminHeaders }))).toMatchObject({
+      code: 'POLICY_DENIED',
+      policy: 'email-domains',
+    })
+  })
+
+  it('refuses access together with isAdmin, and an invalid chain', () => {
+    expect(() =>
+      earlyAccess({ features: FEATURES, access: { policies: [] }, isAdmin: () => true }),
+    ).toThrow(/either access or isAdmin/)
+    expect(() => earlyAccess({ features: FEATURES, access: { policies: [] } })).toThrow()
+  })
+})
+
+describe('rate limits', () => {
+  it('declares request and status rules with the defaults, overridable or off', () => {
+    const rules = earlyAccess({ features: FEATURES }).rateLimit
+    expect(rules).toHaveLength(2)
+    expect(rules[0]).toMatchObject({ window: 60, max: 10 })
+    expect(rules[0]!.pathMatcher('/early-access/request')).toBe(true)
+    expect(rules[0]!.pathMatcher('/early-access/status')).toBe(false)
+    expect(rules[1]).toMatchObject({ window: 60, max: 60 })
+    expect(rules[1]!.pathMatcher('/early-access/status')).toBe(true)
+
+    const custom = earlyAccess({ features: FEATURES, rateLimit: { request: { max: 3 } } }).rateLimit
+    expect(custom[0]).toMatchObject({ window: 60, max: 3 })
+    expect(earlyAccess({ features: FEATURES, rateLimit: false }).rateLimit).toEqual([])
+  })
+
+  it('answers 429 on request once the window is used up, when the host enables the limiter', async () => {
+    const h = await setup(
+      earlyAccess({ features: FEATURES, rateLimit: { request: { window: 60, max: 2 } } }),
+      { rateLimit: { enabled: true, storage: 'memory' } },
+    )
+    const ask = () =>
+      h.post(
+        '/early-access/request',
+        { feature: 'alpha' },
+        {
+          cookie: h.ada.get('cookie') ?? '',
+          'x-forwarded-for': '203.0.113.7',
+        },
+      )
+    const statuses: number[] = []
+    for (let i = 0; i < 4; i++) statuses.push((await ask()).status)
+    expect(statuses).toEqual([200, 200, 429, 429])
   })
 })

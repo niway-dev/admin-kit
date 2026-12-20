@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import type { HostUser } from './host'
 import { evaluateAccess, policies, type Policy } from './policies'
@@ -173,35 +176,73 @@ describe('urlToken', () => {
     expect(() => policies.urlToken({ hash: sha(token) })).toThrow(/header or query/)
     expect(() => policies.urlToken({ header: 'x', hash: token })).toThrow(/SHA-256/)
   })
-  it('compares digests with timingSafeEqual and never logs the token', async () => {
-    vi.resetModules()
-    const timingSafeEqual = vi.fn(() => true)
-    vi.doMock('node:crypto', async (original) => ({
-      ...(await original<typeof import('node:crypto')>()),
-      timingSafeEqual,
-    }))
-    const fresh = await import('./policies')
-    const p = fresh.policies.urlToken({ header: 'x-t', hash: sha(token) })
-    await run(p, user(), new Request('https://a.test', { headers: { 'x-t': token } }))
-    expect(timingSafeEqual).toHaveBeenCalledTimes(1)
-    const [a, b] = timingSafeEqual.mock.calls[0] as unknown as [Buffer, Buffer]
-    expect(a.length).toBe(b.length)
-    vi.doUnmock('node:crypto')
+  it('runs on Web Crypto alone, so it works in a Worker without node:crypto', () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), 'policies.ts'),
+      'utf8',
+    )
+    expect(source).not.toMatch(/from ['"]node:crypto['"]|require\(['"]node:crypto|\bBuffer\./)
+  })
+  it('denies a token that differs in one character, and never logs the token', async () => {
+    const nearMiss = token.slice(0, -1) + 'X'
+    expect(
+      await run(
+        header,
+        user(),
+        new Request('https://a.test', { headers: { 'x-admin-token': nearMiss } }),
+      ),
+    ).toBe(false)
 
     const log = logger()
-    const throwing = fresh.policies.custom('boom', () => {
+    const throwing = policies.custom('boom', () => {
       throw new Error('db down')
     })
-    await fresh.evaluateAccess(
-      { policies: [p, throwing], mode: 'all' },
+    await evaluateAccess(
+      { policies: [header, throwing], mode: 'all' },
       {
         user: user(),
         ctx: {},
-        request: new Request('https://a.test', { headers: { 'x-t': token } }),
+        request: new Request('https://a.test', { headers: { 'x-admin-token': token } }),
       },
       log,
     )
     expect(JSON.stringify([log.error.mock.calls, log.warn.mock.calls])).not.toContain(token)
+  })
+})
+
+describe('ipAllowlist with an edge header', () => {
+  const policy = policies.ipAllowlist(['203.0.113.0/24'], { edgeHeader: 'CF-Connecting-IP' })
+  const from = (headers: Record<string, string>) => new Request('https://app.test/x', { headers })
+
+  it('grants or denies on the address the edge wrote', async () => {
+    expect(policy.id).toBe('ip-allowlist')
+    expect(await run(policy, user(), from({ 'cf-connecting-ip': '203.0.113.9' }))).toBe(true)
+    expect(await run(policy, user(), from({ 'cf-connecting-ip': '198.51.100.1' }))).toBe(false)
+  })
+  it('denies a missing header, a list, garbage and a missing request', async () => {
+    expect(await run(policy, user(), from({}))).toBe(false)
+    expect(await run(policy, user(), from({ 'cf-connecting-ip': '203.0.113.9, 10.0.0.1' }))).toBe(
+      false,
+    )
+    expect(await run(policy, user(), from({ 'cf-connecting-ip': 'nope' }))).toBe(false)
+    expect(await run(policy, user(), null)).toBe(false)
+  })
+  it('ignores x-forwarded-for', async () => {
+    expect(await run(policy, user(), from({ 'x-forwarded-for': '203.0.113.9' }))).toBe(false)
+  })
+  it('refuses a header clients can write, an empty name and an empty list', () => {
+    expect(() => policies.ipAllowlist(['1.2.3.4'], { edgeHeader: 'X-Forwarded-For' })).toThrow(
+      /clients can write it/,
+    )
+    expect(() => policies.ipAllowlist(['1.2.3.4'], { edgeHeader: 'forwarded' })).toThrow(
+      /clients can write it/,
+    )
+    expect(() => policies.ipAllowlist(['1.2.3.4'], { edgeHeader: ' ' })).toThrow(/name a header/)
+    expect(() => policies.ipAllowlist([], { edgeHeader: 'cf-connecting-ip' })).toThrow(/CIDR/)
+  })
+  it('refuses edgeHeader mixed with trustedProxies or ipResolver', () => {
+    const mixed = { edgeHeader: 'cf-connecting-ip', trustedProxies: ['10.0.0.0/8'] }
+    expect(() => policies.ipAllowlist(['1.2.3.4'], mixed)).toThrow(/not both/)
   })
 })
 

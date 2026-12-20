@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { roleAdminCheck, type HostUser, type Logger } from './host'
 
 /**
@@ -165,19 +164,30 @@ function toCidrs(label: string, list: readonly string[]): Cidr[] {
 
 // --- Built-in policies ------------------------------------------------------
 
-export type IpAllowlistOptions = {
-  /**
-   * Proxies whose `x-forwarded-for` the kit may believe (IPs or CIDRs). Required:
-   * without it any client could forge the header and walk in.
-   */
-  trustedProxies: readonly string[]
-  /**
-   * Returns the address of the direct TCP peer. A `Request` does not carry it,
-   * so the host supplies it (for example from the server runtime's connection
-   * info). Required. Return `null` when unknown; the policy then denies.
-   */
-  ipResolver: (request: Request | null) => string | null | undefined
-}
+export type IpAllowlistOptions =
+  | {
+      /**
+       * Proxies whose `x-forwarded-for` the kit may believe (IPs or CIDRs). Required:
+       * without it any client could forge the header and walk in.
+       */
+      trustedProxies: readonly string[]
+      /**
+       * Returns the address of the direct TCP peer. A `Request` does not carry it,
+       * so the host supplies it (for example from the server runtime's connection
+       * info). Required. Return `null` when unknown; the policy then denies.
+       */
+      ipResolver: (request: Request | null) => string | null | undefined
+    }
+  | {
+      /**
+       * A single-value header that the host's edge always overwrites with the
+       * client address, such as `cf-connecting-ip` on Cloudflare Workers or
+       * `x-real-ip` set by your own nginx. Only safe when clients cannot reach
+       * the origin without passing that edge. `x-forwarded-for` is refused: a
+       * client can write it.
+       */
+      edgeHeader: string
+    }
 
 export type UrlTokenOptions = {
   /** Header that carries the token. */
@@ -272,6 +282,14 @@ export const policies = {
    * depends on the host's `ipResolver` and on listing every proxy hop.
    */
   ipAllowlist(cidrs: readonly string[], options: IpAllowlistOptions): Policy {
+    if (options && 'edgeHeader' in options) {
+      if ('trustedProxies' in options || 'ipResolver' in options) {
+        throw new Error(
+          'admin-kit: ipAllowlist takes either edgeHeader or trustedProxies/ipResolver, not both',
+        )
+      }
+      return edgeHeaderAllowlist(cidrs, options.edgeHeader)
+    }
     if (
       !options ||
       !Array.isArray(options.trustedProxies) ||
@@ -318,8 +336,8 @@ export const policies = {
 
   /**
    * Grants a request that carries the secret token in a header or query
-   * parameter. Only its SHA-256 is configured; both digests are compared with
-   * `timingSafeEqual`. The token is never passed to a logger. Note a token in a
+   * parameter. Only its SHA-256 is configured; both digests are compared in
+   * constant time. The token is never passed to a logger. Note a token in a
    * URL can still leak through access logs on the way in: prefer a header.
    */
   urlToken(options: UrlTokenOptions): Policy {
@@ -329,17 +347,19 @@ export const policies = {
     if (!/^[0-9a-fA-F]{64}$/.test(options.hash)) {
       throw new Error('admin-kit: policies.urlToken hash must be a SHA-256 hex digest')
     }
-    const expected = Buffer.from(options.hash, 'hex')
+    const expected = hexToBytes(options.hash)
     return {
       id: 'url-token',
-      check: ({ request }) => {
+      check: async ({ request }) => {
         if (!request) return false
         const token =
           (options.header ? request.headers.get(options.header) : null) ??
           (options.query ? new URL(request.url).searchParams.get(options.query) : null)
         if (!token) return false
-        const actual = createHash('sha256').update(token).digest()
-        return timingSafeEqual(actual, expected)
+        const actual = new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)),
+        )
+        return timingSafeEqualBytes(actual, expected)
       },
     }
   },
@@ -371,4 +391,44 @@ export const policies = {
  */
 export function adminSinceField() {
   return { adminSince: { type: 'date', required: false, input: false } } as const
+}
+
+/** `policies.ipAllowlist` in edge-header mode: the edge wrote the client address. */
+function edgeHeaderAllowlist(cidrs: readonly string[], edgeHeader: string): Policy {
+  const header = typeof edgeHeader === 'string' ? edgeHeader.trim().toLowerCase() : ''
+  if (!header) throw new Error('admin-kit: policies.ipAllowlist edgeHeader must name a header')
+  if (header === 'x-forwarded-for' || header === 'forwarded') {
+    throw new Error(
+      `admin-kit: policies.ipAllowlist edgeHeader cannot be "${header}": clients can write it. ` +
+        'Name a header your edge overwrites (cf-connecting-ip), or use trustedProxies.',
+    )
+  }
+  const allowed = toCidrs('policies.ipAllowlist', cidrs)
+  if (allowed.length === 0)
+    throw new Error('admin-kit: policies.ipAllowlist needs at least one CIDR')
+  return {
+    id: 'ip-allowlist',
+    check: ({ request }) => {
+      const value = request?.headers.get(header)
+      // A list means something upstream appended to it: not the single value the edge writes.
+      if (!value || value.includes(',')) return false
+      const client = parseIp(value)
+      return client !== null && allowed.some((cidr) => inCidr(client, cidr))
+    },
+  }
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < bytes.length; i += 1)
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return bytes
+}
+
+/** Compares two byte arrays in time that depends only on their length. */
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i += 1) diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
+  return diff === 0
 }

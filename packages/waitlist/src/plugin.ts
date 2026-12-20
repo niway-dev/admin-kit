@@ -18,6 +18,7 @@ import {
   untrustedFieldsShape,
   untrustedInputFields,
   resolveMaxBatchSize,
+  warnUnsafeRateLimitConfig,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import { createAuthEndpoint } from 'better-auth/api'
@@ -145,6 +146,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     // default) that waits for a verified email, so the user update that marks
     // the email verified is a trigger too.
     init(authContext: Parameters<typeof fromAuthContext>[0]) {
+      warnUnsafeRateLimitConfig(authContext)
       const linkUser = async (
         user: HostUserRow,
         context: Parameters<typeof fromAuthContext>[1],
