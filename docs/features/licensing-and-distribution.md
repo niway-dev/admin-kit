@@ -21,8 +21,8 @@ policy.
 **Status (2026-12-20):** the repository is still private. Flipping it to public is an owner action
 after the pull request that relicensed it merges, followed by enabling GitHub private vulnerability
 reporting. Until then `SECURITY.md` points at a button that does not exist yet. The full-history
-secret scan before the flip (gitleaks 8.30.1, run on the commit `f7db030`, 126 commits scanned,
-0 findings) is recorded in that pull request.
+secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1, run on commit
+`9b9f96e`, 129 commits scanned, 0 findings) found nothing.
 
 ## How it works
 
