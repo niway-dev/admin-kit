@@ -49,7 +49,14 @@ import {
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, formatField, formatShortDate, type CellValue } from './format'
-import { STATUS_TONE, actionIcon, sortState } from './helpers'
+import {
+  STATUS_TONE,
+  actionIcon,
+  inBatches,
+  mergeDecisions,
+  mergeResults,
+  sortState,
+} from './helpers'
 
 /** One request page; the backend caps `limit` at 200. */
 const PAGE = 200
@@ -263,11 +270,15 @@ export function EarlyAccessSection({
     const ids = request.rows.map((row) => row.id)
     try {
       if (request.kind === 'action') {
-        const result = await api.runAction(request.actionId, ids)
-        if (result.error) {
-          toast('error', t('common.requestFailed'), result.error.message)
-          return
-        }
+        const { actionId } = request
+        const result = await inBatches(
+          ids,
+          config.maxBatchSize,
+          (part) => api.runAction(actionId, part),
+          mergeResults,
+        )
+        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (!result.data) return
         const failed = result.data.results.filter((item) => !item.ok)
         const ok = result.data.results.length - failed.length
         if (ok > 0) {
@@ -285,11 +296,9 @@ export function EarlyAccessSection({
       const kind = request.kind
       const call =
         kind === 'approve' ? api.bulkApprove : kind === 'reject' ? api.bulkReject : api.bulkRevoke
-      const result = await call(ids)
-      if (result.error) {
-        toast('error', t('common.requestFailed'), result.error.message)
-        return
-      }
+      const result = await inBatches(ids, config.maxBatchSize, call, mergeDecisions)
+      if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+      if (!result.data) return
       const { updated, skipped, notFound } = result.data
       if (updated.length > 0) {
         const single = ids.length === 1 ? request.rows[0] : undefined

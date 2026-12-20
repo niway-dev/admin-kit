@@ -47,6 +47,9 @@ import {
   languageName,
   sortState,
   toCsv,
+  inBatches,
+  mergeDecisions,
+  mergeResults,
   unique,
 } from './helpers'
 
@@ -250,11 +253,15 @@ export function WaitlistSection({
     const ids = request.rows.map((row) => row.id)
     try {
       if (request.kind === 'action') {
-        const result = await api.runAction(request.actionId, ids)
-        if (result.error) {
-          toast('error', t('common.requestFailed'), result.error.message)
-          return
-        }
+        const { actionId } = request
+        const result = await inBatches(
+          ids,
+          config.maxBatchSize,
+          (part) => api.runAction(actionId, part),
+          mergeResults,
+        )
+        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (!result.data) return
         const failed = result.data.results.filter((item) => !item.ok)
         const ok = result.data.results.length - failed.length
         if (ok > 0) {
@@ -269,11 +276,9 @@ export function WaitlistSection({
         }
       } else {
         const call = request.kind === 'approve' ? api.bulkApprove : api.bulkReject
-        const result = await call(ids)
-        if (result.error) {
-          toast('error', t('common.requestFailed'), result.error.message)
-          return
-        }
+        const result = await inBatches(ids, config.maxBatchSize, call, mergeDecisions)
+        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (!result.data) return
         const { updated, skipped, notFound } = result.data
         if (updated.length > 0) {
           const single = ids.length === 1 ? request.rows[0] : undefined

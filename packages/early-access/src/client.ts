@@ -33,6 +33,8 @@ export type EarlyAccessConfig = {
   statuses: EarlyAccessStatus[]
   fields: FieldDescriptor[]
   actions: ActionDescriptor[]
+  /** The most ids one bulk request may carry; the panel splits larger selections. */
+  maxBatchSize: number
 }
 
 export type EarlyAccessStats = { total: number } & Record<EarlyAccessStatus, number>

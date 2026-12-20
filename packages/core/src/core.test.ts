@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { assertValidActions } from './actions'
+import { resolveMaxBatchSize } from './batch'
 import { createHttpClient } from './client'
 import { normalizeEmail } from './email'
 import {
@@ -480,5 +481,20 @@ describe('server-only fields (input: false)', () => {
     expect(() =>
       validatePatch({ startsAt: { type: 'date', required: true } }, { startsAt: null }),
     ).toThrow(/"startsAt" is required and cannot be cleared/)
+  })
+})
+
+describe('resolveMaxBatchSize', () => {
+  it('defaults to 100 and accepts integers from 1 to 500', () => {
+    expect(resolveMaxBatchSize(undefined, 'x')).toBe(100)
+    expect(resolveMaxBatchSize(1, 'x')).toBe(1)
+    expect(resolveMaxBatchSize(500, 'x')).toBe(500)
+  })
+
+  it('names the add-on when it refuses a value', () => {
+    expect(() => resolveMaxBatchSize(0, 'waitlist')).toThrow(/^waitlist: maxBatchSize/)
+    for (const value of [-1, 1.5, 501, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => resolveMaxBatchSize(value, 'x'), String(value)).toThrow(/maxBatchSize/)
+    }
   })
 })

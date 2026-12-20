@@ -978,3 +978,45 @@ describe('hook outcomes and retry', () => {
     expect(result.updated[0]).toMatchObject({ status: 'rejected', lastHookStatus: 'failed' })
   })
 })
+
+describe('batch size', () => {
+  it('refuses a maxBatchSize outside 1..500 at construction', () => {
+    for (const value of [0, -1, 1.5, 501]) {
+      expect(() => earlyAccess({ features: FEATURES, maxBatchSize: value }), String(value)).toThrow(
+        /maxBatchSize/,
+      )
+    }
+  })
+
+  it('applies maxBatchSize to bulk decisions, run-action and retry-hook, and reports it in /config', async () => {
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        maxBatchSize: 1,
+        actions: [{ id: 'tag', label: 'Tag', bulk: true, handler: () => {} }],
+      }),
+    )
+    const headers = h.adminHeaders
+    expect((await h.auth.api.earlyAccessConfig({ headers })).maxBatchSize).toBe(1)
+    const over = { ids: ['a', 'b'] }
+    const bulkCalls = {
+      bulkApprove: () => h.auth.api.earlyAccessBulkApprove({ headers, body: over }),
+      bulkReject: () => h.auth.api.earlyAccessBulkReject({ headers, body: over }),
+      bulkRevoke: () => h.auth.api.earlyAccessBulkRevoke({ headers, body: over }),
+      runAction: () =>
+        h.auth.api.earlyAccessRunAction({ headers, body: { actionId: 'tag', ...over } }),
+      retryHook: () => h.auth.api.earlyAccessRetryHook({ headers, body: over }),
+    }
+    for (const [name, call] of Object.entries(bulkCalls))
+      expect(await statusOf(call()), name).toBe(400)
+
+    const id = await adaRequests(h)
+    const result = await h.auth.api.earlyAccessBulkApprove({ headers, body: { ids: [id] } })
+    expect(result.updated).toHaveLength(1)
+  })
+
+  it('defaults to 100', async () => {
+    const h = await setup(earlyAccess({ features: FEATURES }))
+    expect((await h.auth.api.earlyAccessConfig({ headers: h.adminHeaders })).maxBatchSize).toBe(100)
+  })
+})

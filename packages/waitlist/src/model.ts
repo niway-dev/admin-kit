@@ -109,6 +109,13 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = {
    * host enables it (`rateLimit.enabled`, on by default in production).
    */
   rateLimit?: false | { join?: Partial<WaitlistRateLimit>; status?: Partial<WaitlistRateLimit> }
+  /**
+   * The most ids one bulk request (bulk approve/reject, run-action,
+   * retry-hook) may carry, from 1 to 500. A larger request gets a 400; the
+   * panel splits a bigger selection into several requests. Lower it on hosts
+   * with tight per-request limits, such as Workers. Default: `100`.
+   */
+  maxBatchSize?: number
 }
 
 export const DEFAULT_STATUS_TOKEN_EXPIRES_IN = 60 * 60 * 24 * 30

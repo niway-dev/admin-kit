@@ -101,7 +101,7 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | ------------------------------- | ----- | ------------------------------------------------------- |
 | `POST /early-access/request`    | user  | `{ feature, note?, ...additionalFields }`, idempotent   |
 | `GET /early-access/status`      | user  | `?feature=`, answers `none` when the person never asked |
-| `GET /early-access/config`      | admin | Features, statuses, declared fields and actions         |
+| `GET /early-access/config`      | admin | Features, statuses, fields, actions and `maxBatchSize`  |
 | `GET /early-access/list`        | admin | Filter by status, feature, user or `hookStatus`         |
 | `GET /early-access/stats`       | admin | Totals per status                                       |
 | `POST /early-access/approve`    | admin | `{ id }`                                                |
@@ -111,6 +111,10 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/bulk-*`     | admin | `bulk-approve`, `bulk-reject`, `bulk-revoke`: `{ ids }` |
 | `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
 | `POST /early-access/retry-hook` | admin | `{ ids }`: runs each entry's failed latest hook again   |
+
+Requests that take `ids` carry at most `maxBatchSize` of them (default 100, from 1 to 500,
+`earlyAccess({ maxBatchSize })`); the panel splits a larger selection. See the waitlist's
+[endpoints](/waitlist/#endpoints) for the details.
 
 User endpoints answer `401` without a session. Admin endpoints answer `401` without a session and
 `403` for a signed-in non-admin; by default an admin is a user listed in the `admin` plugin's

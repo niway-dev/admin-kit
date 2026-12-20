@@ -1148,3 +1148,56 @@ describe('hook outcomes and retry', () => {
     ).toBe(403)
   })
 })
+
+describe('batch size', () => {
+  it('refuses a maxBatchSize outside 1..500 at construction', () => {
+    for (const value of [0, -1, 1.5, 501, Number.NaN]) {
+      expect(() => waitlist({ maxBatchSize: value }), String(value)).toThrow(/maxBatchSize/)
+    }
+    expect(() => waitlist({ maxBatchSize: 1 })).not.toThrow()
+    expect(() => waitlist({ maxBatchSize: 500 })).not.toThrow()
+  })
+
+  it('caps every bulk endpoint at 100 ids by default and says so in /config', async () => {
+    const h = await withAdmin(waitlist())
+    expect((await h.auth.api.waitlistConfig({ headers: h.adminHeaders })).maxBatchSize).toBe(100)
+    const ids = Array.from({ length: 101 }, (_, i) => `id-${i}`)
+    const call = h.auth.api.waitlistBulkApprove({ headers: h.adminHeaders, body: { ids } })
+    expect(await statusOf(call)).toBe(400)
+    const atLimit = h.auth.api.waitlistBulkApprove({
+      headers: h.adminHeaders,
+      body: { ids: ids.slice(0, 100) },
+    })
+    expect(await statusOf(atLimit)).toBe(200)
+  })
+
+  it('applies a configured maxBatchSize to bulk decisions, run-action and retry-hook', async () => {
+    const h = await withAdmin(
+      waitlist({
+        maxBatchSize: 2,
+        actions: [{ id: 'tag', label: 'Tag', bulk: true, handler: () => {} }],
+      }),
+    )
+    expect((await h.auth.api.waitlistConfig({ headers: h.adminHeaders })).maxBatchSize).toBe(2)
+    const over = { ids: ['a', 'b', 'c'] }
+    const headers = h.adminHeaders
+    const bulkCalls = {
+      bulkApprove: () => h.auth.api.waitlistBulkApprove({ headers, body: over }),
+      bulkReject: () => h.auth.api.waitlistBulkReject({ headers, body: over }),
+      runAction: () =>
+        h.auth.api.waitlistRunAction({ headers, body: { actionId: 'tag', ...over } }),
+      retryHook: () => h.auth.api.waitlistRetryHook({ headers, body: over }),
+    }
+    for (const [name, call] of Object.entries(bulkCalls))
+      expect(await statusOf(call()), name).toBe(400)
+
+    await h.auth.api.waitlistJoin({ body: { email: 'a@example.com' } })
+    await h.auth.api.waitlistJoin({ body: { email: 'b@example.com' } })
+    const { entries } = await h.auth.api.waitlistList({ headers, query: {} })
+    const result = await h.auth.api.waitlistBulkApprove({
+      headers,
+      body: { ids: entries.map((e) => e.id) },
+    })
+    expect(result.updated).toHaveLength(2)
+  })
+})
