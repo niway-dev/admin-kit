@@ -184,7 +184,8 @@ describe('precompiled stylesheet', () => {
 })
 
 describe('npm pack', () => {
-  it('contains dist plus the mandatory package metadata, nothing else', () => {
+  // Spawns npm, which takes seconds when the whole suite runs in parallel.
+  it('contains dist plus the mandatory package metadata, nothing else', { timeout: 30_000 }, () => {
     const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
       cwd: pkgDir,
       encoding: 'utf8',
