@@ -12,6 +12,7 @@ import {
   assertDistinctReferences,
   hookStateSchema,
   toDbField,
+  type EmailPort,
 } from '@admin-kit/core'
 
 /** The Better Auth schema key of the model. `schema` options are keyed by it. */
@@ -86,6 +87,12 @@ export type EarlyAccessOptions<
   Features extends readonly string[] = readonly string[],
   F extends AdditionalFields = {},
 > = {
+  /**
+   * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
+   * from `@niway/admin-kit/providers/email`. In a lifecycle hook each message
+   * gets a default idempotency key from `ctx.event.id`. @experimental
+   */
+  email?: EmailPort
   /** The named features people can ask for. Anything else is a type error and a 400. */
   features: Features
   /**

@@ -107,6 +107,7 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
 
   const service = createFeaturesService<BetterAuthCtx>({
     host: betterAuthHost,
+    email: options.email,
     registry,
     hooks: options.hooks ?? {},
     externalGrants: () => earlyAccessGrants,

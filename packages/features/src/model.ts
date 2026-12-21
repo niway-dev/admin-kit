@@ -4,6 +4,7 @@ import type {
   BetterAuthCtx,
   HookContext,
   HostUser,
+  EmailPort,
 } from '@admin-kit/core'
 
 /** Better Auth schema keys of the two models. `schema` options are keyed by them. */
@@ -73,6 +74,13 @@ export type FeatureRateLimit = {
 type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string> }
 
 export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> = {
+  /**
+   * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
+   * from `@niway/admin-kit/providers/email`. Feature hooks have no event id and
+   * are not retried, so no default idempotency key is added; pass one yourself
+   * if a send must not repeat. @experimental
+   */
+  email?: EmailPort
   /** The flags the app knows. The backend stores state only for these keys. */
   registry: R
   /** Renames the models and their columns, Better Auth's `modelName` / `fields` convention. */

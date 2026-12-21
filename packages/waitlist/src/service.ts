@@ -3,6 +3,7 @@ import {
   type Filter,
   type AdditionalFields,
   type EntryHookContext,
+  type EmailPort,
   type HostAdapter,
   type HostUser,
   type RecordStore,
@@ -99,6 +100,8 @@ const RETRYABLE_IN: Record<string, readonly AnyEntry['status'][]> = {
 
 export type ServiceConfig<Ctx> = {
   host: HostAdapter<Ctx>
+  /** Handed to hooks and actions as `ctx.email`. @experimental */
+  email?: EmailPort
   hooks: WaitlistHooks<AnyEntry>
   actions: AdminAction<AnyEntry>[]
   /** The declared `additionalFields`: the only columns `ctx.patch()` may write. */
@@ -123,12 +126,14 @@ export function createWaitlistService<Ctx>({
   requireVerifiedEmail = true,
   statusTokenExpiresIn = DEFAULT_STATUS_TOKEN_EXPIRES_IN,
   fields = {},
+  email: emailPort,
 }: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, WAITLIST_MODEL)
   /** The context a hook or action gets for one entry; `patch` writes back to that entry. */
   const hookCtx = (ctx: Ctx, entryId: string): EntryHookContext => ({
     request: host.request(ctx),
     logger: host.logger(ctx),
+    ...(emailPort ? { email: emailPort } : {}),
     patch: async (values) => {
       const update = validatePatch(fields, values)
       if (Object.keys(update).length === 0) return

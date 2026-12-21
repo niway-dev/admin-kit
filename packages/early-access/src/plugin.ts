@@ -91,6 +91,7 @@ export const earlyAccess = <
     options.access ?? options.isAdmin ?? (betterAuthAdminCheck(options.adminRoles) as never)
   const service = createEarlyAccessService<BetterAuthCtx>({
     host: betterAuthHost,
+    email: options.email,
     features,
     autoApprove: options.autoApprove as never,
     requireVerifiedEmail: options.requireVerifiedEmail !== false,

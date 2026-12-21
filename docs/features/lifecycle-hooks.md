@@ -34,6 +34,9 @@ back to their entry with `ctx.patch()`.
   occurrence of the same hook on the same entry.
 - **Retry window:** a hook is retried only while the entry is in the status the hook announced.
 - **`ctx.patch()`:** writes declared `additionalFields` only; kit columns and unknown names throw.
+- **`ctx.email`** (experimental): the add-on's `email` provider, or undefined. In a lifecycle hook
+  the n-th message without a key gets `event.id` (first) or `<event.id>:<n>` as `idempotencyKey`,
+  so a retry must build the same messages in the same order. Feature-flag hooks get no default key.
 
 ## Decisions
 
