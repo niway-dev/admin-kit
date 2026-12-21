@@ -1,7 +1,7 @@
 ---
 title: Licensing and distribution
 description: Apache-2.0 license, public repository, public npm with provenance, trademark policy.
-lastVerified: 2026-12-20
+lastVerified: 2026-12-21
 paths:
   - LICENSE
   - SECURITY.md
@@ -46,6 +46,13 @@ secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1,
 
 ## Decisions
 
+- **CI publishes through npm trusted publishing, with no stored npm token:** the `publish` job of
+  `release.yml` proves with a GitHub OIDC token that it is that workflow in the `release`
+  environment, on Node 24 (npm 11.5.1+). The token route failed three times with a 404 on the
+  upload and then asked for a one-time password; making it work needed a token that bypasses 2FA,
+  which the owner uses in no other flow. npm only trusts a publisher for a package that already
+  exists, so the very first version is published once by hand with 2FA. _Rejected:_ a 2FA-bypass
+  granular token kept as `NPM_TOKEN`.
 - **Apache-2.0, not AGPL-3.0-only:** Rumik (`niway-dev/rumik-workspace`, an MIT open-source core) will
   consume `niway-admin-kit`, and an MIT core importing an AGPL library passes the AGPL obligations
   to every Rumik self-hoster. The old reason for AGPL, that Kaipu is AGPL, does not require it: an

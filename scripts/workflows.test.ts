@@ -104,6 +104,15 @@ describe('release.yml', () => {
     expect(text).toMatch(/bun pm pack/)
   })
 
+  it('publishes through trusted publishing, with no stored npm token', () => {
+    const text = readFileSync(join(DIR, 'release.yml'), 'utf8')
+    expect(text).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN/)
+    // npm 11.5.1+ speaks OIDC; Node 24 is the first line that ships it.
+    const [, publish] = publishers[0] ?? []
+    const setup = (publish?.steps ?? []).find((s) => s.uses?.startsWith('actions/setup-node@'))
+    expect(Number(setup?.with?.['node-version'])).toBeGreaterThanOrEqual(24)
+  })
+
   it('gates the publishing job behind an environment', () => {
     expect(publishers[0]?.[1].environment).toBeTruthy()
   })
