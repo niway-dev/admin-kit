@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/niway-dev/admin-kit/compare/v1.1.0...v1.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **release:** publish through npm trusted publishing instead of a stored token ([#70](https://github.com/niway-dev/admin-kit/issues/70)) ([0789c2c](https://github.com/niway-dev/admin-kit/commit/0789c2c756e7169e866b9c08ab2ec9345fc2b977))
+
 ## [1.1.0](https://github.com/niway-dev/admin-kit/compare/v1.0.1...v1.1.0) (2026-12-21)
 
 
