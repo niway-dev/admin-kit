@@ -39,6 +39,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./adapters/cloudflare-access": {
+      "types": "./dist/adapters-cloudflare-access.d.ts",
+      "default": "./dist/adapters-cloudflare-access.js"
+    },
     "./providers/captcha": {
       "types": "./dist/providers-captcha.d.ts",
       "default": "./dist/providers-captcha.js"

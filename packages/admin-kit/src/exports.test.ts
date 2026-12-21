@@ -35,6 +35,7 @@ describe('published package exports', () => {
       './early-access',
       './features',
       './client',
+      './adapters/cloudflare-access',
       './providers/captcha',
       './providers/email',
       './react',
