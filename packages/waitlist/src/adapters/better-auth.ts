@@ -2,12 +2,8 @@ import {
   type AccessConfig,
   type AdditionalFields,
   type AdminCheck,
-  type BetterAuthCtx,
   type CaptchaPort,
   type IdentityPort,
-  betterAuthHost,
-  fromAuthContext,
-  warnUnsafeRateLimitConfig,
   withIdentity,
 } from '@admin-kit/core'
 import {
@@ -15,6 +11,10 @@ import {
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
   betterAuthRuntime,
+  type BetterAuthCtx,
+  betterAuthHost,
+  fromAuthContext,
+  warnUnsafeRateLimitConfig,
 } from '@admin-kit/core/adapters/better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'

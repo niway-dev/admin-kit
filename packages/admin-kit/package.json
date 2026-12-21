@@ -39,6 +39,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./adapters/better-auth": {
+      "types": "./dist/adapters-better-auth.d.ts",
+      "default": "./dist/adapters-better-auth.js"
+    },
     "./adapters/cloudflare-access": {
       "types": "./dist/adapters-cloudflare-access.d.ts",
       "default": "./dist/adapters-cloudflare-access.js"
@@ -108,6 +112,9 @@
     "react-dom": "catalog:"
   },
   "peerDependenciesMeta": {
+    "better-auth": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

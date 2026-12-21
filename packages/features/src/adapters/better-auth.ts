@@ -1,16 +1,12 @@
-import {
-  type AccessConfig,
-  type AddonDefinition,
-  type AdminCheck,
-  type BetterAuthCtx,
-  betterAuthHost,
-  fromAuthContext,
-  warnUnsafeRateLimitConfig,
-} from '@admin-kit/core'
+import { type AccessConfig, type AddonDefinition, type AdminCheck } from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
   betterAuthRouteRunner,
   betterAuthRuntime,
+  type BetterAuthCtx,
+  betterAuthHost,
+  fromAuthContext,
+  warnUnsafeRateLimitConfig,
 } from '@admin-kit/core/adapters/better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'

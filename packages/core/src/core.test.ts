@@ -22,7 +22,11 @@ import {
   runEntryHook,
   sanitizeHookError,
 } from './hooks'
-import { toApiError, UNSAFE_RATE_LIMIT_WARNING, warnUnsafeRateLimitConfig } from './better-auth'
+import {
+  toApiError,
+  UNSAFE_RATE_LIMIT_WARNING,
+  warnUnsafeRateLimitConfig,
+} from './adapters/better-auth-host'
 import { KitError, requireAdmin, roleAdminCheck, type HostAdapter, type HostUser } from './host'
 import { policies } from './policies'
 import { canTransition } from './lifecycle'

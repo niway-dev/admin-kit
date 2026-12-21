@@ -1,4 +1,5 @@
-import type { BetterAuthCtx, IdentityPort } from '@admin-kit/core'
+import type { IdentityPort } from '@admin-kit/core'
+import type { BetterAuthCtx } from '@admin-kit/core/adapters/better-auth'
 import { testCaptcha } from '@admin-kit/core/providers/captcha'
 import { describe, expect, it } from 'vitest'
 import { waitlist } from './plugin'

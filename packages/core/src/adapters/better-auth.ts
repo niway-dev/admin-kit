@@ -2,8 +2,13 @@
  * The Better Auth adapters for the kit's ports, and `toBetterAuthPlugin`, which
  * mounts a host-neutral add-on definition as a Better Auth plugin.
  *
+ * This module and `./better-auth-host` are the only core files that import
+ * `better-auth`; the core root does not re-export them, so a host without
+ * Better Auth installed can load `@admin-kit/core`.
+ *
  * @experimental The port adapters are new. `betterAuthHost` and the other
- * names re-exported from `../better-auth` are unchanged.
+ * names re-exported from `./better-auth-host` keep their behaviour; they moved
+ * here from the core root.
  */
 
 import type { BetterAuthPlugin } from 'better-auth'
@@ -15,7 +20,7 @@ import {
   fromEndpoint,
   toApiError,
   type BetterAuthCtx,
-} from '../better-auth'
+} from './better-auth-host'
 import type { AdminCheck } from '../host'
 import { assertValidAccess, isAccessConfig, type AccessConfig } from '../policies'
 import type {
@@ -33,7 +38,7 @@ import type {
 } from '../ports'
 import { executeRoute } from '../router'
 
-export * from '../better-auth'
+export * from './better-auth-host'
 
 /**
  * The Better Auth session as an identity port, with directory lookups over
