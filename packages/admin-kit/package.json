@@ -96,7 +96,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@stylexjs/stylex": "^0.19.1",
+    "@stylexjs/stylex": "^0.19.2",
     "diff": "^8.0.4",
     "magicast": "^0.5.5",
     "zod": "catalog:"
@@ -124,7 +124,7 @@
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "lightningcss": "^1.33.0",
-    "lucide-react": "^1.55.0",
+    "lucide-react": "^1.94.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tsdown": "catalog:"
