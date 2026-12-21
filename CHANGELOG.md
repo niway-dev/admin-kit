@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/niway-dev/admin-kit/compare/v1.0.0...v1.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **release:** pass ./tarball/*.tgz to npm publish so npm treats it as a local file ([#66](https://github.com/niway-dev/admin-kit/issues/66)) ([1ca41b1](https://github.com/niway-dev/admin-kit/commit/1ca41b18d9e99b8093aacd7fa901478ca0aa677c))
+
 ## 1.0.0 (2026-12-21)
 
 
