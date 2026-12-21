@@ -112,10 +112,23 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   reached any other way, and the kit cannot check that.
 - **An Access user is authenticated, not an admin.** Admin comes from an access policy or an
   explicit `mapUser`, so evaluation stays explicit and fails closed.
+- **The waitlist is a definition; `waitlist()` is its Better Auth adapter.**
+  `waitlistDefinition({ host, ... })` (`packages/waitlist/src/definition.ts`) holds the models,
+  the twelve routes, the input schemas and the `userSignedUp` trigger, with no Better Auth
+  import. `waitlist()` (`packages/waitlist/src/adapters/better-auth.ts`) writes one
+  `createAuthEndpoint` per route, with the literal path and the definition's zod schema, and runs
+  each through `executeRoute`; at startup it checks every endpoint's path and method against its
+  route. `/waitlist/status` stays `public` and reads the user only when there is no token, so a
+  token request never touches the session.
+  _Rejected:_ `toBetterAuthPlugin(definition)`, which the spec named: its endpoints are loosely
+  typed, so `authClient.waitlist.*` would lose its method names and body types.
+- **`waitlist()` takes `identity` and `captcha` (experimental).** Both default to the old
+  behaviour: the Better Auth session, and no kit captcha. With Better Auth's `captcha()` plugin
+  in front, pass `betterAuthCaptchaPassthrough()` or nothing, never a second verifier.
 
 ## Gotchas
 
 - On Better Auth the captcha token must come in the header: Better Auth's body schema drops
   unknown keys before the handler, so a body `captchaToken` never reaches the runner.
-- `toBetterAuthPlugin` returns loosely typed endpoints; the stable plugins keep their own typed
-  endpoints until each add-on moves onto its definition.
+- `toBetterAuthPlugin` returns loosely typed endpoints, so the stable plugins write their own
+  typed endpoints over their definitions (the waitlist does; early access and features follow).

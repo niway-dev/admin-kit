@@ -118,10 +118,9 @@ const identity = composeIdentity([
 
 The Access user is signed in, not an admin. Grant admin with a policy, for example
 `policies.emailDomains(['example.com'])`, or with `mapUser(claims)`. Its `id` is the token's `sub`,
-which is not the Better Auth user id of the same person. The published `waitlist()`,
-`earlyAccess()` and `features()` plugins do not take an `identity` yet. The experimental route
-adapter does (`toBetterAuthPlugin(definition, { identity })`), and it becomes public with the Better
-Auth adapter subpath.
+which is not the Better Auth user id of the same person. `waitlist({ identity })` takes it as an
+experimental option; without it the waitlist keeps reading the Better Auth session.
+`earlyAccess()` and `features()` do not take an `identity` yet.
 
 ## Kaipu's allowlist
 

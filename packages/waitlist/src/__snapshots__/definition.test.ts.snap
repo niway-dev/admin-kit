@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`waitlistDefinition without Better Auth > describes its model and the same twelve routes the plugin mounts 1`] = `
+[
+  "POST /waitlist/join public",
+  "GET /waitlist/status public",
+  "GET /waitlist/fields public",
+  "GET /waitlist/config admin",
+  "GET /waitlist/list admin",
+  "GET /waitlist/stats admin",
+  "POST /waitlist/approve admin",
+  "POST /waitlist/reject admin",
+  "POST /waitlist/bulk-approve admin",
+  "POST /waitlist/bulk-reject admin",
+  "POST /waitlist/run-action admin",
+  "POST /waitlist/retry-hook admin",
+]
+`;
