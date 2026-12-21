@@ -27,13 +27,25 @@
       "types": "./dist/waitlist.d.ts",
       "default": "./dist/waitlist.js"
     },
+    "./waitlist/definition": {
+      "types": "./dist/waitlist-definition.d.ts",
+      "default": "./dist/waitlist-definition.js"
+    },
     "./early-access": {
       "types": "./dist/early-access.d.ts",
       "default": "./dist/early-access.js"
     },
+    "./early-access/definition": {
+      "types": "./dist/early-access-definition.d.ts",
+      "default": "./dist/early-access-definition.js"
+    },
     "./features": {
       "types": "./dist/features.d.ts",
       "default": "./dist/features.js"
+    },
+    "./features/definition": {
+      "types": "./dist/features-definition.d.ts",
+      "default": "./dist/features-definition.js"
     },
     "./client": {
       "types": "./dist/client.d.ts",
@@ -46,6 +58,14 @@
     "./adapters/cloudflare-access": {
       "types": "./dist/adapters-cloudflare-access.d.ts",
       "default": "./dist/adapters-cloudflare-access.js"
+    },
+    "./adapters/drizzle": {
+      "types": "./dist/adapters-drizzle.d.ts",
+      "default": "./dist/adapters-drizzle.js"
+    },
+    "./adapters/hono": {
+      "types": "./dist/adapters-hono.d.ts",
+      "default": "./dist/adapters-hono.js"
     },
     "./providers/captcha": {
       "types": "./dist/providers-captcha.d.ts",
@@ -94,12 +114,15 @@
     "@babel/plugin-syntax-typescript": "^7.29.0",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
+    "@libsql/client": "catalog:",
     "@stylexjs/babel-plugin": "^0.19.1",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.2.0",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:",
     "lightningcss": "^1.33.0",
     "lucide-react": "^1.55.0",
     "react": "catalog:",
@@ -108,11 +131,19 @@
   },
   "peerDependencies": {
     "better-auth": "catalog:",
+    "drizzle-orm": ">=0.44.0 <0.46.0",
+    "hono": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "peerDependenciesMeta": {
     "better-auth": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "hono": {
       "optional": true
     },
     "react": {

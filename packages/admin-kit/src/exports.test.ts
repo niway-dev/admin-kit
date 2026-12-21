@@ -27,20 +27,29 @@ function targets(value: string | Record<string, string>): string[] {
 const subpaths = Object.keys(pkg.exports).filter((key) => key !== './package.json')
 const codeSubpaths = subpaths.filter((key) => !key.endsWith('.css'))
 
-// Better Auth is an optional peer: a host on another stack (a Cloudflare
-// Worker behind Access, say) installs none of it. A resolve hook makes every
-// `better-auth` import fail, as it would there, and each subpath is sorted
-// into "loads" or "needs Better Auth". A new subpath has to pick a side.
+// Better Auth, Hono and Drizzle are optional peers: a host installs only the
+// ones it uses. A resolve hook makes the others unresolvable, as they would be
+// there, and every subpath must load with just the peers listed here. A new
+// subpath has to declare what it needs.
 // `module.register` needs Node 20.6 or later to run these tests; the
 // published package itself still supports every Node 20.
-const needsBetterAuth = ['./waitlist', './early-access', './features', './adapters/better-auth']
-const withoutBetterAuth = (specifier: string) => {
-  const hook = `export async function resolve(s, c, next) {
-    if (s === 'better-auth' || s.startsWith('better-auth/')) {
-      throw Object.assign(new Error('better-auth is not installed: ' + s), { code: 'ERR_MODULE_NOT_FOUND' })
-    }
-    return next(s, c)
-  }`
+const OPTIONAL_PEERS = ['better-auth', 'hono', 'drizzle-orm']
+const needs: Record<string, string[]> = {
+  './waitlist': ['better-auth'],
+  './early-access': ['better-auth'],
+  './features': ['better-auth'],
+  './adapters/better-auth': ['better-auth'],
+  './adapters/hono': ['hono'],
+  './adapters/drizzle': ['drizzle-orm'],
+}
+const loadWithout = (specifier: string, blocked: string[]) => {
+  const hook = `const blocked = ${JSON.stringify(blocked)}
+    export async function resolve(s, c, next) {
+      if (blocked.some((name) => s === name || s.startsWith(name + '/'))) {
+        throw Object.assign(new Error(s + ' is not installed'), { code: 'ERR_MODULE_NOT_FOUND' })
+      }
+      return next(s, c)
+    }`
   const register = `import { register } from 'node:module'; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`)})`
   return execFileSync(
     'node',
@@ -60,11 +69,16 @@ describe('published package exports', () => {
     expect(subpaths).toEqual([
       '.',
       './waitlist',
+      './waitlist/definition',
       './early-access',
+      './early-access/definition',
       './features',
+      './features/definition',
       './client',
       './adapters/better-auth',
       './adapters/cloudflare-access',
+      './adapters/drizzle',
+      './adapters/hono',
       './providers/captcha',
       './providers/email',
       './react',
@@ -108,11 +122,61 @@ describe('published package exports', () => {
     expect(Number(out.trim())).toBeGreaterThan(0)
   })
 
-  it.each(codeSubpaths)('loads %s without better-auth only when it does not need it', (subpath) => {
-    const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
-    const out = withoutBetterAuth(specifier)
-    if (needsBetterAuth.includes(subpath)) expect(out).toMatch(/better-auth is not installed/)
-    else expect(out).toBe('loaded')
+  // Up to two Node processes per case, so it gets the spawn budget the pack test has.
+  it.each(codeSubpaths)(
+    'loads %s with only the optional peers it declares',
+    { timeout: 30_000 },
+    (subpath) => {
+      const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
+      const own = needs[subpath] ?? []
+      expect(
+        loadWithout(
+          specifier,
+          OPTIONAL_PEERS.filter((name) => !own.includes(name)),
+        ),
+      ).toBe('loaded')
+      // And it really needs what it declares: without it, it does not load.
+      for (const name of own) expect(loadWithout(specifier, [name])).toMatch(/is not installed/)
+    },
+  )
+
+  it('lets oxlint import each optional peer only from its own adapter', () => {
+    expect(OPTIONAL_PEERS.toSorted()).toEqual(
+      Object.keys(pkg.peerDependencies)
+        .filter((name) => !name.startsWith('react'))
+        .toSorted(),
+    )
+    type Override = { files: string[]; rules: Record<string, unknown> }
+    const config = JSON.parse(readFileSync(join(repoRoot, '.oxlintrc.json'), 'utf8')) as {
+      overrides: Override[]
+    }
+    const restricted = (override: Override) => {
+      const rule = override.rules['no-restricted-imports']
+      if (!Array.isArray(rule)) return null
+      const { patterns } = rule[1] as { patterns: { regex: string }[] }
+      return patterns.map(({ regex }) => /^\^([\w-]+)/.exec(regex)![1]).toSorted()
+    }
+    const blocks = config.overrides.filter((override) => restricted(override))
+    // The source block restricts every peer; each adapter block lifts only its own.
+    const owners = ['', ...OPTIONAL_PEERS]
+    expect(blocks).toHaveLength(owners.length)
+    for (const owner of owners) {
+      const stem = owner.replace('-orm', '')
+      const block = owner
+        ? blocks.find((b) => b.files.some((glob) => glob.includes(`adapters/${stem}`)))
+        : blocks.find((b) => b.files.includes('packages/core/src/**'))
+      expect(block, owner || 'source block').toBeDefined()
+      expect(restricted(block!), owner || 'source block').toEqual(
+        OPTIONAL_PEERS.filter((name) => name !== owner).toSorted(),
+      )
+    }
+  })
+
+  it('declares the same drizzle-orm range in core and the published package', () => {
+    const core = JSON.parse(readFileSync(join(repoRoot, 'packages/core/package.json'), 'utf8')) as {
+      peerDependencies: Record<string, string>
+    }
+    expect(core.peerDependencies['drizzle-orm']).toBe(pkg.peerDependencies['drizzle-orm'])
   })
 
   it('marks every peer dependency optional', () => {
