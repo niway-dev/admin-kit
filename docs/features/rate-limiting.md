@@ -57,7 +57,9 @@ resource (the email, the user and feature), never on the caller's IP.
   startup warning all say what the limiter needs. _Rejected:_ a hard startup error: it would break
   development and hosts whose edge already strips the header.
 - **Challenges (captcha) belong to the host**, through Better Auth's `captcha` plugin with the
-  kit's public paths in its `endpoints`.
+  kit's public paths in its `endpoints`. `<WaitlistForm />` sends the token in the header that
+  plugin reads; the kit's own captcha providers are in the
+  [provider ports](./provider-ports.md) feature.
 - Reopen when Better Auth lets a rule supply its own key, when a host reports abuse that
   idempotency and the limiter did not stop, or when a second host adapter has no rule hook.
 

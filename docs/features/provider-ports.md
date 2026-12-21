@@ -9,6 +9,8 @@ paths:
   - packages/core/src/adapters/better-auth.ts
   - packages/core/src/host.ts
   - packages/core/src/providers/email/
+  - packages/core/src/providers/captcha/
+  - packages/ui/src/components/waitlist-form.tsx
 ---
 
 ## What it does
@@ -85,6 +87,17 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   any `{ sendMail }` transport, so the package never depends on Nodemailer or an SDK. Every
   provider gives up after `timeoutMs` (default 10 s), because hooks run inside the request that
   caused the transition; a timed-out Cloudflare or SMTP send is not cancelled and may still arrive.
+
+- **The join form carries the token; the host verifies it.** `<WaitlistForm />` takes a
+  `captchaToken` or a `renderCaptcha` slot and sends the token in `x-captcha-response`, the header
+  Better Auth's `captcha()` plugin and the kit's providers both read, so one form works with
+  either. `turnstileCaptcha` has no header option for that reason; a custom provider that sets
+  another `headerName` needs its own client call (`join(body, { headers })`). The kit ships no widget script. The form forgets a token after each submit because
+  Turnstile tokens are single-use. _Rejected:_ bundling a Turnstile widget: it ties the UI package
+  to one vendor's script.
+- **Turnstile fails closed and checks what the host pins.** A network error, a timeout, a 5xx or
+  an unreadable answer is `siteverify-unavailable`, never a pass; `expectedHostname` and
+  `expectedAction` refuse tokens minted for another site or widget.
 
 ## Gotchas
 

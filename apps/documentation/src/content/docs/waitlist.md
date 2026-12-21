@@ -293,6 +293,34 @@ whatever addresses a stranger types. Keep it a double opt-in confirmation, never
   Better Auth's limiter only runs when the host enables it (`rateLimit: { enabled: true }`, on by
   default in production).
 - **Email normalization:** trimmed and lowercased. `+tags` and dots are kept on purpose.
+- **Captcha:** see below.
+
+### Captcha (experimental)
+
+The server side is Better Auth's `captcha()` plugin with `/waitlist/join` in its `endpoints`. It
+reads the token from the `x-captcha-response` header. `<WaitlistForm />` sends that header when you
+give it a token, either from a widget you render or from the page:
+
+```tsx
+import { Turnstile } from '@marsidev/react-turnstile' // any widget works; the kit ships none
+
+<WaitlistForm
+  renderCaptcha={({ onToken, attempt }) => (
+    <Turnstile key={attempt} siteKey={SITE_KEY} onSuccess={onToken} onExpire={() => onToken(null)} />
+  )}
+/>
+```
+
+Tokens are single-use, so after every submit the form forgets the token and bumps `attempt`; using
+it as the widget's `key` gets a fresh challenge. Submitting without a token shows an error and
+sends nothing. A token you pass as `captchaToken` is not forgotten by the form, so give it a new one
+after each submit. With your own client, pass it as `client.waitlist.join(body, { captchaToken })`.
+
+`@niway/admin-kit/providers/captcha` has `turnstileCaptcha({ secretKey })`, which verifies tokens
+with `fetch` only and fails closed, plus `betterAuthCaptchaPassthrough()` and `testCaptcha()`.
+They plug into add-ons built on the experimental route definitions; the `waitlist()` plugin keeps
+using Better Auth's `captcha()` until it moves onto its definition. When both are present, use the
+passthrough so a token is never verified twice.
 
 `position` is the order people joined (max position + 1). Two simultaneous joins can get the same
 number, so treat it as informational, not as a unique key.

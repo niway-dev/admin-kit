@@ -117,6 +117,89 @@ describe('WaitlistForm', () => {
     const { container } = render(<WaitlistForm client={{}} />)
     expect(container.textContent).toBe('')
   })
+
+  it('sends the widget token in the header and asks for a fresh one after each submit', async () => {
+    const waitlist = waitlistApi()
+    const attempts: number[] = []
+    render(
+      <WaitlistForm
+        client={{ waitlist }}
+        renderCaptcha={({ onToken, attempt }) => {
+          attempts.push(attempt)
+          return (
+            <button type="button" onClick={() => onToken(`token-${attempt}`)}>
+              Solve
+            </button>
+          )
+        }}
+      />,
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await userEvent.type(screen.getByLabelText('Company'), 'X')
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    expect(await screen.findByText('Complete the verification first.')).toBeTruthy()
+    expect(waitlist.join).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    expect(screen.queryByText('Complete the verification first.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    await waitFor(() => expect(waitlist.join).toHaveBeenCalledTimes(1))
+    expect(waitlist.join.mock.calls[0]![1]).toEqual({ captchaToken: 'token-0' })
+    await waitFor(() => expect(attempts.at(-1)).toBe(1))
+
+    // The spent token is gone: a second submit asks for a new one first.
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    expect(await screen.findByText('Complete the verification first.')).toBeTruthy()
+    expect(waitlist.join).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    await waitFor(() => expect(waitlist.join).toHaveBeenCalledTimes(2))
+    expect(waitlist.join.mock.calls[1]![1]).toEqual({ captchaToken: 'token-1' })
+  })
+
+  it('sends a token the page passes in, before a widget token', async () => {
+    const waitlist = waitlistApi()
+    render(
+      <WaitlistForm
+        client={{ waitlist }}
+        captchaToken="from-page"
+        renderCaptcha={({ onToken }) => (
+          <button type="button" onClick={() => onToken('from-widget')}>
+            Solve
+          </button>
+        )}
+      />,
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await userEvent.type(screen.getByLabelText('Company'), 'X')
+    await userEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    await waitFor(() =>
+      expect(waitlist.join.mock.calls[0]![1]).toEqual({ captchaToken: 'from-page' }),
+    )
+  })
+
+  it('treats an empty page token as none and uses the widget token', async () => {
+    const waitlist = waitlistApi()
+    render(
+      <WaitlistForm
+        client={{ waitlist }}
+        captchaToken=""
+        renderCaptcha={({ onToken }) => (
+          <button type="button" onClick={() => onToken('from-widget')}>
+            Solve
+          </button>
+        )}
+      />,
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await userEvent.type(screen.getByLabelText('Company'), 'X')
+    await userEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    await waitFor(() =>
+      expect(waitlist.join.mock.calls[0]![1]).toEqual({ captchaToken: 'from-widget' }),
+    )
+  })
 })
 
 // The button only calls `status` and `request`, so the double implements just those.
