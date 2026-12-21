@@ -9,24 +9,26 @@ name: Publish to npm 📦
 # Shape (ADR 0201): `verify` (read-only, runs the repository code) checks who
 # pushed the tag, builds the package and packs it with `bun pm pack`, which
 # resolves the `catalog:` ranges that `npm pack` would leave in the published
-# manifest. `publish` (OIDC and npm token, runs NO repository code) ships that
+# manifest. `publish` (OIDC only, runs NO repository code) ships that
 # very tarball. `record` appends the tarball's checksum to the GitHub Release.
 #
-# Provenance: `npm publish --provenance` signs a statement that this workflow
-# run built the tarball; npm shows it on the package page. It needs the
-# `id-token: write` permission, which only the `publish` job holds.
+# Authentication: npm trusted publishing. The `publish` job proves with a
+# GitHub OIDC token that it is this workflow in the `release` environment, and
+# npm accepts it for `niway-admin-kit`. No npm token is stored anywhere. It
+# needs npm 11.5.1 or later, hence Node 24, and the `id-token: write`
+# permission, which only the `publish` job holds. The same token signs the
+# provenance statement npm shows on the package page.
 #
 # One-time setup by the owner (not configurable from code):
 #   1. Repository variable RELEASE_ACTOR = the release App's bot login, e.g.
 #      `niway-release[bot]` (ADR 0202). `verify` prints `github.actor` on
 #      every run, so a mismatch on the first release names the right value.
-#   2. npm: create a granular token that can publish `niway-admin-kit`
-#      (with Bypass 2FA enabled); store it as the secret `NPM_TOKEN`
-#      of the GitHub environment `release`.
-#   3. After the first release exists on npm, switch to trusted publishing
-#      (npmjs.com > package > Settings > Trusted publisher: this repository,
-#      workflow `release.yml`, environment `release`) and delete `NPM_TOKEN`
-#      and the `NODE_AUTH_TOKEN` line below.
+#   2. npm needs the package to exist before it trusts a publisher, so the
+#      owner publishes once by hand, with 2FA (a placeholder version is fine).
+#   3. npmjs.com > `niway-admin-kit` > Settings > Trusted publisher: GitHub
+#      Actions, organization `niway-dev`, repository `admin-kit`, workflow
+#      `release.yml`, environment `release`. Then, under Publishing access,
+#      require 2FA and disallow tokens: only this workflow can publish.
 #   4. Settings > Environments > `release`: restrict "Deployment branches and
 #      tags" to `v*`; on a plan that allows it, add Required reviewers.
 #   5. Settings > Rules > Rulesets: a TAG ruleset on `v*` that restricts
@@ -149,10 +151,10 @@ jobs:
           path: tarball
 
       # npm publishes. No checkout and no install: no repository or dependency
-      # code runs while the token can publish.
+      # code runs while the job can publish. Node 24 ships the npm that speaks OIDC.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
 
       - name: Show what ships
@@ -162,8 +164,6 @@ jobs:
       # a GitHub `owner/repo` shorthand and tries to git-clone it.
       - name: Publish with provenance
         run: npm publish ./tarball/*.tgz --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # Appends the checksum to the release notes, so a reader can compare what npm
   # serves (`dist.integrity`) with what this run verified. Runs after publish:
