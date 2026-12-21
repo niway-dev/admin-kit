@@ -156,10 +156,12 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Show what ships
-        run: tar -tzf tarball/*.tgz
+        run: tar -tzf ./tarball/*.tgz
 
+      # Leading `./` is required: without it npm parses `tarball/<file>.tgz` as
+      # a GitHub `owner/repo` shorthand and tries to git-clone it.
       - name: Publish with provenance
-        run: npm publish tarball/*.tgz --provenance --access public
+        run: npm publish ./tarball/*.tgz --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 

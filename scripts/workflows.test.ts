@@ -99,7 +99,8 @@ describe('release.yml', () => {
   it('publishes to public npm with provenance, from the verified tarball', () => {
     const text = readFileSync(join(DIR, 'release.yml'), 'utf8')
     expect(text).toMatch(/registry\.npmjs\.org/)
-    expect(text).toMatch(/npm publish tarball\/\*\.tgz --provenance --access public/)
+    // Leading `./` keeps npm from parsing `tarball/<file>.tgz` as a GitHub repo shorthand.
+    expect(text).toMatch(/npm publish \.\/tarball\/\*\.tgz --provenance --access public/)
     expect(text).toMatch(/bun pm pack/)
   })
 
