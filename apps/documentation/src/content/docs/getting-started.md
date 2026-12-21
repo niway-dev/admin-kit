@@ -11,7 +11,7 @@ description: Install @niway/admin-kit from public npm and check the entry points
 bun add @niway/admin-kit better-auth react react-dom
 ```
 
-All three peers are optional. `better-auth` is the first supported host: the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth` need it, and every other entry point loads without it. `react` and `react-dom` are only needed for `/react` and `/admin`.
+Every peer is optional. `better-auth` is the first supported host: the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth` need it. `react` and `react-dom` are only needed for `/react` and `/admin`. To run the add-ons on Hono and Drizzle without Better Auth, see [Providers](/providers/).
 
 ### Or: an unreleased build from a tarball
 

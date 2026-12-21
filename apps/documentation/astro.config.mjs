@@ -19,6 +19,7 @@ export default defineConfig({
             { slug: 'index' },
             { slug: 'getting-started' },
             { slug: 'production-checklist' },
+            { slug: 'providers' },
             { slug: 'cli' },
           ],
         },

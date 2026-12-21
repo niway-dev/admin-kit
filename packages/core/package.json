@@ -8,6 +8,8 @@
     "./client": "./src/client.ts",
     "./adapters/better-auth": "./src/adapters/better-auth.ts",
     "./adapters/cloudflare-access": "./src/adapters/cloudflare-access.ts",
+    "./adapters/drizzle": "./src/adapters/drizzle.ts",
+    "./adapters/hono": "./src/adapters/hono.ts",
     "./providers/captcha": "./src/providers/captcha/index.ts",
     "./providers/email": "./src/providers/email/index.ts",
     "./testing": "./src/testing.ts",
@@ -20,10 +22,26 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@libsql/client": "catalog:",
     "@types/bun": "catalog:",
-    "better-auth": "catalog:"
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:"
   },
   "peerDependencies": {
-    "better-auth": "catalog:"
+    "better-auth": "catalog:",
+    "drizzle-orm": ">=0.44.0 <0.46.0",
+    "hono": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "better-auth": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
   }
 }

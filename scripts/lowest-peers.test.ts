@@ -7,11 +7,13 @@ describe('lowestOf', () => {
     expect(lowestOf('~19.0.0')).toBe('19.0.0')
     expect(lowestOf('>=2.1.0')).toBe('2.1.0')
     expect(lowestOf('3.4.5')).toBe('3.4.5')
+    expect(lowestOf('>=0.44.0 <0.46.0')).toBe('0.44.0')
   })
 
   it('refuses ranges it cannot read instead of guessing', () => {
     expect(() => lowestOf('^1.0.0 || ^2.0.0')).toThrow(/Unsupported/)
     expect(() => lowestOf('*')).toThrow(/Unsupported/)
+    expect(() => lowestOf('<1')).toThrow(/Unsupported/)
   })
 })
 

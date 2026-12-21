@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": { "correctness": "error", "suspicious": "warn" },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
   "ignorePatterns": [
     "apps/playground/src/routeTree.gen.ts",
     "examples/tanstack-start/src/routeTree.gen.ts"
@@ -21,7 +24,17 @@
               {
                 "regex": "^better-auth(/.*)?$",
                 "allowTypeImports": true,
-                "message": "Better Auth is an optional peer: import it only from adapters/better-auth*.ts, so a host without it can load the kit."
+                "message": "better-auth is an optional peer: import it only from adapters/better-auth*.ts, so a host without it can load the kit."
+              },
+              {
+                "regex": "^hono(/.*)?$",
+                "allowTypeImports": true,
+                "message": "hono is an optional peer: import it only from adapters/hono.ts, so a host without it can load the kit."
+              },
+              {
+                "regex": "^drizzle-orm(/.*)?$",
+                "allowTypeImports": true,
+                "message": "drizzle-orm is an optional peer: import it only from adapters/drizzle.ts, so a host without it can load the kit."
               }
             ]
           }
@@ -29,12 +42,76 @@
       }
     },
     {
-      "files": [
-        "packages/*/src/adapters/better-auth*.ts",
-        "packages/*/src/**/*.test.ts",
-        "packages/*/src/test-harness.ts"
-      ],
-      "rules": { "no-restricted-imports": "off" }
+      "files": ["packages/*/src/adapters/better-auth*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^hono(/.*)?$",
+                "allowTypeImports": true,
+                "message": "hono is an optional peer: import it only from adapters/hono.ts, so a host without it can load the kit."
+              },
+              {
+                "regex": "^drizzle-orm(/.*)?$",
+                "allowTypeImports": true,
+                "message": "drizzle-orm is an optional peer: import it only from adapters/drizzle.ts, so a host without it can load the kit."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/core/src/adapters/hono.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^better-auth(/.*)?$",
+                "allowTypeImports": true,
+                "message": "better-auth is an optional peer: import it only from adapters/better-auth*.ts, so a host without it can load the kit."
+              },
+              {
+                "regex": "^drizzle-orm(/.*)?$",
+                "allowTypeImports": true,
+                "message": "drizzle-orm is an optional peer: import it only from adapters/drizzle.ts, so a host without it can load the kit."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/core/src/adapters/drizzle.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^better-auth(/.*)?$",
+                "allowTypeImports": true,
+                "message": "better-auth is an optional peer: import it only from adapters/better-auth*.ts, so a host without it can load the kit."
+              },
+              {
+                "regex": "^hono(/.*)?$",
+                "allowTypeImports": true,
+                "message": "hono is an optional peer: import it only from adapters/hono.ts, so a host without it can load the kit."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/*/src/**/*.test.ts", "packages/*/src/test-harness.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
     }
   ]
 }

@@ -6,7 +6,8 @@
  *   bun scripts/lowest-peers.ts --print  # only print the resolved versions
  *
  * The peers are `catalog:` references, so the range lives in the root catalog.
- * Only simple `^x.y.z`, `~x.y.z`, `>=x.y.z` and exact ranges are understood;
+ * Only simple `^x.y.z`, `~x.y.z`, `>=x.y.z` (optionally with a `<` upper bound)
+ * and exact ranges are understood;
  * anything else throws instead of guessing. Used by lowest-peers.yml, which
  * then runs `bun install` (not frozen) so the whole workspace resolves them.
  * The rewrite is never committed.
@@ -19,8 +20,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The lowest version a simple range admits. */
 export function lowestOf(range: string): string {
-  const match = /^(?:\^|~|>=)?(\d+\.\d+\.\d+)$/.exec(range.trim())
-  if (!match?.[1]) throw new Error(`Unsupported range "${range}": only ^, ~, >= and exact.`)
+  const match =
+    /^(?:\^|~|>=)?(\d+\.\d+\.\d+)$/.exec(range.trim()) ??
+    /^>=(\d+\.\d+\.\d+) <\d+(?:\.\d+){0,2}$/.exec(range.trim())
+  if (!match?.[1])
+    throw new Error(
+      `Unsupported range "${range}": only ^, ~, >= (with an optional < bound) and exact.`,
+    )
   return match[1]
 }
 

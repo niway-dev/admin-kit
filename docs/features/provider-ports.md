@@ -8,6 +8,9 @@ paths:
   - packages/core/src/identity.ts
   - packages/core/src/adapters/better-auth.ts
   - packages/core/src/adapters/better-auth-host.ts
+  - packages/core/src/adapters/hono.ts
+  - packages/core/src/adapters/drizzle.ts
+  - packages/core/src/providers/rate-limit/
   - .oxlintrc.json
   - packages/core/src/adapters/cloudflare-access.ts
   - packages/core/src/host.ts
@@ -158,6 +161,45 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   as `BetterAuthClientPlugin` and erase at build.
   _Rejected:_ a gitignore-style `group: ["better-auth"]`: it matches any path segment, so it also
   flagged the relative `./adapters/better-auth` re-exports. The rule uses an anchored `regex`.
+- **The second host is Hono + Drizzle, and it proves the ports.** `createHonoAdapter` mounts the
+  definitions' routes on a Hono app and runs them through `executeRoute`; `honoHost` makes the
+  `HostAdapter` the definitions take from a store, an identity and a secret. `createDrizzleStore`
+  is the store port over Drizzle SQLite (D1, libSQL); `defineDrizzleSqliteTables` and
+  `sqliteMigrationSql` are the schema port, from the same model definitions. An end-to-end test
+  (`packages/admin-kit/src/hono-drizzle.test.ts`) runs join, captcha, rate limit, Access admin,
+  a failed hook, its retry, `ctx.patch` and email, and early access, with every `better-auth`
+  import made to throw.
+- **The add-ons have Better-Auth-free entry points.** `/waitlist/definition`,
+  `/early-access/definition` and `/features/definition` export the definition, model and service
+  without the plugin. Without them a Hono host would load Better Auth to reach
+  `waitlistDefinition`, because `/waitlist` re-exports the plugin.
+- **The store counts changed rows through `RETURNING`.** D1 reports `meta.changes`, libSQL
+  `rowsAffected` and better-sqlite3 `changes`; `RETURNING id` gives the compare-and-set one answer
+  on every SQLite driver.
+  _Rejected:_ reading each driver's count field.
+- **No foreign keys in the Drizzle schema.** Behind an external identity there is no `user` table
+  for `userId` to point at; references stay indexed columns. Migrations are the host's.
+- **Postgres is not supported yet.** The spec listed it for the store; the store uses only the
+  shared query builder, but the schema port is SQLite-only and nothing tests Postgres, so the
+  docs claim SQLite and D1 only.
+- **Each optional peer loads from its own adapter.** The oxlint rule restricts `hono` to
+  `adapters/hono.ts` and `drizzle-orm` to `adapters/drizzle.ts`, as it does Better Auth, and
+  `exports.test.ts` loads every subpath with only the optional peers it declares.
+- **`cloudflareRateLimit` cannot apply a route's `max` and `window`.** The Workers binding fixes
+  its limit in wrangler config; the adapter can pick a binding per route key instead, and takes
+  the binding's `period` so `Retry-After` matches it.
+- **The Hono adapter requires `application/json` on every POST.** Better Auth checks the origin of
+  cookie-authenticated POSTs; behind Access the identity also rides a cookie, so the adapter
+  refuses any other content type. A cross-site form cannot send JSON without a CORS preflight,
+  which closes cross-site requests without a list of trusted origins.
+- **A bad body fails after the rate limit, captcha and admin check.** The adapter swaps the
+  handler for one that throws, so a malformed POST answers the rate limit, captcha or auth error
+  first, and its own 400 only once those pass.
+  Better Auth validates its body schema first, so the two transports differ on this one case.
+- **`drizzle-orm` is a `>=0.44.0 <0.46.0` peer, not the catalog's `^0.45.4`.** A caret on a 0.x
+  version allows one minor, which would make hosts on 0.44 fail peer resolution even when they
+  never import the Drizzle adapter. The range covers exactly what is tested: the lowest-peers job
+  pins 0.44.0 and the lockfile runs 0.45. Widen it when a new minor passes the suite.
 
 ## Gotchas
 
@@ -166,4 +208,6 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - `toBetterAuthPlugin` returns loosely typed endpoints, so the stable plugins write their own
   typed endpoints over their definitions.
 - Outside Better Auth, call `wire(siblings)` on every installed definition before serving
-  requests, or features ignores early access.
+  requests, or features ignores early access. `createHonoAdapter` does it.
+- Drizzle drops a negative `limit`, and SQLite needs a LIMIT before an OFFSET, so the store pages
+  an offset-only query with `Number.MAX_SAFE_INTEGER`.
