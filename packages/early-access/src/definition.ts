@@ -143,6 +143,8 @@ export function earlyAccessDefinition<
         .map((name) => [name, body[name]]),
     )
 
+  const pastTense = { approve: 'approved', reject: 'rejected', revoke: 'revoked' } as const
+
   /** A single approve/reject/revoke: the entry must exist and be in a status the transition leaves. */
   const decideOne = async (
     ctx: Ctx,
@@ -159,7 +161,7 @@ export function earlyAccessDefinition<
       throw new KitError(
         'CONFLICT',
         'ENTRY_WRONG_STATUS',
-        `Entry is ${skipped.status}, so it cannot be ${transition}d`,
+        `Entry is ${skipped.status}, so it cannot be ${pastTense[transition]}`,
       )
     }
     const failure = result.hookFailures[0]
