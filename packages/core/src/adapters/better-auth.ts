@@ -26,6 +26,7 @@ import type {
   IdentityUserRef,
   KitRuntime,
   ModelDefinition,
+  RouteDefinition,
   SchemaOverrides,
   SchemaPort,
   StorePort,
@@ -33,14 +34,6 @@ import type {
 import { executeRoute } from '../router'
 
 export * from '../better-auth'
-
-function toUserRef(row: Record<string, unknown>): IdentityUserRef {
-  return {
-    id: String(row.id),
-    email: String(row.email),
-    name: typeof row.name === 'string' ? row.name : null,
-  }
-}
 
 /**
  * The Better Auth session as an identity port, with directory lookups over
@@ -51,28 +44,17 @@ function toUserRef(row: Record<string, unknown>): IdentityUserRef {
 export const betterAuthIdentity: IdentityPort<BetterAuthCtx> = {
   id: 'better-auth',
   getUser: (ctx, options) => betterAuthHost.getUser(ctx, options),
-  async findUserById(ctx, id) {
-    const row = await ctx.adapter.findOne<Record<string, unknown>>({
-      model: 'user',
-      where: [{ field: 'id', value: id }],
-    })
-    return row ? toUserRef(row) : null
-  },
-  async findUserByEmail(ctx, email) {
-    const row = await ctx.adapter.findOne<Record<string, unknown>>({
-      model: 'user',
-      where: [{ field: 'email', value: email }],
-    })
-    return row ? toUserRef(row) : null
-  },
-  async findUsersByIds(ctx, ids) {
-    if (ids.length === 0) return []
-    const rows = await ctx.adapter.findMany<Record<string, unknown>>({
-      model: 'user',
-      where: [{ field: 'id', operator: 'in', value: [...ids] }],
-    })
-    return rows.map(toUserRef)
-  },
+  // The host's queries (so the list limit matches), answered in the shape this
+  // port always had: id, email and name.
+  findUserById: async (ctx, id) => plainRef(await betterAuthHost.findUserById!(ctx, id)),
+  findUserByEmail: async (ctx, email) =>
+    plainRef(await betterAuthHost.findUserByEmail!(ctx, email)),
+  findUsersByIds: async (ctx, ids) =>
+    (await betterAuthHost.findUsersByIds!(ctx, ids)).map((ref) => plainRef(ref)!),
+}
+
+function plainRef(ref: IdentityUserRef | null): IdentityUserRef | null {
+  return ref ? { id: ref.id, email: ref.email, name: ref.name } : null
 }
 
 /** Better Auth's database adapter as a store port. @experimental */
@@ -165,7 +147,7 @@ export function toBetterAuthPlugin<const Id extends string>(
   definition: AddonDefinition<BetterAuthCtx> & { id: Id },
   options: ToBetterAuthPluginOptions = {},
 ) {
-  const runtime = betterAuthRuntime(options)
+  const run = betterAuthRouteRunner(betterAuthRuntime(options))
   const seen = new Set<string>()
   for (const route of definition.routes) {
     if (seen.has(route.id)) {
@@ -182,40 +164,14 @@ export function toBetterAuthPlugin<const Id extends string>(
         method: route.method,
         ...(route.input ? { [source]: route.input } : {}),
       }
-      const endpoint = createAuthEndpoint(
-        route.path,
-        endpointOptions as { method: 'POST' },
-        async (c) => {
-          try {
-            const raw = source === 'query' ? c.query : c.body
-            const output = await executeRoute(route, runtime, fromEndpoint(c), raw, {
-              inputValidated: true,
-              rateLimitHandled: true,
-            })
-            return c.json(output)
-          } catch (error) {
-            return toApiError(error)
-          }
-        },
+      const endpoint = createAuthEndpoint(route.path, endpointOptions as { method: 'POST' }, (c) =>
+        run(c, route, source === 'query' ? c.query : c.body, (output) => c.json(output)),
       )
       return [route.id, endpoint]
     }),
   )
 
-  const rateLimit =
-    options.rateLimit === false
-      ? []
-      : definition.routes.flatMap((route) =>
-          route.rateLimit
-            ? [
-                {
-                  pathMatcher: (path: string) => path === route.path,
-                  window: route.rateLimit.window,
-                  max: route.rateLimit.max,
-                },
-              ]
-            : [],
-        )
+  const rateLimit = options.rateLimit === false ? [] : betterAuthRateLimitRules(definition.routes)
 
   return {
     id: definition.id,
@@ -223,4 +179,72 @@ export function toBetterAuthPlugin<const Id extends string>(
     rateLimit,
     endpoints,
   }
+}
+
+type BetterAuthEndpointArg = Parameters<typeof fromEndpoint>[0]
+
+/**
+ * For plugins that write their own typed endpoints over a definition (so the
+ * Better Auth client keeps its method names and body types): runs one route
+ * with input Better Auth already validated and its limiter already applied,
+ * and turns a `KitError` into the HTTP error.
+ *
+ * @experimental
+ */
+export function betterAuthRouteRunner(runtime: KitRuntime<BetterAuthCtx>) {
+  return async <O, R>(
+    endpoint: BetterAuthEndpointArg,
+    route: RouteDefinition<BetterAuthCtx, any, O>,
+    input: unknown,
+    reply: (output: O) => R,
+  ): Promise<R> => {
+    try {
+      const output = await executeRoute(route, runtime, fromEndpoint(endpoint), input, {
+        inputValidated: true,
+        rateLimitHandled: true,
+      })
+      return reply(output)
+    } catch (error) {
+      return toApiError(error)
+    }
+  }
+}
+
+/** Each route limit as a rule for Better Auth's rate limiter. @experimental */
+export function betterAuthRateLimitRules(
+  routes: readonly RouteDefinition<BetterAuthCtx, any, any>[],
+) {
+  return routes.flatMap((route) =>
+    route.rateLimit
+      ? [
+          {
+            pathMatcher: (path: string) => path === route.path,
+            window: route.rateLimit.window,
+            max: route.rateLimit.max,
+          },
+        ]
+      : [],
+  )
+}
+
+/**
+ * Fails at startup unless the hand-written endpoints and the definition's
+ * routes are the same set, each with the same path and method. Which route a
+ * handler runs is left to the tests.
+ *
+ * @experimental
+ */
+export function assertEndpointsMatchRoutes<
+  E extends Record<string, { path: string; options: { method: unknown } }>,
+>(addonId: string, routes: readonly RouteDefinition<BetterAuthCtx, any, any>[], endpoints: E): E {
+  if (Object.keys(endpoints).length !== routes.length) {
+    throw new Error(`admin-kit: the ${addonId} endpoints and routes differ`)
+  }
+  for (const route of routes) {
+    const endpoint = endpoints[route.id]
+    if (!endpoint || endpoint.path !== route.path || endpoint.options.method !== route.method) {
+      throw new Error(`admin-kit: the ${addonId} endpoint ${route.id} does not match its route`)
+    }
+  }
+  return endpoints
 }

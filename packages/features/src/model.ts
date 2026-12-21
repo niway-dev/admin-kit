@@ -1,11 +1,4 @@
-import type {
-  AccessConfig,
-  AdminCheck,
-  BetterAuthCtx,
-  HookContext,
-  HostUser,
-  EmailPort,
-} from '@admin-kit/core'
+import type { HookContext, HostUser, EmailPort, ModelDefinition } from '@admin-kit/core'
 
 /** Better Auth schema keys of the two models. `schema` options are keyed by them. */
 export const FEATURE_STATE_MODEL = 'featureState'
@@ -71,9 +64,8 @@ export type FeatureRateLimit = {
   max?: number
 }
 
-type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string> }
-
-export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> = {
+/** The options every host shares; `features()` adds the Better Auth ones. */
+export type FeaturesCoreOptions<R extends FeatureRegistry = FeatureRegistry> = {
   /**
    * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
    * from `@niway/admin-kit/providers/email`. Feature hooks have no event id and
@@ -83,23 +75,22 @@ export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> = {
   email?: EmailPort
   /** The flags the app knows. The backend stores state only for these keys. */
   registry: R
-  /** Renames the models and their columns, Better Auth's `modelName` / `fields` convention. */
-  schema?: {
-    featureState?: ModelSchemaOverride
-    featureGrant?: ModelSchemaOverride
-  }
   hooks?: FeatureHooks
-  /** Per-IP limits on the user endpoints; `false` leaves them to Better Auth's global limit. */
-  rateLimit?: FeatureRateLimit | false
-  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
-  isAdmin?: AdminCheck<BetterAuthCtx>
   /**
-   * A policy chain that decides who is an admin, with the reason on a denial.
-   * Replaces the default check. Not combinable with `isAdmin`.
+   * Per-client limits on the user endpoints (`/features/me`, `/labs`,
+   * `/opt-in`). `false` leaves them to the host: Better Auth's global limit.
    */
-  access?: AccessConfig
-  /** Roles that count as admin by default. Default: `['admin']`. */
-  adminRoles?: string[]
+  rateLimit?: FeatureRateLimit | false
+}
+
+/** The models as host-neutral definitions, for any schema port. @experimental */
+export function buildModels(): ModelDefinition[] {
+  return Object.entries(buildSchema()).map(([key, model]) => ({
+    key,
+    defaultName: model.modelName,
+    fields: model.fields,
+    ...('indexes' in model ? { indexes: model.indexes } : {}),
+  }))
 }
 
 /** The schema contribution of the plugin, before the host's renames are applied. */

@@ -5,7 +5,8 @@
  * @experimental
  */
 
-import type { HostAdapter, HostUser } from './host'
+import { normalizeEmail } from './email'
+import { KitError, type HostAdapter, type HostUser } from './host'
 import { edgeHeaderName } from './policies'
 import type { ClientIpResolver, IdentityPort, IdentityUserRef } from './ports'
 
@@ -129,3 +130,34 @@ export function trustedHeaderClientIp(header: string): ClientIpResolver {
  * @experimental
  */
 export const cloudflareClientIp: ClientIpResolver = trustedHeaderClientIp('cf-connecting-ip')
+
+/**
+ * Resolves the person an admin grant is for, by `userId` or `email`, through
+ * the identity's directory. An unknown person is a 404. A host whose identity
+ * cannot do that lookup gets a 400: the grant hooks need the person's email,
+ * so the kit never grants to an id it cannot resolve.
+ *
+ * @experimental
+ */
+export async function findGrantTarget<Ctx>(
+  identity: Pick<IdentityPort<Ctx>, 'findUserById' | 'findUserByEmail'>,
+  ctx: Ctx,
+  input: { userId?: string; email?: string },
+): Promise<IdentityUserRef> {
+  const byId = input.userId !== undefined
+  const lookup = byId ? identity.findUserById : identity.findUserByEmail
+  if (!lookup) {
+    throw new KitError(
+      'BAD_REQUEST',
+      'USER_LOOKUP_UNAVAILABLE',
+      `This host cannot find users by ${byId ? 'id' : 'email'}`,
+    )
+  }
+  const user = await lookup.call(
+    identity,
+    ctx,
+    byId ? input.userId! : normalizeEmail(input.email ?? ''),
+  )
+  if (!user) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'No such user')
+  return user
+}

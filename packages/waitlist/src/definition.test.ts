@@ -1,97 +1,21 @@
-import {
-  type Filter,
-  type HostAdapter,
-  type HostUser,
-  type KitRuntime,
-  type RecordStore,
-  executeRoute,
-  roleAdminCheck,
-} from '@admin-kit/core'
+import { type HostUser, type KitRuntime, executeRoute, roleAdminCheck } from '@admin-kit/core'
 import { testCaptcha } from '@admin-kit/core/providers/captcha'
+import { type MemoryCtx, memoryCtx, memoryHost } from '@admin-kit/core/testing'
 import { describe, expect, it } from 'vitest'
 import { waitlistDefinition } from './definition'
 import { waitlist } from './plugin'
 
 // The definition must run on any host. This one keeps rows in memory and takes
 // the signed-in user from the request's `x-user` header, with no Better Auth.
-type Ctx = { request: Request }
-type Row = Record<string, unknown>
+type Ctx = MemoryCtx
 
 const USERS: Record<string, HostUser> = {
   admin: { id: 'u-admin', email: 'admin@example.com', role: 'admin', emailVerified: true },
   member: { id: 'u-member', email: 'member@example.com', role: 'user', emailVerified: true },
 }
 
-function matches(row: Row, filter: Filter): boolean {
-  const value = row[filter.field]
-  switch (filter.operator ?? 'eq') {
-    case 'eq':
-      return value === filter.value
-    case 'ne':
-      return value !== filter.value
-    case 'in':
-      return (filter.value as unknown[]).includes(value)
-    case 'contains':
-      return String(value ?? '').includes(String(filter.value))
-    default:
-      throw new Error(`operator ${filter.operator} is not used by these tests`)
-  }
-}
-
-function memoryHost(): HostAdapter<Ctx> {
-  const tables = new Map<string, Row[]>()
-  let nextId = 1
-  const rows = (model: string) => {
-    if (!tables.has(model)) tables.set(model, [])
-    return tables.get(model)!
-  }
-  const where = (list: Row[], filters: Filter[] = []) =>
-    list.filter((row) => filters.every((f) => matches(row, f)))
-  const getUser = async (ctx: Ctx) => USERS[ctx.request.headers.get('x-user') ?? ''] ?? null
-  return {
-    id: 'memory',
-    getUser,
-    store<R>(_ctx: Ctx, model: string): RecordStore<R> {
-      const list = rows(model)
-      return {
-        create: async (data) => {
-          const row = { id: String(nextId++), ...data }
-          list.push(row)
-          return row as R
-        },
-        findOne: async (filters) => (where(list, filters)[0] as R) ?? null,
-        findMany: async (query) => {
-          const found = where(list, query.where)
-          const sort = query.sortBy
-          if (sort) {
-            const sign = sort.direction === 'desc' ? -1 : 1
-            found.sort((x, y) => (x[sort.field]! > y[sort.field]! ? sign : -sign))
-          }
-          const offset = query.offset ?? 0
-          return found.slice(offset, offset + (query.limit ?? found.length)) as R[]
-        },
-        count: async (filters) => where(list, filters).length,
-        updateWhere: async (filters, patch) => {
-          const found = where(list, filters)
-          for (const row of found) Object.assign(row, patch)
-          return found.length
-        },
-        deleteWhere: async (filters) => {
-          const found = new Set(where(list, filters))
-          const kept = list.filter((row) => !found.has(row))
-          list.splice(0, list.length, ...kept)
-          return found.size
-        },
-      }
-    },
-    secret: () => 'test-secret-test-secret-test-secret-123',
-    request: (ctx) => ctx.request,
-    logger: () => ({ error() {}, warn() {} }),
-  }
-}
-
 function setup() {
-  const host = memoryHost()
+  const host = memoryHost({ users: USERS })
   const statusTokens: Record<string, string> = {}
   const definition = waitlistDefinition({
     host,
@@ -106,12 +30,7 @@ function setup() {
     captcha,
   }
   const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
-    executeRoute(
-      definition.route[id] as never,
-      runtime,
-      { request: new Request('http://localhost/', { headers }) },
-      input,
-    )
+    executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
   return { definition, call, captcha, statusTokens }
 }
 

@@ -122,6 +122,21 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   token request never touches the session.
   _Rejected:_ `toBetterAuthPlugin(definition)`, which the spec named: its endpoints are loosely
   typed, so `authClient.waitlist.*` would lose its method names and body types.
+- **Early access and features are definitions too.** `earlyAccessDefinition` and
+  `featuresDefinition` hold their models and routes with no Better Auth import; `earlyAccess()`
+  and `features()` mount them the same way `waitlist()` does, through the shared
+  `betterAuthRouteRunner` and `assertEndpointsMatchRoutes`. `earlyAccess()` and `features()`
+  expose their definition as `plugin.definition` (experimental), which the read-through needs.
+- **The read-through is `wire(siblings)`.** `featuresDefinition().wire(siblings)` looks for the
+  `early-access` definition and reads approved entries through its `api.approvedFeatures`, so
+  features never touches the early-access model or imports the package. On Better Auth,
+  `features()` builds the sibling map in `init` from the installed plugins' `definition`.
+- **User lookups go through the identity port.** Grants, lists and hook retries call
+  `findUserById` / `findUserByEmail` / `findUsersByIds` instead of reading a `user` table. The
+  Better Auth host implements them with the same queries as before. A host without them lists
+  entries and grants with `user: null`, answers a grant with 400 `USER_LOOKUP_UNAVAILABLE` (the
+  grant hooks need the person's email), and fails a retry of a hook that needs the user.
+  _Rejected:_ granting to an unresolved id: the hooks would get a user without an email.
 - **`waitlist()` takes `identity` and `captcha` (experimental).** Both default to the old
   behaviour: the Better Auth session, and no kit captcha. With Better Auth's `captcha()` plugin
   in front, pass `betterAuthCaptchaPassthrough()` or nothing, never a second verifier.
@@ -131,4 +146,6 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - On Better Auth the captcha token must come in the header: Better Auth's body schema drops
   unknown keys before the handler, so a body `captchaToken` never reaches the runner.
 - `toBetterAuthPlugin` returns loosely typed endpoints, so the stable plugins write their own
-  typed endpoints over their definitions (the waitlist does; early access and features follow).
+  typed endpoints over their definitions.
+- Outside Better Auth, call `wire(siblings)` on every installed definition before serving
+  requests, or features ignores early access.

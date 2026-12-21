@@ -5,16 +5,17 @@ import {
   type BetterAuthCtx,
   type CaptchaPort,
   type IdentityPort,
-  type RouteDefinition,
   betterAuthHost,
-  executeRoute,
   fromAuthContext,
-  fromEndpoint,
-  toApiError,
   warnUnsafeRateLimitConfig,
   withIdentity,
 } from '@admin-kit/core'
-import { betterAuthRuntime } from '@admin-kit/core/adapters/better-auth'
+import {
+  assertEndpointsMatchRoutes,
+  betterAuthRateLimitRules,
+  betterAuthRouteRunner,
+  betterAuthRuntime,
+} from '@admin-kit/core/adapters/better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
 import { waitlistDefinition } from '../definition'
@@ -60,8 +61,6 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = WaitlistCoreOptio
 /** The user row as Better Auth's database hooks pass it. */
 type HostUserRow = { id: string; email: string; name?: string | null; emailVerified?: boolean }
 
-type Endpoint = Parameters<typeof fromEndpoint>[0]
-
 /**
  * The waitlist as a Better Auth server plugin: the `waitlistEntry` model, the
  * public and admin endpoints under `/waitlist/*`, and the sign-up trigger that
@@ -84,35 +83,8 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     ...(options.captcha ? { captcha: options.captcha } : {}),
   })
 
-  /** Runs a route; Better Auth already validated the input, and its limiter ran. */
-  const run = async <O, R>(
-    endpoint: Endpoint,
-    definitionRoute: RouteDefinition<BetterAuthCtx, any, O>,
-    input: unknown,
-    reply: (output: O) => R,
-  ): Promise<R> => {
-    try {
-      const output = await executeRoute(definitionRoute, runtime, fromEndpoint(endpoint), input, {
-        inputValidated: true,
-        rateLimitHandled: true,
-      })
-      return reply(output)
-    } catch (error) {
-      return toApiError(error)
-    }
-  }
-
-  const rateLimitRules = [route.waitlistJoin, route.waitlistStatus].flatMap((r) =>
-    r.rateLimit
-      ? [
-          {
-            pathMatcher: (path: string) => path === r.path,
-            window: r.rateLimit.window,
-            max: r.rateLimit.max,
-          },
-        ]
-      : [],
-  )
+  const run = betterAuthRouteRunner(runtime)
+  const rateLimitRules = betterAuthRateLimitRules([route.waitlistJoin, route.waitlistStatus])
 
   return {
     id: 'waitlist' as const,
@@ -156,8 +128,8 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     },
 
     // Each path is written out so the Better Auth client can type its method
-    // names; `assertSamePaths` checks they match the definition.
-    endpoints: assertSamePaths(definition.routes, {
+    // names; `assertEndpointsMatchRoutes` checks they match the definition.
+    endpoints: assertEndpointsMatchRoutes('waitlist', definition.routes, {
       waitlistJoin: createAuthEndpoint(
         '/waitlist/join',
         { method: 'POST', body: schemas.join },
@@ -214,27 +186,6 @@ export const waitlist = <const F extends AdditionalFields = {}>(
       ),
     }),
   }
-}
-
-/**
- * Fails at startup if the endpoints and the routes are not the same set, or an
- * endpoint's path or method drifted from its route. Which route each handler
- * runs is checked by the tests, not here.
- */
-function assertSamePaths<E extends Record<string, { path: string; options: { method: unknown } }>>(
-  routes: readonly RouteDefinition<BetterAuthCtx, any, any>[],
-  endpoints: E,
-): E {
-  if (Object.keys(endpoints).length !== routes.length) {
-    throw new Error('admin-kit: the waitlist endpoints and routes differ')
-  }
-  for (const r of routes) {
-    const endpoint = endpoints[r.id]
-    if (!endpoint || endpoint.path !== r.path || endpoint.options.method !== r.method) {
-      throw new Error(`admin-kit: the waitlist endpoint ${r.id} does not match its route`)
-    }
-  }
-  return endpoints
 }
 
 export type WaitlistPlugin = ReturnType<typeof waitlist>
