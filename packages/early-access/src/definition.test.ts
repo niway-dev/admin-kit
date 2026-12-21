@@ -56,6 +56,10 @@ describe('earlyAccessDefinition without Better Auth', () => {
     await call('earlyAccessReject', { id: beta!.id }, 'admin')
     await expect(call('earlyAccessReject', { id: alpha!.id }, 'admin')).rejects.toMatchObject({
       code: 'ENTRY_WRONG_STATUS',
+      message: 'Entry is approved, so it cannot be rejected',
+    })
+    await expect(call('earlyAccessApprove', { id: beta!.id }, 'admin')).rejects.toMatchObject({
+      message: 'Entry is rejected, so it cannot be approved',
     })
     expect(await definition.api.approvedFeatures(memoryCtx(), 'u-ada', ['alpha', 'beta'])).toEqual(
       new Set(['alpha']),
