@@ -11,9 +11,9 @@ the backend.
 ## Mount it
 
 ```tsx
-import { AdminPanel } from '@niway/admin-kit/admin'
-import '@niway/admin-kit/admin.css'
-import { createAdminKitClient } from '@niway/admin-kit/client'
+import { AdminPanel } from 'niway-admin-kit/admin'
+import 'niway-admin-kit/admin.css'
+import { createAdminKitClient } from 'niway-admin-kit/client'
 
 // Same origin as the app, mounted at /api/auth by default.
 const client = createAdminKitClient()
@@ -112,8 +112,8 @@ keyboard accessible, with a visible focus ring.
 ## Public components
 
 ```tsx
-import { AdminKitProvider, WaitlistForm, EarlyAccessButton } from '@niway/admin-kit/react'
-import '@niway/admin-kit/admin.css'
+import { AdminKitProvider, WaitlistForm, EarlyAccessButton } from 'niway-admin-kit/react'
+import 'niway-admin-kit/admin.css'
 
 <AdminKitProvider client={client} locale="es" accent="#e11d48">
   <WaitlistForm source="landing" />

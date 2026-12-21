@@ -21,7 +21,7 @@ The registry is the first step: the add-on is useless without it.
 ```ts
 import { betterAuth } from 'better-auth'
 import { admin } from 'better-auth/plugins'
-import { features } from '@niway/admin-kit/features'
+import { features } from 'niway-admin-kit/features'
 
 export const featuresPlugin = features({
   registry: {
@@ -44,7 +44,7 @@ Browser side:
 
 ```ts
 import { createAuthClient } from 'better-auth/react'
-import { featuresClient } from '@niway/admin-kit/client'
+import { featuresClient } from 'niway-admin-kit/client'
 
 export const authClient = createAuthClient({ plugins: [featuresClient()] })
 ```
@@ -61,7 +61,7 @@ is a type error in code and a `400` with code `UNKNOWN_FEATURE` over HTTP. An ad
 dead flag by typing a key the registry does not have.
 
 ```ts
-import type { FeatureKeyOf } from '@niway/admin-kit/features'
+import type { FeatureKeyOf } from 'niway-admin-kit/features'
 
 type Key = FeatureKeyOf<typeof featuresPlugin> // 'new-editor' | 'maintenance-banner'
 
@@ -152,7 +152,7 @@ promotes their row to a grant; they can no longer opt out of it, and revoking re
 
 ```tsx
 // Typed from the same plugin. Import the type only, never the server module's code.
-import { createUseFeature } from '@niway/admin-kit/react'
+import { createUseFeature } from 'niway-admin-kit/react'
 import type { featuresPlugin } from '../server/auth'
 
 export const useFeature = createUseFeature<typeof featuresPlugin>()

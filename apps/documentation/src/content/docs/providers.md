@@ -21,12 +21,12 @@ Everything on this page is **experimental** until 1.0: the shapes may change in 
 
 Each optional peer loads only from its own entry point:
 
-| You use                 | Install       | Import from                                                                                |
-| ----------------------- | ------------- | ------------------------------------------------------------------------------------------ |
-| The Better Auth plugins | `better-auth` | `@niway/admin-kit/waitlist`, `/early-access`, `/features`, `/adapters/better-auth`         |
-| The add-ons elsewhere   | nothing extra | `@niway/admin-kit/waitlist/definition`, `/early-access/definition`, `/features/definition` |
-| Hono                    | `hono`        | `@niway/admin-kit/adapters/hono`                                                           |
-| Drizzle                 | `drizzle-orm` | `@niway/admin-kit/adapters/drizzle`                                                        |
+| You use                 | Install       | Import from                                                                               |
+| ----------------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| The Better Auth plugins | `better-auth` | `niway-admin-kit/waitlist`, `/early-access`, `/features`, `/adapters/better-auth`         |
+| The add-ons elsewhere   | nothing extra | `niway-admin-kit/waitlist/definition`, `/early-access/definition`, `/features/definition` |
+| Hono                    | `hono`        | `niway-admin-kit/adapters/hono`                                                           |
+| Drizzle                 | `drizzle-orm` | `niway-admin-kit/adapters/drizzle`                                                        |
 
 ## On Better Auth
 
@@ -37,7 +37,7 @@ Nothing changes: install the plugins as the [waitlist guide](/waitlist/) shows. 
 This recipe serves the waitlist and early access from a Worker, stores them in D1, signs operators in through Cloudflare Access, checks Turnstile on the public join and sends mail with Resend. Better Auth is not installed.
 
 ```bash
-bun add @niway/admin-kit hono drizzle-orm
+bun add niway-admin-kit hono drizzle-orm
 ```
 
 ### 1. Create the tables
@@ -46,8 +46,8 @@ The add-ons describe their models; the kit turns them into SQL. Write it to a mi
 
 ```ts
 // src/kit-models.ts: shared by the Worker and the SQL script
-import { buildModels as earlyAccessModels } from '@niway/admin-kit/early-access/definition'
-import { buildModels as waitlistModels } from '@niway/admin-kit/waitlist/definition'
+import { buildModels as earlyAccessModels } from 'niway-admin-kit/early-access/definition'
+import { buildModels as waitlistModels } from 'niway-admin-kit/waitlist/definition'
 
 export const additionalFields = { inviteSentAt: { type: 'date', input: false } } as const
 export const models = [...waitlistModels(additionalFields), ...earlyAccessModels({})]
@@ -55,7 +55,7 @@ export const models = [...waitlistModels(additionalFields), ...earlyAccessModels
 
 ```ts
 // scripts/kit-sql.ts
-import { sqliteMigrationSql } from '@niway/admin-kit/adapters/drizzle'
+import { sqliteMigrationSql } from 'niway-admin-kit/adapters/drizzle'
 import { models } from '../src/kit-models'
 
 console.log(sqliteMigrationSql(models).join('\n'))
@@ -74,14 +74,14 @@ Bindings and secrets live on `env`, so the app is built on the first request:
 
 ```ts
 // src/worker.ts
-import { cloudflareClientIp } from '@niway/admin-kit'
-import { cloudflareAccessIdentity } from '@niway/admin-kit/adapters/cloudflare-access'
-import { createDrizzleStore, defineDrizzleSqliteTables } from '@niway/admin-kit/adapters/drizzle'
-import { cloudflareRateLimit, createHonoAdapter, honoHost } from '@niway/admin-kit/adapters/hono'
-import { earlyAccessDefinition } from '@niway/admin-kit/early-access/definition'
-import { turnstileCaptcha } from '@niway/admin-kit/providers/captcha'
-import { resendEmail } from '@niway/admin-kit/providers/email'
-import { waitlistDefinition } from '@niway/admin-kit/waitlist/definition'
+import { cloudflareClientIp } from 'niway-admin-kit'
+import { cloudflareAccessIdentity } from 'niway-admin-kit/adapters/cloudflare-access'
+import { createDrizzleStore, defineDrizzleSqliteTables } from 'niway-admin-kit/adapters/drizzle'
+import { cloudflareRateLimit, createHonoAdapter, honoHost } from 'niway-admin-kit/adapters/hono'
+import { earlyAccessDefinition } from 'niway-admin-kit/early-access/definition'
+import { turnstileCaptcha } from 'niway-admin-kit/providers/captcha'
+import { resendEmail } from 'niway-admin-kit/providers/email'
+import { waitlistDefinition } from 'niway-admin-kit/waitlist/definition'
 import { drizzle } from 'drizzle-orm/d1'
 import { additionalFields, models } from './kit-models'
 
@@ -145,7 +145,7 @@ export default {
 
 Do not put the whole Worker behind Access: visitors must reach the three public waitlist routes, `/api/admin-kit/waitlist/join`, `/waitlist/status` and `/waitlist/fields`, without a token. Scope the Access application to the panel and the admin routes, or put a bypass policy on those three. `cloudflareAccessIdentity` answers a request without a token as anonymous, and Turnstile plus the rate limit guard the join. Early access `request` and `status` need a signed-in user, so on this stack they serve people who also pass Access.
 
-The routes answer under `/api/admin-kit`, so point the client there: `createAdminKitClient({ basePath: '/api/admin-kit' })` from `@niway/admin-kit/admin`, which the panel and the React components take. The panel hides the add-ons the Worker does not serve.
+The routes answer under `/api/admin-kit`, so point the client there: `createAdminKitClient({ basePath: '/api/admin-kit' })` from `niway-admin-kit/admin`, which the panel and the React components take. The panel hides the add-ons the Worker does not serve.
 
 ### What the adapter checks for you
 

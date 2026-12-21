@@ -14,7 +14,7 @@ are out of scope, and so are anonymous requests (use the waitlist for those).
 ```ts
 import { betterAuth } from 'better-auth'
 import { admin } from 'better-auth/plugins'
-import { earlyAccess } from '@niway/admin-kit/early-access'
+import { earlyAccess } from 'niway-admin-kit/early-access'
 
 export const earlyAccessPlugin = earlyAccess({ features: ['cloud-beta', 'alpha'] })
 
@@ -32,7 +32,7 @@ Browser side:
 
 ```ts
 import { createAuthClient } from 'better-auth/react'
-import { earlyAccessClient } from '@niway/admin-kit/client'
+import { earlyAccessClient } from 'niway-admin-kit/client'
 
 export const authClient = createAuthClient({ plugins: [earlyAccessClient()] })
 await authClient.earlyAccess.request({ feature: 'alpha', note: 'I run the beta program' })
@@ -55,7 +55,7 @@ It is `true` only while the person's entry for that feature is `approved`.
 
 ```tsx
 // Client: typed from the same plugin. Import the type only, never the server module's code.
-import { createUseEarlyAccess } from '@niway/admin-kit/react'
+import { createUseEarlyAccess } from 'niway-admin-kit/react'
 import type { earlyAccessPlugin } from '../server/auth'
 
 export const useEarlyAccess = createUseEarlyAccess<typeof earlyAccessPlugin>()

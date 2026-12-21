@@ -1,18 +1,18 @@
 # Admin Kit: agent rules
 
-`@niway/admin-kit` is a **public** package on npm, licensed Apache-2.0: opinionated product subsystems (waitlist, early access) shipped as an admin web panel, migrations and backend logic. Only the workspace packages are private. Better Auth is the first host, behind a host adapter. Specs live in `docs/specs/`; the approved spec for a ticket is the contract.
+`niway-admin-kit` is a **public** package on npm, licensed Apache-2.0: opinionated product subsystems (waitlist, early access) shipped as an admin web panel, migrations and backend logic. Only the workspace packages are private. Better Auth is the first host, behind a host adapter. Specs live in `docs/specs/`; the approved spec for a ticket is the contract.
 
 ## Layout
 
 - `packages/core`, `waitlist`, `early-access`, `ui`, `admin`, `cli`: **private** workspace packages (`@admin-kit/*`). Their `exports` point at `src`.
-- `packages/admin-kit`: the **only published package**, `@niway/admin-kit`. tsdown bundles the private packages into it. Its `src/*.ts` files are one-line re-exports; each is a tsdown entry and a subpath export.
+- `packages/admin-kit`: the **only published package**, `niway-admin-kit`. tsdown bundles the private packages into it. Its `src/*.ts` files are one-line re-exports; each is a tsdown entry and a subpath export.
 - `packages/config`: shared `tsconfig.base.json`.
 - `apps/documentation`: Astro Starlight docs. `apps/playground`: TanStack Start + Hono + Drizzle (SQLite) + Better Auth.
 
 ## Rules
 
 - **Build every package with tsdown.** No tsc emit, no other bundler for the kit's packages.
-- **Publish to public npm with provenance, from the packed tarball.** `@niway/admin-kit` publishes through `.github/workflows/release.yml` on a release tag, from the tarball `bun pm pack` produces, with `publishConfig` set to `access: public` and `provenance: true`. `exports.test.ts` fails if anything in the repository references GitHub Packages.
+- **Publish to public npm with provenance, from the packed tarball.** `niway-admin-kit` publishes through `.github/workflows/release.yml` on a release tag, from the tarball `bun pm pack` produces, with `publishConfig` set to `access: public` and `provenance: true`. `exports.test.ts` fails if anything in the repository references GitHub Packages.
 - Workspace packages stay `"private": true`. Only `packages/admin-kit` is not.
 - Add a subpath export by adding a `src/<name>.ts` file, a tsdown entry, an `exports` entry and a row in the package README, in the same change.
 - React and Better Auth are **peer** dependencies of the published package; never bundle them.

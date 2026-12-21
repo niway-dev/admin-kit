@@ -1,5 +1,5 @@
-import { earlyAccess } from '@niway/admin-kit/early-access'
-import { waitlist } from '@niway/admin-kit/waitlist'
+import { earlyAccess } from 'niway-admin-kit/early-access'
+import { waitlist } from 'niway-admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { admin } from 'better-auth/plugins'

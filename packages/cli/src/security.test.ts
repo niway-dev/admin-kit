@@ -181,7 +181,7 @@ describe('add early-access', () => {
       fakeIo(root, { exec: async () => ({ code: 1, output: '' }) }),
     )
     const auth = read(root, 'src/server/auth.ts')
-    expect(auth).toContain("import { earlyAccess } from '@niway/admin-kit/early-access'")
+    expect(auth).toContain("import { earlyAccess } from 'niway-admin-kit/early-access'")
     expect(auth).toContain("earlyAccess({ features: ['new-editor'] })")
   })
 })

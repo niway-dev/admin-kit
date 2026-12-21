@@ -1,7 +1,7 @@
 # TanStack Start example: a real app on the packed kit
 
 A small TanStack Start app (SQLite through libSQL, Drizzle, Better Auth) that
-uses `@niway/admin-kit` the way an outside developer would: **installed from
+uses `niway-admin-kit` the way an outside developer would: **installed from
 the packed tarball**, never from the workspace sources. It lives outside the
 root workspaces on purpose, with its own `package.json`, `tsconfig.json` and
 real version ranges, so a broken `exports` map, a file missing from the
@@ -105,7 +105,7 @@ Honest caveats:
 ## How it was wired: the CLI, and what it left to hand
 
 The wiring comes from the packed CLI, run the way a user runs it, on the bare
-app (the commit before the kit was added, with `@niway/admin-kit` installed):
+app (the commit before the kit was added, with `niway-admin-kit` installed):
 
 ```bash
 bunx admin-kit init --yes

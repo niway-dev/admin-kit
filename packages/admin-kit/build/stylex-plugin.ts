@@ -6,7 +6,7 @@ import { transform as minifyCss } from 'lightningcss'
 import type { Rolldown } from 'tsdown'
 import type { FontAssets } from './fonts.ts'
 
-/** The CSS file the panel ships as `@niway/admin-kit/admin.css`. */
+/** The CSS file the panel ships as `niway-admin-kit/admin.css`. */
 export const STYLESHEET = 'admin.css'
 
 /**

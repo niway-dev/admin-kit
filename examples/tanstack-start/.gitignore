@@ -9,7 +9,7 @@ dist
 # The SQLite database this app creates.
 local.db*
 
-# The packed @niway/admin-kit tarball, copied here by `bun run example:install`.
+# The packed niway-admin-kit tarball, copied here by `bun run example:install`.
 vendor/
 
 # Not committed on purpose: the tarball is rebuilt on every pack, so its hash

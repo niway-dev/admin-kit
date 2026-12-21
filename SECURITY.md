@@ -4,7 +4,7 @@
 
 Please report security problems privately, not in a public issue. Use GitHub's private
 vulnerability reporting: the "Report a vulnerability" button under this repository's Security tab.
-Include what you did, what you expected and what happened, and the version of `@niway/admin-kit`
+Include what you did, what you expected and what happened, and the version of `niway-admin-kit`
 and of Better Auth you used.
 
 This is a small project maintained on a best-effort basis, with no response-time guarantee. If a
@@ -13,7 +13,7 @@ otherwise.
 
 ## Supported versions
 
-Only the latest `0.x` minor of `@niway/admin-kit` receives security fixes. The package is
+Only the latest `0.x` minor of `niway-admin-kit` receives security fixes. The package is
 pre-1.0: upgrade to the latest minor to get a fix.
 
 ## What the kit protects, and what the host owns

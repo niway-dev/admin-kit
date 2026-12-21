@@ -10,7 +10,7 @@ Until the core `adminKit()` plugin exists, `access` is accepted by each add-on (
 ## Configure
 
 ```ts
-import { adminSinceField, policies, waitlist } from '@niway/admin-kit'
+import { adminSinceField, policies, waitlist } from 'niway-admin-kit'
 
 export const auth = betterAuth({
   user: { additionalFields: { ...adminSinceField() } },
@@ -107,8 +107,8 @@ claims. It never trusts `Cf-Access-Authenticated-User-Email`, which anyone who r
 directly can set. Any failure means no user, so the route answers 401.
 
 ```ts
-import { cloudflareAccessIdentity } from '@niway/admin-kit/adapters/cloudflare-access'
-import { composeIdentity } from '@niway/admin-kit'
+import { cloudflareAccessIdentity } from 'niway-admin-kit/adapters/cloudflare-access'
+import { composeIdentity } from 'niway-admin-kit'
 
 const identity = composeIdentity([
   cloudflareAccessIdentity({ teamDomain: 'https://example.cloudflareaccess.com', aud: env.ACCESS_AUD }),

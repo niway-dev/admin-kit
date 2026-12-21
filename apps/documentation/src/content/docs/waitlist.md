@@ -12,7 +12,7 @@ signs up. Everything is customized in the backend; the panel renders what the ba
 ```ts
 import { betterAuth } from 'better-auth'
 import { admin } from 'better-auth/plugins'
-import { waitlist } from '@niway/admin-kit/waitlist'
+import { waitlist } from 'niway-admin-kit/waitlist'
 
 export const auth = betterAuth({
   // ...
@@ -27,7 +27,7 @@ Browser side:
 
 ```ts
 import { createAuthClient } from 'better-auth/react'
-import { waitlistClient } from '@niway/admin-kit/client'
+import { waitlistClient } from 'niway-admin-kit/client'
 
 export const authClient = createAuthClient({ plugins: [waitlistClient()] })
 await authClient.waitlist.join({ email: 'ada@example.com', source: 'landing' })
@@ -240,7 +240,7 @@ Pass an email provider and hooks get it as `ctx.email`. In a lifecycle hook, a m
 `<event.id>:2`, and so on), so a retry sends nothing twice through a provider that honours the key:
 
 ```ts
-import { resendEmail } from '@niway/admin-kit/providers/email'
+import { resendEmail } from 'niway-admin-kit/providers/email'
 
 waitlist({
   email: resendEmail({ apiKey: env.RESEND_API_KEY, defaultFrom: 'team@example.com' }),
@@ -316,13 +316,13 @@ it as the widget's `key` gets a fresh challenge. Submitting without a token show
 sends nothing. A token you pass as `captchaToken` is not forgotten by the form, so give it a new one
 after each submit. With your own client, pass it as `client.waitlist.join(body, { captchaToken })`.
 
-`@niway/admin-kit/providers/captcha` has `turnstileCaptcha({ secretKey })`, which verifies tokens
+`niway-admin-kit/providers/captcha` has `turnstileCaptcha({ secretKey })`, which verifies tokens
 with `fetch` only and fails closed, plus `betterAuthCaptchaPassthrough()` and `testCaptcha()`. To
 let the kit verify instead of Better Auth's `captcha()` plugin, pass one as the experimental
 `captcha` option:
 
 ```ts
-import { turnstileCaptcha } from '@niway/admin-kit/providers/captcha'
+import { turnstileCaptcha } from 'niway-admin-kit/providers/captcha'
 
 waitlist({ captcha: turnstileCaptcha({ secretKey: env.TURNSTILE_SECRET_KEY }) })
 ```

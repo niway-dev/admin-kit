@@ -13,7 +13,7 @@ paths:
 
 ## What it does
 
-`@niway/admin-kit` is open source under Apache-2.0 and is meant to be installed from public npm with
+`niway-admin-kit` is open source under Apache-2.0 and is meant to be installed from public npm with
 no registry token. The repository is meant to be public, so anyone can read the source, fork it and
 send pull requests. The name "Admin Kit" and the `@niway` scope stay with Niway under a trademark
 policy.
@@ -47,7 +47,7 @@ secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1,
 ## Decisions
 
 - **Apache-2.0, not AGPL-3.0-only:** Rumik (`niway-dev/rumik-workspace`, an MIT open-source core) will
-  consume `@niway/admin-kit`, and an MIT core importing an AGPL library passes the AGPL obligations
+  consume `niway-admin-kit`, and an MIT core importing an AGPL library passes the AGPL obligations
   to every Rumik self-hoster. The old reason for AGPL, that Kaipu is AGPL, does not require it: an
   AGPL app can use an Apache-2.0 library. Apache-2.0 over MIT because it has an explicit patent grant
   and its section 5 licenses inbound contributions under the same license, so no CLA is needed

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addPlugin, callsFunction, hasPluginCall } from './edits'
 
-const waitlist = { from: '@niway/admin-kit/waitlist', name: 'waitlist' }
+const waitlist = { from: 'niway-admin-kit/waitlist', name: 'waitlist' }
 const code = (result: ReturnType<typeof addPlugin>) => {
   if (!result.ok) throw new Error(result.reason)
   return result.code
@@ -19,7 +19,7 @@ export const auth = betterAuth({
 `
     expect(code(addPlugin(source, 'betterAuth', waitlist)))
       .toBe(`import { betterAuth } from 'better-auth'
-import { waitlist } from '@niway/admin-kit/waitlist'
+import { waitlist } from 'niway-admin-kit/waitlist'
 
 export const auth = betterAuth({
   plugins: [
@@ -36,7 +36,7 @@ export const auth = betterAuth({ database: db, plugins: [admin()] });
 `
     expect(code(addPlugin(source, 'betterAuth', waitlist)))
       .toBe(`import { betterAuth } from "better-auth";
-import { waitlist } from "@niway/admin-kit/waitlist";
+import { waitlist } from "niway-admin-kit/waitlist";
 export const auth = betterAuth({ database: db, plugins: [admin(), waitlist()] });
 `)
   })
@@ -61,18 +61,18 @@ export function createAuth() {
   })
 
   it('merges into an existing named import from the same module', () => {
-    const source = `import { waitlistClient } from '@niway/admin-kit/client'
+    const source = `import { waitlistClient } from 'niway-admin-kit/client'
 import { createAuthClient } from 'better-auth/react'
 export const authClient = createAuthClient({ plugins: [waitlistClient()] })
 `
     const out = code(
       addPlugin(source, 'createAuthClient', {
-        from: '@niway/admin-kit/client',
+        from: 'niway-admin-kit/client',
         name: 'earlyAccessClient',
       }),
     )
     expect(out).toContain(
-      "import { waitlistClient, earlyAccessClient } from '@niway/admin-kit/client'",
+      "import { waitlistClient, earlyAccessClient } from 'niway-admin-kit/client'",
     )
     expect(out).toContain('plugins: [waitlistClient(), earlyAccessClient()]')
   })
@@ -117,14 +117,14 @@ describe('inspection', () => {
 })
 
 describe('a plugin kept in a variable', () => {
-  const source = `import { earlyAccess } from '@niway/admin-kit/early-access'
+  const source = `import { earlyAccess } from 'niway-admin-kit/early-access'
 import { betterAuth } from 'better-auth'
 
 export const earlyAccessPlugin = earlyAccess({ features: ['beta'] })
 
 export const auth = betterAuth({ plugins: [admin(), earlyAccessPlugin] })
 `
-  const spec = { from: '@niway/admin-kit/early-access', name: 'earlyAccess' }
+  const spec = { from: 'niway-admin-kit/early-access', name: 'earlyAccess' }
 
   it('counts as installed for doctor', () => {
     expect(hasPluginCall(source, 'betterAuth', 'earlyAccess')).toBe(true)

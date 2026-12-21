@@ -72,11 +72,11 @@ describe('scripted install on a fresh TanStack Start + Drizzle + Better Auth app
 
     // Backend: server plugin + import in the Better Auth config.
     const auth = read(root, 'src/server/auth.ts')
-    expect(auth).toContain("import { waitlist } from '@niway/admin-kit/waitlist'")
+    expect(auth).toContain("import { waitlist } from 'niway-admin-kit/waitlist'")
     expect(auth).toContain('plugins: [admin(), waitlist()]')
     // Client plugin.
     const authClient = read(root, 'src/lib/auth-client.ts')
-    expect(authClient).toContain("import { waitlistClient } from '@niway/admin-kit/client'")
+    expect(authClient).toContain("import { waitlistClient } from 'niway-admin-kit/client'")
     expect(authClient).toContain('plugins: [adminClient(), waitlistClient()]')
     // Panel route, the shared client and the example form.
     expect(read(root, 'src/routes/admin.tsx')).toContain(
@@ -208,7 +208,7 @@ describe('add: unknown shapes and missing setup', () => {
     expect(await run(['add', 'waitlist', '-y'], io)).toBe(0)
     expect(read(root, 'src/server/auth.ts')).toBe(original)
     expect(text(io)).toContain('Could not edit src/server/auth.ts')
-    expect(text(io)).toContain("import { waitlist } from '@niway/admin-kit/waitlist'")
+    expect(text(io)).toContain("import { waitlist } from 'niway-admin-kit/waitlist'")
     expect(text(io)).toContain('plugins: [..., waitlist()]')
     // No schema is generated while the server plugin is missing.
     expect(io.calls).toEqual([])
@@ -416,10 +416,10 @@ describe('doctor', () => {
   it('fails when the better-auth version is outside the range the kit supports', async () => {
     const root = await installed()
     migrate(root)
-    mkdirSync(join(root, 'node_modules/@niway/admin-kit'), { recursive: true })
+    mkdirSync(join(root, 'node_modules/niway-admin-kit'), { recursive: true })
     mkdirSync(join(root, 'node_modules/better-auth'), { recursive: true })
     writeFileSync(
-      join(root, 'node_modules/@niway/admin-kit/package.json'),
+      join(root, 'node_modules/niway-admin-kit/package.json'),
       JSON.stringify({ version: '0.1.0', peerDependencies: { 'better-auth': '^1.7.7' } }),
     )
     writeFileSync(

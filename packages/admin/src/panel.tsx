@@ -103,7 +103,7 @@ const SNIPPET = `betterAuth({
 /**
  * The admin panel: a sidebar with one section per add-on the backend has
  * installed, rendered from what the backend declares. Mount it on any route;
- * import `@niway/admin-kit/admin.css` once.
+ * import `niway-admin-kit/admin.css` once.
  */
 export function AdminPanel({
   client,

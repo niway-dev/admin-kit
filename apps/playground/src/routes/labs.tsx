@@ -1,4 +1,4 @@
-import { AdminKitProvider, refreshFeatures } from '@niway/admin-kit/react'
+import { AdminKitProvider, refreshFeatures } from 'niway-admin-kit/react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import { adminClient } from '../lib/admin-client'

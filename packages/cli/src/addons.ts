@@ -20,8 +20,8 @@ export const ADDONS: Record<string, Addon> = {
   waitlist: {
     id: 'waitlist',
     label: 'Waitlist',
-    server: { from: '@niway/admin-kit/waitlist', name: 'waitlist' },
-    client: { from: '@niway/admin-kit/client', name: 'waitlistClient' },
+    server: { from: 'niway-admin-kit/waitlist', name: 'waitlist' },
+    client: { from: 'niway-admin-kit/client', name: 'waitlistClient' },
     model: 'waitlistEntry',
     columns: [
       'id',
@@ -41,15 +41,15 @@ export const ADDONS: Record<string, Addon> = {
     label: 'Early access',
     // `features` is required: without it the plugin throws at startup.
     server: {
-      from: '@niway/admin-kit/early-access',
+      from: 'niway-admin-kit/early-access',
       name: 'earlyAccess',
       call: "earlyAccess({ features: ['new-editor'] })",
     },
-    client: { from: '@niway/admin-kit/client', name: 'earlyAccessClient' },
+    client: { from: 'niway-admin-kit/client', name: 'earlyAccessClient' },
     model: 'earlyAccess',
     columns: ['id', 'userId', 'feature', 'status', 'note', 'requestKey', 'createdAt', 'decidedAt'],
     adminEndpoint: '/early-access/stats',
-    usage: `import { AdminKitProvider, EarlyAccessButton } from '@niway/admin-kit/react'
+    usage: `import { AdminKitProvider, EarlyAccessButton } from 'niway-admin-kit/react'
 
 <AdminKitProvider client={adminClient}>
   <EarlyAccessButton feature="new-editor" />
