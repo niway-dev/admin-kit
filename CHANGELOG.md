@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/niway-dev/admin-kit/compare/v1.0.1...v1.1.0) (2026-12-21)
+
+
+### Features
+
+* rename published package from @niway/admin-kit to niway-admin-kit ([#68](https://github.com/niway-dev/admin-kit/issues/68)) ([4c01aab](https://github.com/niway-dev/admin-kit/commit/4c01aab308ab93fc7c311c5c8ec01b34becd666f))
+
 ## [1.0.1](https://github.com/niway-dev/admin-kit/compare/v1.0.0...v1.0.1) (2026-12-21)
 
 
