@@ -68,7 +68,7 @@ export type FeatureRateLimit = {
 export type FeaturesCoreOptions<R extends FeatureRegistry = FeatureRegistry> = {
   /**
    * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
-   * from `@niway/admin-kit/providers/email`. Feature hooks have no event id and
+   * from `niway-admin-kit/providers/email`. Feature hooks have no event id and
    * are not retried, so no default idempotency key is added; pass one yourself
    * if a send must not repeat. @experimental
    */

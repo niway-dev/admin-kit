@@ -51,7 +51,7 @@ Every file change prints a diff and asks before writing. `--yes` (`-y`) applies 
 
 Checks, and exits with code 1 when any check fails:
 
-- `admin-kit.json` exists; `@niway/admin-kit` is declared; the installed `better-auth` satisfies the range the kit supports;
+- `admin-kit.json` exists; `niway-admin-kit` is declared; the installed `better-auth` satisfies the range the kit supports;
 - each installed add-on's server and client plugin are in the Better Auth config;
 - the add-on's table and columns are in your schema, and a SQL migration creates the table;
 - the host can tell who is an admin (the Better Auth `admin()` plugin, or an `isAdmin` option);

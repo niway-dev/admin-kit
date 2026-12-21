@@ -3,22 +3,22 @@
 Opinionated product subsystems every app rebuilds (waitlist, early access, access requests, feedback), shipped as three layers that install together: **admin web panel**, **migrations** and **backend logic**. Data lives in the host app's own database; customization lives in the backend (names, relations, extra fields, actions, hooks).
 
 - First host: Better Auth (plugins), behind a host adapter.
-- Public on npm as `@niway/admin-kit`, under Apache-2.0.
+- Public on npm as `niway-admin-kit`, under Apache-2.0.
 - Specs: `docs/specs/`. Tracker: Linear project "Admin Kit (working name)", epic NIW2-245.
 
 ## Repository layout
 
-| Path                    | What it is                                                           |
-| ----------------------- | -------------------------------------------------------------------- |
-| `packages/admin-kit`    | The published package `@niway/admin-kit`; tsdown bundles the rest in |
-| `packages/core`         | Host adapter, lifecycle, hooks, schema mapping (private)             |
-| `packages/waitlist`     | Waitlist add-on (private)                                            |
-| `packages/early-access` | Early-access add-on (private)                                        |
-| `packages/ui`           | Design system (private)                                              |
-| `packages/admin`        | Static admin panel (private)                                         |
-| `packages/cli`          | `admin-kit` CLI (private)                                            |
-| `apps/documentation`    | Astro Starlight docs                                                 |
-| `apps/playground`       | TanStack Start + Hono + Drizzle (SQLite) + Better Auth host app      |
+| Path                    | What it is                                                          |
+| ----------------------- | ------------------------------------------------------------------- |
+| `packages/admin-kit`    | The published package `niway-admin-kit`; tsdown bundles the rest in |
+| `packages/core`         | Host adapter, lifecycle, hooks, schema mapping (private)            |
+| `packages/waitlist`     | Waitlist add-on (private)                                           |
+| `packages/early-access` | Early-access add-on (private)                                       |
+| `packages/ui`           | Design system (private)                                             |
+| `packages/admin`        | Static admin panel (private)                                        |
+| `packages/cli`          | `admin-kit` CLI (private)                                           |
+| `apps/documentation`    | Astro Starlight docs                                                |
+| `apps/playground`       | TanStack Start + Hono + Drizzle (SQLite) + Better Auth host app     |
 
 ## Develop
 

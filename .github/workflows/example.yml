@@ -1,6 +1,6 @@
 name: Example 🧪
 
-# Guards examples/tanstack-start: the PACKED @niway/admin-kit, installed the
+# Guards examples/tanstack-start: the PACKED niway-admin-kit, installed the
 # way an outside developer installs it, must still type-check, build and run a
 # real sign-up, admin and waitlist/early-access loop. validate.yml cannot see
 # this: the workspace resolves the kit from source, so a broken `exports` map,

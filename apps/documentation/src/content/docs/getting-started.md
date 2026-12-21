@@ -1,14 +1,14 @@
 ---
 title: Getting started
-description: Install @niway/admin-kit from public npm and check the entry points.
+description: Install niway-admin-kit from public npm and check the entry points.
 ---
 
-`@niway/admin-kit` is published on **public npm** under Apache-2.0. No registry setup or token is needed.
+`niway-admin-kit` is published on **public npm** under Apache-2.0. No registry setup or token is needed.
 
 ## 1. Install
 
 ```bash
-bun add @niway/admin-kit better-auth react react-dom
+bun add niway-admin-kit better-auth react react-dom
 ```
 
 Every peer is optional. `better-auth` is the first supported host: the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth` need it. `react` and `react-dom` are only needed for `/react` and `/admin`. To run the add-ons on Hono and Drizzle without Better Auth, see [Providers](/providers/).
@@ -31,7 +31,7 @@ Copy the tarball into your app and depend on it with a `file:` range:
 ```json
 {
   "dependencies": {
-    "@niway/admin-kit": "file:./vendor/niway-admin-kit.tgz"
+    "niway-admin-kit": "file:./vendor/niway-admin-kit.tgz"
   }
 }
 ```
@@ -42,16 +42,16 @@ Reinstall after every new pack: the tarball hash changes each time, so a stale l
 
 ## 2. Entry points
 
-| Import                                  | What it is                                             |
-| --------------------------------------- | ------------------------------------------------------ |
-| `@niway/admin-kit`                      | Core: host adapter, lifecycle, hooks                   |
-| `@niway/admin-kit/waitlist`             | Waitlist add-on                                        |
-| `@niway/admin-kit/early-access`         | Early-access add-on                                    |
-| `@niway/admin-kit/client`               | Browser client for the kit's HTTP API                  |
-| `@niway/admin-kit/adapters/better-auth` | Better Auth host (`betterAuthHost`, `toApiError`, ...) |
-| `@niway/admin-kit/react`                | React bindings                                         |
-| `@niway/admin-kit/admin`                | Static admin panel                                     |
-| `@niway/admin-kit/admin.css`            | Precompiled panel stylesheet                           |
+| Import                                 | What it is                                             |
+| -------------------------------------- | ------------------------------------------------------ |
+| `niway-admin-kit`                      | Core: host adapter, lifecycle, hooks                   |
+| `niway-admin-kit/waitlist`             | Waitlist add-on                                        |
+| `niway-admin-kit/early-access`         | Early-access add-on                                    |
+| `niway-admin-kit/client`               | Browser client for the kit's HTTP API                  |
+| `niway-admin-kit/adapters/better-auth` | Better Auth host (`betterAuthHost`, `toApiError`, ...) |
+| `niway-admin-kit/react`                | React bindings                                         |
+| `niway-admin-kit/admin`                | Static admin panel                                     |
+| `niway-admin-kit/admin.css`            | Precompiled panel stylesheet                           |
 
 The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel has a section for each add-on you install. The CLI is still being built.
 
@@ -60,8 +60,8 @@ The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [a
 ```ts
 import { betterAuth } from 'better-auth'
 import { admin } from 'better-auth/plugins'
-import { earlyAccess } from '@niway/admin-kit/early-access'
-import { waitlist } from '@niway/admin-kit/waitlist'
+import { earlyAccess } from 'niway-admin-kit/early-access'
+import { waitlist } from 'niway-admin-kit/waitlist'
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,

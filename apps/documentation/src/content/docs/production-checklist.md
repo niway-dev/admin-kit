@@ -152,7 +152,7 @@ your sender reputation.
 
 ## 10. Supply chain
 
-- Pin `@niway/admin-kit` to an exact version (no `^` or `~`) and commit your lockfile.
+- Pin `niway-admin-kit` to an exact version (no `^` or `~`) and commit your lockfile.
 - Read the release notes and the diff before every upgrade, especially for a package that handles
   authentication and admin actions. Upgrade on a branch and run your tests.
 - If you install from a tarball, keep it in a place only your build can write to, and check its

@@ -21,7 +21,7 @@ The following are trademarks of Niway (Niway S.A.C., a company incorporated in P
 Lima). They are not registered. This policy applies to them whether or not they are registered
 anywhere.
 
-- **The name "Admin Kit"**, including as part of the package name `@niway/admin-kit`.
+- **The name "Admin Kit"**, including as part of the package name `niway-admin-kit`.
 - **The name "Niway"** and the npm scope `@niway`.
 
 Not covered: ordinary words such as "admin" or "kit", and the technical names listed in section 4 that
@@ -40,7 +40,7 @@ the name no more than you need to:
 - **Say your work goes with it.** Put the name after a verb or a preposition and keep your own name
   for your own work: "works with Admin Kit", "for Admin Kit", "built on Admin Kit", "compatible with
   Admin Kit".
-- **Install, configure and depend on it.** Listing `@niway/admin-kit` as a dependency, using its
+- **Install, configure and depend on it.** Listing `niway-admin-kit` as a dependency, using its
   add-ons and styling its panel with your own branding are all ordinary use.
 - **Redistribute an unmodified copy,** exactly as published here, with the license. It may keep the
   name it came with.

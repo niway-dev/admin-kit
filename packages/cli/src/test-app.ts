@@ -46,7 +46,7 @@ export function tanstackDrizzleApp(): string {
   const root = mkdtempSync(join(tmpdir(), 'admin-kit-app-'))
   writeFiles(root, {
     'package.json': pkg({
-      '@niway/admin-kit': '0.1.0',
+      'niway-admin-kit': '0.1.0',
       '@tanstack/react-start': '^1.0.0',
       'better-auth': '^1.7.7',
       'drizzle-orm': '^0.45.0',

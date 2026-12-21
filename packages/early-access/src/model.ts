@@ -88,7 +88,7 @@ export type EarlyAccessCoreOptions<
 > = {
   /**
    * Sends email from hooks and actions as `ctx.email`, e.g. `resendEmail(...)`
-   * from `@niway/admin-kit/providers/email`. In a lifecycle hook each message
+   * from `niway-admin-kit/providers/email`. In a lifecycle hook each message
    * gets a default idempotency key from `ctx.event.id`. @experimental
    */
   email?: EmailPort

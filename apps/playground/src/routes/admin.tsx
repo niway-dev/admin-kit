@@ -1,5 +1,5 @@
-import { AdminPanel } from '@niway/admin-kit/admin'
-import '@niway/admin-kit/admin.css'
+import { AdminPanel } from 'niway-admin-kit/admin'
+import 'niway-admin-kit/admin.css'
 import { createFileRoute } from '@tanstack/react-router'
 import { adminClient } from '../lib/admin-client'
 import { authClient } from '../lib/auth-client'

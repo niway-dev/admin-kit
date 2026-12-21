@@ -26,7 +26,7 @@ describe('playground auth', () => {
 
   it('serves health and reports the kit', async () => {
     const res = await app.request(`${ORIGIN}/api/health`)
-    expect(await res.json()).toEqual({ ok: true, kit: '@niway/admin-kit' })
+    expect(await res.json()).toEqual({ ok: true, kit: 'niway-admin-kit' })
   })
 
   it('signs up, then signs in and reads the session', async () => {

@@ -84,8 +84,8 @@ type Pending =
 // of this package (a test checks every specifier the bundle imports).
 const Q = "'"
 const EMBED_SNIPPET = [
-  `import { AdminKitProvider, WaitlistForm } from ${Q}@niway/admin-kit/react${Q}`,
-  `import ${Q}@niway/admin-kit/admin.css${Q}`,
+  `import { AdminKitProvider, WaitlistForm } from ${Q}niway-admin-kit/react${Q}`,
+  `import ${Q}niway-admin-kit/admin.css${Q}`,
   '',
   '<AdminKitProvider client={client}>',
   '  <WaitlistForm />',

@@ -1,6 +1,6 @@
 # Contributing
 
-Admin Kit (`@niway/admin-kit`) is maintained by Cristian Sotomayor ([@csdev19](https://github.com/csdev19)) and
+Admin Kit (`niway-admin-kit`) is maintained by Cristian Sotomayor ([@csdev19](https://github.com/csdev19)) and
 published by Niway (Niway S.A.C.) under the [Apache License, Version 2.0](LICENSE) (`Apache-2.0`). It is a
 small project handled on a best-effort basis, with no response-time promise.
 
@@ -66,8 +66,8 @@ It runs lint, a format check, the build, type checks and the tests, exactly as C
 
 ## Releases
 
-Merging to `main` only updates the rolling release-please PR. Merging **that** PR cuts the tag, and the tag publishes `@niway/admin-kit` to public npm, with provenance.
+Merging to `main` only updates the rolling release-please PR. Merging **that** PR cuts the tag, and the tag publishes `niway-admin-kit` to public npm, with provenance.
 
 ## Adding an export
 
-A new subpath of `@niway/admin-kit` needs a `src/<name>.ts` re-export in `packages/admin-kit`, a tsdown entry, an `exports` entry and a README row. `exports.test.ts` imports every subpath by its package specifier.
+A new subpath of `niway-admin-kit` needs a `src/<name>.ts` re-export in `packages/admin-kit`, a tsdown entry, an `exports` entry and a README row. `exports.test.ts` imports every subpath by its package specifier.

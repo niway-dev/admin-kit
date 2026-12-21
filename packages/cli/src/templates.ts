@@ -15,7 +15,7 @@ const join = (...parts: string[]) => posix.join(...parts.filter(Boolean))
 export function adminClientFile(srcDir: string): Scaffold {
   return {
     file: join(srcDir, 'lib', 'admin-client.ts'),
-    content: `import { createAdminKitClient } from '@niway/admin-kit/client'
+    content: `import { createAdminKitClient } from 'niway-admin-kit/client'
 
 // Same origin as the app, so no baseURL: requests go to /api/auth/*.
 export const adminClient = createAdminKitClient()
@@ -33,8 +33,8 @@ export function adminRouteFile(
     const file = join(srcDir, 'routes', 'admin.tsx')
     return {
       file,
-      content: `import { AdminPanel } from '@niway/admin-kit/admin'
-import '@niway/admin-kit/admin.css'
+      content: `import { AdminPanel } from 'niway-admin-kit/admin'
+import 'niway-admin-kit/admin.css'
 import { createFileRoute } from '@tanstack/react-router'
 import { adminClient } from '${importPath(file, clientFile)}'
 
@@ -54,8 +54,8 @@ function Admin() {
       file,
       content: `'use client'
 
-import { AdminPanel } from '@niway/admin-kit/admin'
-import '@niway/admin-kit/admin.css'
+import { AdminPanel } from 'niway-admin-kit/admin'
+import 'niway-admin-kit/admin.css'
 import { adminClient } from '${importPath(file, clientFile)}'
 
 // Every request the panel makes is checked on the server: only a signed-in
@@ -79,8 +79,8 @@ export function waitlistExampleFile(
     const file = join(srcDir, 'routes', 'waitlist.tsx')
     return {
       file,
-      content: `import { AdminKitProvider, WaitlistForm } from '@niway/admin-kit/react'
-import '@niway/admin-kit/admin.css'
+      content: `import { AdminKitProvider, WaitlistForm } from 'niway-admin-kit/react'
+import 'niway-admin-kit/admin.css'
 import { createFileRoute } from '@tanstack/react-router'
 import { adminClient } from '${importPath(file, clientFile)}'
 
@@ -105,8 +105,8 @@ function Waitlist() {
       file,
       content: `'use client'
 
-import { AdminKitProvider, WaitlistForm } from '@niway/admin-kit/react'
-import '@niway/admin-kit/admin.css'
+import { AdminKitProvider, WaitlistForm } from 'niway-admin-kit/react'
+import 'niway-admin-kit/admin.css'
 import { adminClient } from '${importPath(file, clientFile)}'
 
 export default function WaitlistPage() {

@@ -1,5 +1,5 @@
 {
-  "name": "@niway/admin-kit",
+  "name": "niway-admin-kit",
   "version": "1.0.1",
   "description": "Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags): admin web panel, migrations and backend logic.",
   "license": "Apache-2.0",

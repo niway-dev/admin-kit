@@ -12,12 +12,12 @@
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
-    "@niway/admin-kit": "workspace:*",
     "@tanstack/react-router": "^1.170.32",
     "@tanstack/react-start": "^1.168.49",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.12.3",
+    "niway-admin-kit": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

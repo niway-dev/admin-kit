@@ -1,5 +1,5 @@
 /**
- * Installs @niway/admin-kit into examples/tanstack-start the way an outside
+ * Installs niway-admin-kit into examples/tanstack-start the way an outside
  * developer gets it: as a packed tarball, never from the workspace sources.
  *
  *   bun run example:install
@@ -47,10 +47,10 @@ mkdirSync(join(example, 'vendor'), { recursive: true })
 copyFileSync(join(out, tarball), join(example, 'vendor', 'niway-admin-kit.tgz'))
 rmSync(out, { recursive: true, force: true })
 
-rmSync(join(example, 'node_modules', '@niway'), { recursive: true, force: true })
+rmSync(join(example, 'node_modules', 'niway-admin-kit'), { recursive: true, force: true })
 rmSync(join(example, 'bun.lock'), { force: true })
 run('bun', ['install'], example)
 
 console.info(
-  '\nInstalled @niway/admin-kit from the tarball. Next: cd examples/tanstack-start && bun run dev',
+  '\nInstalled niway-admin-kit from the tarball. Next: cd examples/tanstack-start && bun run dev',
 )

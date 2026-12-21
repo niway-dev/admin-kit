@@ -83,25 +83,25 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
   // Versions: the package is declared, and the installed Better Auth is one it supports.
   const pkg = readPackageJson(io.cwd)
   const deps = pkg ? dependencyNames(pkg) : new Set<string>()
-  if (!deps.has('@niway/admin-kit')) {
+  if (!deps.has('niway-admin-kit')) {
     checks.push(
-      fail('@niway/admin-kit', 'not in package.json', 'Add it from npm: bun add @niway/admin-kit'),
+      fail('niway-admin-kit', 'not in package.json', 'Add it from npm: bun add niway-admin-kit'),
     )
   } else {
-    const kit = installedManifest(io.cwd, '@niway/admin-kit')
+    const kit = installedManifest(io.cwd, 'niway-admin-kit')
     const auth = installedManifest(io.cwd, 'better-auth')
     const range = (kit?.peerDependencies as Record<string, string> | undefined)?.['better-auth']
     if (!kit)
       checks.push({
         status: 'warn',
-        name: '@niway/admin-kit',
+        name: 'niway-admin-kit',
         detail: 'declared but not installed',
         fix: 'Run your package manager install.',
       })
     else if (!auth) checks.push(fail('better-auth', 'not installed', 'Install Better Auth.'))
     else if (!range)
       checks.push(
-        ok(`@niway/admin-kit ${String(kit.version)}`, `better-auth ${String(auth.version)}`),
+        ok(`niway-admin-kit ${String(kit.version)}`, `better-auth ${String(auth.version)}`),
       )
     else {
       const verdict = satisfiesCaret(String(auth.version), range)
@@ -117,7 +117,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
         checks.push(
           ok(
             'versions',
-            `@niway/admin-kit ${String(kit.version)}, better-auth ${String(auth.version)} (needs ${range})`,
+            `niway-admin-kit ${String(kit.version)}, better-auth ${String(auth.version)} (needs ${range})`,
           ),
         )
       }

@@ -1,5 +1,5 @@
 /**
- * Pins the peer dependencies of @niway/admin-kit to the LOWEST version each
+ * Pins the peer dependencies of niway-admin-kit to the LOWEST version each
  * declared range allows, by rewriting the root `workspaces.catalog`.
  *
  *   bun scripts/lowest-peers.ts          # rewrite package.json in place

@@ -1,6 +1,6 @@
 name: Publish to npm 📦
 
-# Tier: release (tag). Publishes @niway/admin-kit to PUBLIC npm with provenance
+# Tier: release (tag). Publishes niway-admin-kit to PUBLIC npm with provenance
 # (docs/features/licensing-and-distribution.md: the kit is public, Apache-2.0).
 #
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
@@ -20,8 +20,8 @@ name: Publish to npm 📦
 #   1. Repository variable RELEASE_ACTOR = the release App's bot login, e.g.
 #      `niway-release[bot]` (ADR 0202). `verify` prints `github.actor` on
 #      every run, so a mismatch on the first release names the right value.
-#   2. npm: create the `@niway` organization or user scope and a granular token
-#      that can publish `@niway/admin-kit`; store it as the secret `NPM_TOKEN`
+#   2. npm: create a granular token that can publish `niway-admin-kit`
+#      (with Bypass 2FA enabled); store it as the secret `NPM_TOKEN`
 #      of the GitHub environment `release`.
 #   3. After the first release exists on npm, switch to trusted publishing
 #      (npmjs.com > package > Settings > Trusted publisher: this repository,

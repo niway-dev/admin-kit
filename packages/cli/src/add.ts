@@ -217,7 +217,7 @@ export async function add(io: Io, addonId: string | undefined): Promise<number> 
       io,
       null,
       `mount the admin panel (${config.framework} has no route template)`,
-      `import { AdminPanel } from '@niway/admin-kit/admin'\nimport '@niway/admin-kit/admin.css'\n\n<AdminPanel client={adminClient} />`,
+      `import { AdminPanel } from 'niway-admin-kit/admin'\nimport 'niway-admin-kit/admin.css'\n\n<AdminPanel client={adminClient} />`,
     )
   }
 

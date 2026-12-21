@@ -1,4 +1,4 @@
-import { earlyAccessClient, featuresClient, waitlistClient } from '@niway/admin-kit/client'
+import { earlyAccessClient, featuresClient, waitlistClient } from 'niway-admin-kit/client'
 import { adminClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 

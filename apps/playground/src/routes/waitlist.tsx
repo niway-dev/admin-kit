@@ -1,5 +1,5 @@
-import { AdminKitProvider, WaitlistForm } from '@niway/admin-kit/react'
-import '@niway/admin-kit/admin.css'
+import { AdminKitProvider, WaitlistForm } from 'niway-admin-kit/react'
+import 'niway-admin-kit/admin.css'
 import { createFileRoute } from '@tanstack/react-router'
 import { adminClient } from '../lib/admin-client'
 
