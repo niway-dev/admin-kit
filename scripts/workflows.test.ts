@@ -160,11 +160,13 @@ describe('release.yml', () => {
 })
 
 describe('release-please', () => {
-  it('declares no environment and mints its token from the release App (ADR 0202)', () => {
+  it('uses the dedicated RELEASE_PLEASE_TOKEN PAT instead of GITHUB_TOKEN (ADR 0202 fallback)', () => {
     const job = workflows.get('release-please.yml')?.jobs?.['release-please']
-    expect(job?.environment).toBeUndefined()
-    const uses = (job?.steps ?? []).map((s) => s.uses ?? '')
-    expect(uses.some((u) => u.startsWith('actions/create-github-app-token@'))).toBe(true)
+    expect(job?.permissions).toEqual({})
+    const step = (job?.steps ?? []).find((s) =>
+      s.uses?.startsWith('googleapis/release-please-action@'),
+    )
+    expect(step?.with?.token).toBe('${{ secrets.RELEASE_PLEASE_TOKEN }}')
   })
 
   it('keeps pre-1.0 breaking changes in 0.x', () => {

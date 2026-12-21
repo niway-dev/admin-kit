@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-10-12
 - **Supersedes / Superseded by / Amends:** N/A
-- **Implementation:** workflow done: `.github/workflows/release-please.yml` mints the token with `actions/create-github-app-token` and declares no environment. Pending on the owner: create the App and set `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` and `RELEASE_ACTOR`.
+- **Implementation:** using the documented PAT fallback: `.github/workflows/release-please.yml` authenticates with `secrets.RELEASE_PLEASE_TOKEN` (from the `production` environment) and `RELEASE_ACTOR` is set to `csdev19`. The GitHub App path remains documented here if we adopt a bot identity later.
 
 ## Context
 
