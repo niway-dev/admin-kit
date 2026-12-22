@@ -46,7 +46,7 @@ The schema step writes `auth-schema.ts` next to your Drizzle schema, or merges i
 
 Edits go through a parser. If the Better Auth call takes its options from a variable, or `plugins` is not an inline array, the CLI does not guess: it prints the exact import and plugin line to add by hand.
 
-After `add` on Drizzle, two steps stay yours: include `auth-schema.ts` in the `schema` of `drizzle.config.ts`, and pass its tables to the `drizzle(client, { schema })` call that the Better Auth adapter uses.
+When `add` wrote `auth-schema.ts`, two steps stay yours: include it in the `schema` of `drizzle.config.ts`, and pass its tables in the schema object Better Auth reads, in `drizzle(client, { schema })` or in `drizzleAdapter(db, { schema })` when that call has its own.
 
 ## Diffs and `--yes`
 

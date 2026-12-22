@@ -43,7 +43,9 @@ For a new Cloudflare app with nothing chosen, use D1 and Resend.
 
 ## Steps with Better Auth
 
-Run these from the root of the app. `--yes` is required without a terminal: without it nothing is written.
+**First, the admin plugin.** `plugins` of `betterAuth({...})` must contain `admin()` from `better-auth/plugins`, so the kit can tell who is an admin. Add it before running the CLI: it adds columns such as `user.role`, and the CLI generates the schema from the plugins it finds. If your project already declares the Better Auth tables in its own Drizzle schema, add those columns there too (`npx auth generate` prints them).
+
+Then run these from the root of the app. `--yes` is required without a terminal: without it nothing is written.
 
 ```bash
 bun add niway-admin-kit            # or npm install / pnpm add
@@ -54,9 +56,9 @@ bunx niway-admin-kit add early-access --yes   # only if asked for
 
 Read the output. A `Manual step` is an edit the CLI could not do safely: make it yourself. Then:
 
-1. **Admin plugin.** `plugins` of `betterAuth({...})` must contain `admin()` from `better-auth/plugins`, so the kit can tell who is an admin.
-2. **Early access features.** Replace the `new-editor` placeholder in `earlyAccess({ features: [...] })` with the real feature names.
-3. **Drizzle schema.** The CLI writes `auth-schema.ts` next to your schema. Include it in `schema` in `drizzle.config.ts`, and in the object passed to `drizzle(client, { schema })`:
+1. **Early access features.** Replace the `new-editor` placeholder in `earlyAccess({ features: [...] })` with the real feature names.
+2. **Drizzle schema file.** If your schema had no Better Auth tables, the CLI wrote them to `auth-schema.ts` next to it: include that file in `schema` in `drizzle.config.ts`. If your schema already had them, the CLI printed only the kit's table: paste it into your schema.
+3. **Drizzle schema object.** Better Auth must receive every table, or auth and kit requests fail with a `SCHEMA_MISMATCH` error. With an `auth-schema.ts`, merge both files:
 
    ```ts
    import * as authSchema from './auth-schema'
@@ -65,7 +67,7 @@ Read the output. A `Manual step` is an edit the CLI could not do safely: make it
    export const db = drizzle(client, { schema: { ...schema, ...authSchema } })
    ```
 
-   Without the second part the migration works and every request fails with `SCHEMA_MISMATCH`.
+   If `drizzleAdapter(db, { schema })` receives its own `schema`, that one wins: pass it the merged object as well.
 
 4. **Migration.** Create and apply it with the project's own tool: `drizzle-kit generate` and `drizzle-kit migrate`, or `prisma migrate dev`. Ask before applying it to a production database.
 5. **First admin.** Set `role = 'admin'` on the owner's user row, in the database. Never through a form or a public endpoint.
