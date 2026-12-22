@@ -6,10 +6,13 @@ description: Install the waitlist or early access into an existing app with init
 The `admin-kit` command installs the three layers (backend plugins, migrations and the admin panel) into an app that already uses Better Auth, and checks them afterwards. Run it from the root of your app.
 
 ```bash
-bunx admin-kit init
-bunx admin-kit add waitlist
-bunx admin-kit doctor
+bun add niway-admin-kit
+bunx niway-admin-kit init
+bunx niway-admin-kit add waitlist
+bunx niway-admin-kit doctor
 ```
+
+Run it as `niway-admin-kit`, the package name. The installed command is also called `admin-kit`, but `bunx admin-kit` in a project without the kit asks npm for a different package of that name.
 
 ## What it supports
 
@@ -27,7 +30,7 @@ Detects the framework, the ORM and the files that call `betterAuth(...)` and `cr
 
 ## `add <addon>`
 
-`add waitlist` or `add early-access`:
+`add waitlist` or `add early-access` (the [features](/features/) add-on is installed by hand):
 
 1. adds the server plugin and its import to the `plugins` of `betterAuth({...})`;
 2. adds the client plugin to `createAuthClient({...})`;
@@ -42,6 +45,8 @@ The schema step writes `auth-schema.ts` next to your Drizzle schema, or merges i
 ### When the code has an unknown shape
 
 Edits go through a parser. If the Better Auth call takes its options from a variable, or `plugins` is not an inline array, the CLI does not guess: it prints the exact import and plugin line to add by hand.
+
+After `add` on Drizzle, two steps stay yours: include `auth-schema.ts` in the `schema` of `drizzle.config.ts`, and pass its tables to the `drizzle(client, { schema })` call that the Better Auth adapter uses.
 
 ## Diffs and `--yes`
 

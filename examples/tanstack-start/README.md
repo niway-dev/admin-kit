@@ -108,10 +108,10 @@ The wiring comes from the packed CLI, run the way a user runs it, on the bare
 app (the commit before the kit was added, with `niway-admin-kit` installed):
 
 ```bash
-bunx admin-kit init --yes
-bunx admin-kit add waitlist --yes
-bunx admin-kit add early-access --yes
-bunx admin-kit doctor
+bunx niway-admin-kit init --yes
+bunx niway-admin-kit add waitlist --yes
+bunx niway-admin-kit add early-access --yes
+bunx niway-admin-kit doctor
 ```
 
 `admin-kit.json` is the CLI's own output. The CLI added the server and client
@@ -129,9 +129,9 @@ could not do, and why:
 The CLI also wrote a `/waitlist` example route; this app puts the form on `/`
 and does not keep that route.
 
-`bunx admin-kit doctor` passes (CI runs it, and again with `--url` against the
+`bunx niway-admin-kit doctor` passes (CI runs it, and again with `--url` against the
 running server to prove the admin endpoints answer 401 without a session).
-Run `bunx admin-kit doctor` after changing the auth config.
+Run `bunx niway-admin-kit doctor` after changing the auth config.
 
 ### CLI findings that remain
 
