@@ -16,9 +16,9 @@
     "@admin-kit/early-access": "workspace:*",
     "@admin-kit/features": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",
-    "@base-ui/react": "^1.9.0",
-    "@stylexjs/stylex": "^0.19.1",
-    "lucide-react": "^1.55.0"
+    "@base-ui/react": "^1.10.0",
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.95.0"
   },
   "devDependencies": {
     "@types/react": "catalog:",
