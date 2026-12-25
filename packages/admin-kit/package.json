@@ -95,10 +95,10 @@
     "check-types": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
-    "@stylexjs/stylex": "^0.19.1",
+    "@base-ui/react": "^1.10.0",
+    "@stylexjs/stylex": "^0.19.2",
     "diff": "^8.0.4",
-    "magicast": "^0.5.5",
+    "magicast": "^0.6.0",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -124,7 +124,7 @@
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "lightningcss": "^1.33.0",
-    "lucide-react": "^1.55.0",
+    "lucide-react": "^1.95.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tsdown": "catalog:"
