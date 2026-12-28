@@ -82,12 +82,12 @@ const styles = stylex.create({
   check: { display: 'inline-flex', width: 16, flexShrink: 0, color: color.textPrimary },
 })
 
-export type SelectOption = { value: string; label: string }
+export type SelectOption<Value extends string = string> = { value: Value; label: string }
 
-export type SelectProps = {
-  value: string
-  onValueChange: (value: string) => void
-  options: readonly SelectOption[]
+export type SelectProps<Value extends string = string> = {
+  value: Value
+  onValueChange: (value: NoInfer<Value>) => void
+  options: readonly SelectOption<Value>[]
   /** Accessible name when there is no visible label. */
   'aria-label'?: string
   placeholder?: string
@@ -96,7 +96,7 @@ export type SelectProps = {
   size?: 'sm' | 'md'
 }
 
-export function Select({
+export function Select<Value extends string>({
   value,
   onValueChange,
   options,
@@ -104,15 +104,15 @@ export function Select({
   size = 'md',
   'aria-label': ariaLabel,
   ...rest
-}: SelectProps) {
+}: SelectProps<Value>) {
   const container = usePortalContainer()
   const invalid = useFieldInvalid()
   const current = options.find((option) => option.value === value)
   return (
     <BaseSelect.Root
       value={value}
-      onValueChange={(next) => onValueChange(String(next ?? ''))}
-      items={options as SelectOption[]}
+      onValueChange={(next) => onValueChange(String(next ?? '') as Value)}
+      items={options as readonly SelectOption[]}
       {...rest}
     >
       <BaseSelect.Trigger

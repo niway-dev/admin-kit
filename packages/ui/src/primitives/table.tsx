@@ -1,8 +1,11 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
+import { useAdminKit } from '../context'
 import { color, font, radius, typeScale, weight } from '../tokens.stylex'
+import { Button } from './button'
 import { Icon } from './icon'
 import { shared } from './shared'
+import { FilterBar, FilterText } from './shell'
 
 const styles = stylex.create({
   // The frame is a card. `relative` makes the scroller the containing block of
@@ -47,6 +50,19 @@ const styles = stylex.create({
     height: 40,
     paddingBlock: 0,
     paddingInline: 12,
+    borderTopWidth: 0,
+    borderTopStyle: 'solid',
+    borderTopColor: color.borderSubtle,
+    borderRightWidth: 0,
+    borderRightStyle: 'solid',
+    borderRightColor: color.borderSubtle,
+    borderBottomWidth: 0,
+    borderBottomStyle: 'solid',
+    borderBottomColor: color.borderSubtle,
+    borderLeftWidth: 0,
+    borderLeftStyle: 'solid',
+    borderLeftColor: color.borderSubtle,
+    verticalAlign: 'middle',
     color: color.textSecondary,
     fontSize: 12,
     fontWeight: weight.medium,
@@ -61,6 +77,15 @@ const styles = stylex.create({
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
+    borderRightWidth: 0,
+    borderRightStyle: 'solid',
+    borderRightColor: color.borderSubtle,
+    borderBottomWidth: 0,
+    borderBottomStyle: 'solid',
+    borderBottomColor: color.borderSubtle,
+    borderLeftWidth: 0,
+    borderLeftStyle: 'solid',
+    borderLeftColor: color.borderSubtle,
     verticalAlign: 'middle',
   },
   tall: { height: 56 },
@@ -76,6 +101,11 @@ const styles = stylex.create({
     transitionDuration: '140ms',
   },
   interactive: { cursor: 'pointer' },
+  rowFocus: {
+    outline: { default: 'none', ':focus-visible': '2px solid transparent' },
+    outlineOffset: -2,
+    boxShadow: { default: null, ':focus-visible': `inset 0 0 0 2px ${color.borderAccent}` },
+  },
   // The design marks selected rows with the quiet accent tint.
   selected: { backgroundColor: { default: color.accentQuiet, ':hover': color.accentQuiet } },
   sortButton: {
@@ -118,8 +148,11 @@ export function Table({
   )
 }
 
-export const TableHead = (p: ComponentProps<'thead'>) => <thead {...p} />
-export const TableBody = (p: ComponentProps<'tbody'>) => <tbody {...p} />
+export type TableHeadProps = Omit<ComponentProps<'thead'>, 'className' | 'style'>
+export type TableBodyProps = Omit<ComponentProps<'tbody'>, 'className' | 'style'>
+
+export const TableHead = (p: TableHeadProps) => <thead {...p} />
+export const TableBody = (p: TableBodyProps) => <tbody {...p} />
 
 export function TableRow({
   selected,
@@ -128,13 +161,18 @@ export function TableRow({
   ...rest
 }: {
   selected?: boolean
-  /** The row opens something when clicked: a pointer cursor. */
+  /** The row opens something when clicked: a pointer cursor and an inset focus ring. */
   interactive?: boolean
 } & Omit<ComponentProps<'tr'>, 'className' | 'style'>) {
   return (
     <tr
       {...rest}
-      {...stylex.props(styles.tr, interactive && styles.interactive, selected && styles.selected)}
+      {...stylex.props(
+        styles.tr,
+        interactive && styles.interactive,
+        interactive && styles.rowFocus,
+        selected && styles.selected,
+      )}
     >
       {children}
     </tr>
@@ -168,6 +206,7 @@ export function TableHeaderCell({
   children,
   sort,
   onSort,
+  scope = 'col',
   ...rest
 }: {
   /** Set on a sortable column; `none` shows no direction yet. */
@@ -194,8 +233,47 @@ export function TableHeaderCell({
     )
   }
   return (
-    <th scope="col" aria-sort={ariaSort} {...rest} {...stylex.props(styles.th)}>
+    <th scope={scope} aria-sort={ariaSort} {...rest} {...stylex.props(styles.th)}>
       {content}
     </th>
+  )
+}
+
+export type TablePaginationProps = {
+  page: { offset: number; limit: number; total: number }
+  onPageChange: (offset: number) => void
+}
+
+/** The range, page count and Previous/Next buttons inside a table footer. */
+export function TablePagination({ page, onPageChange }: TablePaginationProps) {
+  const { t } = useAdminKit()
+  const { offset, limit, total } = page
+  const from = offset + 1
+  const to = Math.min(offset + limit, total)
+  const pages = Math.max(1, Math.ceil(total / limit))
+  const current = Math.floor(offset / limit) + 1
+  return (
+    <>
+      <span>{from > to ? t('common.rangeEmpty') : t('common.range', { from, to, total })}</span>
+      <FilterBar>
+        <FilterText>{t('common.page', { page: current, pages })}</FilterText>
+        <Button
+          size="sm"
+          iconLeft="chevron-left"
+          disabled={offset <= 0}
+          onClick={() => onPageChange(Math.max(0, offset - limit))}
+        >
+          {t('common.previous')}
+        </Button>
+        <Button
+          size="sm"
+          iconRight="chevron-right"
+          disabled={offset + limit >= total}
+          onClick={() => onPageChange(offset + limit)}
+        >
+          {t('common.next')}
+        </Button>
+      </FilterBar>
+    </>
   )
 }

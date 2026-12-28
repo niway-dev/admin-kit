@@ -260,45 +260,68 @@ export function WaitlistSection({
           (part) => api.runAction(actionId, part),
           mergeResults,
         )
-        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (result.error) {
+          toast({
+            tone: 'error',
+            title: t('common.requestFailed'),
+            description: result.error.message,
+          })
+        }
         if (!result.data) return
         const failed = result.data.results.filter((item) => !item.ok)
         const ok = result.data.results.length - failed.length
         if (ok > 0) {
-          toast('success', t('waitlist.toast.actionOk', { action: request.label, count: ok }))
+          toast({
+            tone: 'success',
+            title: t('waitlist.toast.actionOk', { action: request.label, count: ok }),
+          })
         }
         if (failed.length > 0) {
-          toast(
-            'error',
-            t('waitlist.toast.actionFailed', { action: request.label, count: failed.length }),
-            failed[0]?.error,
-          )
+          toast({
+            tone: 'error',
+            title: t('waitlist.toast.actionFailed', {
+              action: request.label,
+              count: failed.length,
+            }),
+            description: failed[0]?.error,
+          })
         }
       } else {
         const call = request.kind === 'approve' ? api.bulkApprove : api.bulkReject
         const result = await inBatches(ids, config.maxBatchSize, call, mergeDecisions)
-        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (result.error) {
+          toast({
+            tone: 'error',
+            title: t('common.requestFailed'),
+            description: result.error.message,
+          })
+        }
         if (!result.data) return
         const { updated, skipped, notFound } = result.data
         if (updated.length > 0) {
           const single = ids.length === 1 ? request.rows[0] : undefined
           const approved = request.kind === 'approve'
-          toast(
-            approved ? 'success' : 'info',
-            single
+          toast({
+            tone: approved ? 'success' : 'info',
+            title: single
               ? t(approved ? 'waitlist.toast.approvedOne' : 'waitlist.toast.rejectedOne', {
                   email: single.email,
                 })
               : t(approved ? 'waitlist.toast.approved' : 'waitlist.toast.rejected', {
                   count: updated.length,
                 }),
-          )
+          })
         }
         warnHookFailures(result.data.hookFailures)
         if (skipped.length > 0) {
-          toast('warning', t('common.skippedNotPending', { count: skipped.length }))
+          toast({
+            tone: 'warning',
+            title: t('common.skippedNotPending', { count: skipped.length }),
+          })
         }
-        if (notFound.length > 0) toast('error', t('common.notFound', { count: notFound.length }))
+        if (notFound.length > 0) {
+          toast({ tone: 'error', title: t('common.notFound', { count: notFound.length }) })
+        }
       }
     } finally {
       setSelected(new Map())
@@ -312,15 +335,26 @@ export function WaitlistSection({
     if (!failures || failures.length === 0) return
     const [first] = failures
     if (failures.length === 1 && first) {
-      toast('warning', t('common.hookFailedOne', { hook: first.hook }), first.error)
-    } else toast('warning', t('common.hookFailedMany', { count: failures.length }), first?.error)
+      toast({
+        tone: 'warning',
+        title: t('common.hookFailedOne', { hook: first.hook }),
+        description: first.error,
+      })
+    } else {
+      toast({
+        tone: 'warning',
+        title: t('common.hookFailedMany', { count: failures.length }),
+        description: first?.error,
+      })
+    }
   }
 
   async function approveOne(row: Row) {
     const result = await api.approve(row.id)
-    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else {
-      toast('success', t('waitlist.toast.approvedOne', { email: row.email }))
+    if (result.error) {
+      toast({ tone: 'error', title: t('common.requestFailed'), description: result.error.message })
+    } else {
+      toast({ tone: 'success', title: t('waitlist.toast.approvedOne', { email: row.email }) })
       const { hookError } = result.data
       if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
     }
@@ -329,12 +363,19 @@ export function WaitlistSection({
 
   async function retryHook(row: Row) {
     const result = await api.retryHook([row.id])
-    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else {
+    if (result.error) {
+      toast({ tone: 'error', title: t('common.requestFailed'), description: result.error.message })
+    } else {
       const [item] = result.data.results
       const hook = item?.hook ?? row.lastHookName ?? ''
-      if (item?.ok) toast('success', t('common.hookRetried', { hook }))
-      else toast('error', t('common.hookRetryFailed', { hook }), item?.error)
+      if (item?.ok) toast({ tone: 'success', title: t('common.hookRetried', { hook }) })
+      else {
+        toast({
+          tone: 'error',
+          title: t('common.hookRetryFailed', { hook }),
+          description: item?.error,
+        })
+      }
     }
     await refresh()
   }
@@ -370,9 +411,13 @@ export function WaitlistSection({
         toIso(row.decidedAt),
       ])
       downloadText(`waitlist-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(header, body))
-      toast('success', t('waitlist.exported', { count: all.length }))
+      toast({ tone: 'success', title: t('waitlist.exported', { count: all.length }) })
     } catch (cause) {
-      toast('error', t('waitlist.exportFailed'), cause instanceof Error ? cause.message : undefined)
+      toast({
+        tone: 'error',
+        title: t('waitlist.exportFailed'),
+        description: cause instanceof Error ? cause.message : undefined,
+      })
     } finally {
       setExporting(false)
     }
@@ -381,9 +426,9 @@ export function WaitlistSection({
   async function copyEmbed() {
     try {
       await navigator.clipboard.writeText(EMBED_SNIPPET)
-      toast('success', t('waitlist.empty.copied'))
+      toast({ tone: 'success', title: t('waitlist.empty.copied') })
     } catch {
-      toast('error', t('common.requestFailed'))
+      toast({ tone: 'error', title: t('common.requestFailed') })
     }
   }
 

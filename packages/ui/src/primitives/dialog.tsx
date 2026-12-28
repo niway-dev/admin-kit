@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import * as stylex from '@stylexjs/stylex'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useAdminKit } from '../context'
 import { usePortalContainer } from '../theme'
 import { color, font, layer, motion, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Button } from './button'
@@ -123,6 +124,12 @@ const styles = stylex.create({
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
   },
+  alert: {
+    margin: 0,
+    fontSize: typeScale.bodySmSize,
+    lineHeight: typeScale.bodySmLine,
+    color: color.dangerText,
+  },
 })
 
 export type DialogTone = 'neutral' | 'accent' | 'danger'
@@ -140,7 +147,7 @@ type SurfaceProps = {
   description?: ReactNode
   children?: ReactNode
   footer?: ReactNode
-  /** Accessible name of the close button. Without it there is no button; Escape still closes. */
+  /** Accessible name of the close button. Defaults to the translated "Close". */
   closeLabel?: string
   /** Width in px. Defaults to 440 for a dialog and 400 for a drawer. */
   width?: number
@@ -160,12 +167,15 @@ function Surface({
   tone = 'neutral',
 }: SurfaceProps & { variant: 'modal' | 'drawer'; icon?: IconSource; tone?: DialogTone }) {
   const container = usePortalContainer()
+  const { t } = useAdminKit()
   const drawer = variant === 'drawer'
-  const close = closeLabel ? (
+  const close = (
     <BaseDialog.Close
-      render={<IconButton icon="x" label={closeLabel} size="sm" tooltip={false} />}
+      render={
+        <IconButton icon="x" label={closeLabel ?? t('common.close')} size="sm" tooltip={false} />
+      }
     />
-  ) : null
+  )
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal container={container}>
@@ -251,13 +261,22 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) setError(null)
+  }, [open])
+
   async function confirm() {
     setBusy(true)
+    setError(null)
     try {
       await onConfirm()
-    } finally {
       setBusy(false)
       onOpenChange(false)
+    } catch (cause) {
+      setBusy(false)
+      setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
   return (
@@ -283,6 +302,12 @@ export function ConfirmDialog({
           </Button>
         </>
       }
-    />
+    >
+      {error ? (
+        <p role="alert" {...stylex.props(styles.alert)}>
+          {error}
+        </p>
+      ) : undefined}
+    </Dialog>
   )
 }

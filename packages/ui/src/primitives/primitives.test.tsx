@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Mail } from 'lucide-react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AdminKitContext } from '../context'
+import { createTranslator } from '../i18n'
 import { ThemeRoot } from '../theme'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
@@ -11,7 +14,7 @@ import { Badge, Card, EmptyState, Skeleton } from './display'
 import { Icon, ICON_NAMES } from './icon'
 import { IconButton } from './icon-button'
 import { FormField, Input } from './input'
-import { SidebarItem, SidebarNav, StatTile, Toolbar } from './layout'
+import { Grid, SidebarItem, SidebarNav, StatTile, Toolbar } from './layout'
 import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from './table'
 import { Tabs } from './tabs'
@@ -30,10 +33,17 @@ describe('Icon', () => {
     expect(svg.getAttribute('width')).toBe('12')
   })
 
-  it('accepts a Lucide component instead of a name', () => {
+  it('accepts a Lucide component or any structural icon component instead of a name', () => {
     const Custom = (props: { size?: number }) => <svg data-testid="custom" width={props.size} />
-    render(<Icon name={Custom as never} />)
+    render(
+      <>
+        <Icon name={Custom} />
+        <Icon name={Mail} />
+      </>,
+    )
     expect(screen.getByTestId('custom')).toBeTruthy()
+    expect(screen.getByTestId('custom').getAttribute('width')).toBe('16')
+    expect(document.querySelectorAll('svg')).toHaveLength(2)
   })
 
   it('knows the icons the design uses', () => {
@@ -317,6 +327,29 @@ describe('navigation and toolbar', () => {
     )
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy()
   })
+
+  it('lets Grid change its minimum column width, 150 by default', () => {
+    const { container, rerender } = render(
+      <Grid>
+        <span>Tile</span>
+      </Grid>,
+    )
+    const grid = container.firstElementChild!
+    const defaultMarkup = grid.outerHTML
+    rerender(
+      <Grid minColumnWidth={150}>
+        <span>Tile</span>
+      </Grid>,
+    )
+    expect(grid.outerHTML).toBe(defaultMarkup)
+    rerender(
+      <Grid minColumnWidth={200}>
+        <span>Tile</span>
+      </Grid>,
+    )
+    expect(grid.outerHTML).not.toBe(defaultMarkup)
+    expect(grid.outerHTML).toContain('200px')
+  })
 })
 
 describe('Table', () => {
@@ -343,6 +376,22 @@ describe('Table', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Email' }))
     expect(onSort).toHaveBeenCalled()
+  })
+
+  it('lets a header cell be a row header', () => {
+    render(
+      <Table>
+        <TableBody>
+          <TableRow>
+            <TableHeaderCell scope="row">First</TableHeaderCell>
+            <TableCell>Value</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    )
+    const rowHeader = screen.getByRole('rowheader', { name: 'First' })
+    expect(rowHeader.tagName).toBe('TH')
+    expect(rowHeader.getAttribute('scope')).toBe('row')
   })
 })
 
@@ -441,13 +490,108 @@ describe('Dialog, ConfirmDialog and Drawer', () => {
     await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
     expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
+
+  it('keeps a rejected confirm open, re-enables the buttons, alerts, and closes on success', async () => {
+    const onOpenChange = vi.fn()
+    let attempt = 0
+    const onConfirm = vi.fn(async () => {
+      attempt++
+      if (attempt === 1) throw new Error('The server said no')
+    })
+    render(
+      <ThemeRoot>
+        <ConfirmDialog
+          open
+          onOpenChange={onOpenChange}
+          title="Revoke access?"
+          confirmLabel="Revoke"
+          cancelLabel="Cancel"
+          onConfirm={onConfirm}
+        />
+      </ThemeRoot>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('The server said no')
+    expect(screen.getByRole('dialog', { name: 'Revoke access?' })).toBeTruthy()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    const confirm = screen.getByRole('button', { name: 'Revoke' }) as HTMLButtonElement
+    const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(false)
+    expect(cancel.disabled).toBe(false)
+
+    await userEvent.click(confirm)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('defaults the close label to the translated common.close for dialogs and drawers', async () => {
+    const spanish = {
+      client: null,
+      locale: 'es' as const,
+      t: createTranslator('es'),
+    }
+    const { unmount } = render(
+      <AdminKitContext.Provider value={spanish}>
+        <ThemeRoot>
+          <Dialog open onOpenChange={() => {}} title="Dialog">
+            Body
+          </Dialog>
+        </ThemeRoot>
+      </AdminKitContext.Provider>,
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Dialog' })
+    expect(within(dialog).getByRole('button', { name: 'Cerrar' })).toBeTruthy()
+    unmount()
+
+    const drawerView = render(
+      <AdminKitContext.Provider value={spanish}>
+        <ThemeRoot>
+          <Drawer open onOpenChange={() => {}} title="Drawer">
+            Body
+          </Drawer>
+        </ThemeRoot>
+      </AdminKitContext.Provider>,
+    )
+    const drawer = await screen.findByRole('dialog', { name: 'Drawer' })
+    expect(within(drawer).getByRole('button', { name: 'Cerrar' })).toBeTruthy()
+    drawerView.unmount()
+
+    render(
+      <AdminKitContext.Provider value={spanish}>
+        <ThemeRoot>
+          <ConfirmDialog
+            open
+            onOpenChange={() => {}}
+            title="Confirm"
+            confirmLabel="OK"
+            cancelLabel="Cancel"
+            onConfirm={() => {}}
+          />
+        </ThemeRoot>
+      </AdminKitContext.Provider>,
+    )
+    const confirm = await screen.findByRole('dialog', { name: 'Confirm' })
+    expect(within(confirm).getByRole('button', { name: 'Cerrar' })).toBeTruthy()
+  })
 })
 
 describe('Toast', () => {
   it('announces a toast in its tone and lets the person dismiss it', async () => {
     function Harness() {
       const toast = useToast()
-      return <button onClick={() => toast('success', 'Approved ada@example.com')}>Fire</button>
+      return (
+        <button
+          onClick={() =>
+            toast({
+              tone: 'success',
+              title: 'Approved ada@example.com',
+              description: 'They can sign in now',
+            })
+          }
+        >
+          Fire
+        </button>
+      )
     }
     render(
       <ThemeRoot>
@@ -458,9 +602,36 @@ describe('Toast', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Fire' }))
     expect(await screen.findByText('Approved ada@example.com')).toBeTruthy()
+    expect(screen.getByText('They can sign in now')).toBeTruthy()
     // Base UI keeps the close button out of the accessibility tree until the
     // viewport is expanded, so it is found with `hidden`.
     await userEvent.click(screen.getByLabelText('Dismiss'))
     await waitFor(() => expect(screen.queryByText('Approved ada@example.com')).toBeNull())
+  })
+
+  it('returns the same toast function across renders', () => {
+    let seen: ReturnType<typeof useToast> | null = null
+    function Harness({ n }: { n: number }) {
+      const toast = useToast()
+      seen = toast
+      return <span>{n}</span>
+    }
+    const { rerender } = render(
+      <ThemeRoot>
+        <ToastProvider closeLabel="Dismiss">
+          <Harness n={1} />
+        </ToastProvider>
+      </ThemeRoot>,
+    )
+    const first = seen
+    expect(first).toBeTypeOf('function')
+    rerender(
+      <ThemeRoot>
+        <ToastProvider closeLabel="Dismiss">
+          <Harness n={2} />
+        </ToastProvider>
+      </ThemeRoot>,
+    )
+    expect(seen).toBe(first)
   })
 })

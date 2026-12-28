@@ -1,6 +1,6 @@
 import { Toast } from '@base-ui/react/toast'
 import * as stylex from '@stylexjs/stylex'
-import type { ReactNode } from 'react'
+import { useCallback, useRef, type ReactNode } from 'react'
 import { usePortalContainer } from '../theme'
 import { color, font, layer, motion, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconName } from './icon'
@@ -120,9 +120,21 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
   })
 }
 
-/** Shows a toast. The text is announced to screen readers when it appears. */
+export type ToastOptions = {
+  tone: ToastTone
+  title: string
+  description?: string
+}
+
+/**
+ * Shows a toast. The text is announced to screen readers when it appears.
+ * The returned function keeps its identity across renders.
+ */
 export function useToast() {
   const manager = Toast.useToastManager()
-  return (tone: ToastTone, title: string, description?: string) =>
-    manager.add({ type: tone, title, description })
+  const current = useRef(manager)
+  current.current = manager
+  return useCallback(({ tone, title, description }: ToastOptions) => {
+    current.current.add({ type: tone, title, description })
+  }, [])
 }

@@ -78,8 +78,11 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
       mode: patch.mode ?? row.mode,
       optInAllowed: patch.optInAllowed ?? row.optInAllowed,
     })
-    if (result.error) toast('error', t('features.toast.failed'), result.error.message)
-    else toast('success', t('features.toast.saved', { key: row.key }))
+    if (result.error) {
+      toast({ tone: 'error', title: t('features.toast.failed'), description: result.error.message })
+    } else {
+      toast({ tone: 'success', title: t('features.toast.saved', { key: row.key }) })
+    }
     // Always re-read: after a failure this puts the controls back on the truth.
     await load()
   }
@@ -214,7 +217,11 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
     if (id !== requestId.current) return
     if (result.error) {
       const { toast: show, t: translate } = notify.current
-      show('error', translate('features.toast.failed'), result.error.message)
+      show({
+        tone: 'error',
+        title: translate('features.toast.failed'),
+        description: result.error.message,
+      })
       setPeople([])
       return
     }
@@ -236,14 +243,17 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
     if (!featureKey) return false
     const result = await api.grant({ key: featureKey, ...person })
     if (result.error) {
-      toast('error', t('features.toast.failed'), result.error.message)
+      toast({ tone: 'error', title: t('features.toast.failed'), description: result.error.message })
       return false
     }
     const values = { key: featureKey, email: shownEmail }
-    toast(
-      'success',
-      t(result.data.changed ? 'features.toast.granted' : 'features.toast.alreadyGranted', values),
-    )
+    toast({
+      tone: 'success',
+      title: t(
+        result.data.changed ? 'features.toast.granted' : 'features.toast.alreadyGranted',
+        values,
+      ),
+    })
     await Promise.all([loadPeople(), onChanged()])
     return true
   }
@@ -263,8 +273,11 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
   async function revoke(person: ListedGrant) {
     if (!featureKey) return
     const result = await api.revoke(featureKey, person.userId)
-    if (result.error) toast('error', t('features.toast.failed'), result.error.message)
-    else toast('success', t('features.toast.revoked', { key: featureKey }))
+    if (result.error) {
+      toast({ tone: 'error', title: t('features.toast.failed'), description: result.error.message })
+    } else {
+      toast({ tone: 'success', title: t('features.toast.revoked', { key: featureKey }) })
+    }
     await Promise.all([loadPeople(), onChanged()])
   }
 

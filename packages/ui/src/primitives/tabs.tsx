@@ -55,8 +55,8 @@ const styles = stylex.create({
   panel: { outline: 'none' },
 })
 
-export type TabItem = {
-  value: string
+export type TabItem<Value extends string = string> = {
+  value: Value
   label: ReactNode
   /** A number shown after the label, e.g. how many rows the tab holds. */
   count?: number | string
@@ -68,21 +68,21 @@ export type TabItem = {
  * `children` to render panels with `TabPanel`; leave it out when the tabs only
  * drive a filter and the content lives elsewhere.
  */
-export function Tabs({
+export function Tabs<Value extends string>({
   value,
   onValueChange,
   items,
   'aria-label': ariaLabel,
   children,
 }: {
-  value: string
-  onValueChange: (value: string) => void
-  items: readonly TabItem[]
+  value: Value
+  onValueChange: (value: NoInfer<Value>) => void
+  items: readonly TabItem<Value>[]
   'aria-label'?: string
   children?: ReactNode
 }) {
   return (
-    <BaseTabs.Root value={value} onValueChange={(next) => onValueChange(String(next))}>
+    <BaseTabs.Root value={value} onValueChange={(next) => onValueChange(String(next) as Value)}>
       <BaseTabs.List aria-label={ariaLabel} {...stylex.props(styles.list)}>
         {items.map((item) => (
           <BaseTabs.Tab

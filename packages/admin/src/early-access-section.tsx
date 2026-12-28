@@ -277,19 +277,31 @@ export function EarlyAccessSection({
           (part) => api.runAction(actionId, part),
           mergeResults,
         )
-        if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+        if (result.error) {
+          toast({
+            tone: 'error',
+            title: t('common.requestFailed'),
+            description: result.error.message,
+          })
+        }
         if (!result.data) return
         const failed = result.data.results.filter((item) => !item.ok)
         const ok = result.data.results.length - failed.length
         if (ok > 0) {
-          toast('success', t('earlyAccess.toast.actionOk', { action: request.label, count: ok }))
+          toast({
+            tone: 'success',
+            title: t('earlyAccess.toast.actionOk', { action: request.label, count: ok }),
+          })
         }
         if (failed.length > 0) {
-          toast(
-            'error',
-            t('earlyAccess.toast.actionFailed', { action: request.label, count: failed.length }),
-            failed[0]?.error,
-          )
+          toast({
+            tone: 'error',
+            title: t('earlyAccess.toast.actionFailed', {
+              action: request.label,
+              count: failed.length,
+            }),
+            description: failed[0]?.error,
+          })
         }
         return
       }
@@ -297,28 +309,36 @@ export function EarlyAccessSection({
       const call =
         kind === 'approve' ? api.bulkApprove : kind === 'reject' ? api.bulkReject : api.bulkRevoke
       const result = await inBatches(ids, config.maxBatchSize, call, mergeDecisions)
-      if (result.error) toast('error', t('common.requestFailed'), result.error.message)
+      if (result.error) {
+        toast({
+          tone: 'error',
+          title: t('common.requestFailed'),
+          description: result.error.message,
+        })
+      }
       if (!result.data) return
       const { updated, skipped, notFound } = result.data
       if (updated.length > 0) {
         const single = ids.length === 1 ? request.rows[0] : undefined
-        toast(
-          kind === 'approve' ? 'success' : 'info',
-          single
+        toast({
+          tone: kind === 'approve' ? 'success' : 'info',
+          title: single
             ? t(TOAST_ONE[kind], { name: nameOf(single) })
             : t(TOAST_MANY[kind], { count: updated.length }),
-        )
+        })
       }
       warnHookFailures(result.data.hookFailures)
       if (skipped.length > 0) {
-        toast(
-          'warning',
-          t(kind === 'revoke' ? 'common.skippedNotApproved' : 'common.skippedNotPending', {
+        toast({
+          tone: 'warning',
+          title: t(kind === 'revoke' ? 'common.skippedNotApproved' : 'common.skippedNotPending', {
             count: skipped.length,
           }),
-        )
+        })
       }
-      if (notFound.length > 0) toast('error', t('common.notFound', { count: notFound.length }))
+      if (notFound.length > 0) {
+        toast({ tone: 'error', title: t('common.notFound', { count: notFound.length }) })
+      }
     } finally {
       setSelected(new Map())
       setDetailId(null)
@@ -331,15 +351,26 @@ export function EarlyAccessSection({
     if (!failures || failures.length === 0) return
     const [first] = failures
     if (failures.length === 1 && first) {
-      toast('warning', t('common.hookFailedOne', { hook: first.hook }), first.error)
-    } else toast('warning', t('common.hookFailedMany', { count: failures.length }), first?.error)
+      toast({
+        tone: 'warning',
+        title: t('common.hookFailedOne', { hook: first.hook }),
+        description: first.error,
+      })
+    } else {
+      toast({
+        tone: 'warning',
+        title: t('common.hookFailedMany', { count: failures.length }),
+        description: first?.error,
+      })
+    }
   }
 
   async function approveOne(row: Row) {
     const result = await api.approve(row.id)
-    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else {
-      toast('success', t('earlyAccess.toast.approvedOne', { name: nameOf(row) }))
+    if (result.error) {
+      toast({ tone: 'error', title: t('common.requestFailed'), description: result.error.message })
+    } else {
+      toast({ tone: 'success', title: t('earlyAccess.toast.approvedOne', { name: nameOf(row) }) })
       const { hookError } = result.data
       if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
     }
@@ -348,12 +379,19 @@ export function EarlyAccessSection({
 
   async function retryHook(row: Row) {
     const result = await api.retryHook([row.id])
-    if (result.error) toast('error', t('common.requestFailed'), result.error.message)
-    else {
+    if (result.error) {
+      toast({ tone: 'error', title: t('common.requestFailed'), description: result.error.message })
+    } else {
       const [item] = result.data.results
       const hook = item?.hook ?? row.lastHookName ?? ''
-      if (item?.ok) toast('success', t('common.hookRetried', { hook }))
-      else toast('error', t('common.hookRetryFailed', { hook }), item?.error)
+      if (item?.ok) toast({ tone: 'success', title: t('common.hookRetried', { hook }) })
+      else {
+        toast({
+          tone: 'error',
+          title: t('common.hookRetryFailed', { hook }),
+          description: item?.error,
+        })
+      }
     }
     await load()
   }
@@ -383,10 +421,12 @@ export function EarlyAccessSection({
       return
     }
     setGrant(null)
-    toast(
-      result.data.changed ? 'success' : 'info',
-      t(result.data.changed ? 'earlyAccess.grant.done' : 'earlyAccess.grant.unchanged', { who }),
-    )
+    toast({
+      tone: result.data.changed ? 'success' : 'info',
+      title: t(result.data.changed ? 'earlyAccess.grant.done' : 'earlyAccess.grant.unchanged', {
+        who,
+      }),
+    })
     const { hookError } = result.data
     if (hookError) warnHookFailures([{ hook: 'onApprove', error: hookError }])
     await load()
