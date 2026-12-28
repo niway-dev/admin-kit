@@ -1,11 +1,11 @@
-import type { ApiError, FieldDescriptor } from '@admin-kit/core/client'
+import type { ApiError } from '@admin-kit/core/client'
 import {
   Badge,
   Button,
   Card,
-  Checkbox,
   ConfirmDialog,
   ButtonRow,
+  DataTable,
   Drawer,
   DrawerBody,
   EmptyState,
@@ -17,24 +17,17 @@ import {
   IconButton,
   Input,
   PanelContent,
-  RowActions,
   SectionHeader,
   Select,
   StatTile,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-  TableSkeleton,
   TileRow,
   Toolbar,
   ToolbarCount,
   ToolbarSeparator,
-  VisuallyHidden,
   useAdminKit,
   useToast,
+  type DataTableColumn,
+  type DataTableSort,
   type IconSource,
 } from '@admin-kit/ui'
 import type { WaitlistApi, WaitlistConfig, WaitlistStats } from '@admin-kit/waitlist/client'
@@ -45,7 +38,6 @@ import {
   actionIcon,
   downloadText,
   languageName,
-  sortState,
   toCsv,
   inBatches,
   mergeDecisions,
@@ -72,8 +64,6 @@ type Row = {
   lastHookStatus?: string | null
   lastHookError?: string | null
 } & Record<string, unknown>
-
-type Sort = { by: string; direction: 'asc' | 'desc' }
 
 /** What the confirm dialog is about to do, and to whom. */
 type Pending =
@@ -116,7 +106,7 @@ export function WaitlistSection({
   const [search, setSearch] = useState('')
   const [source, setSource] = useState(ALL)
   const [language, setLanguage] = useState(ALL)
-  const [sort, setSort] = useState<Sort>({ by: 'position', direction: 'desc' })
+  const [sort, setSort] = useState<DataTableSort>({ by: 'position', direction: 'desc' })
   const [offset, setOffset] = useState(0)
 
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -224,15 +214,6 @@ export function WaitlistSection({
     apply()
     setOffset(0)
     setSelected(new Map())
-  }
-
-  function toggleSort(by: string) {
-    setSort((current) =>
-      current.by === by
-        ? { by, direction: current.direction === 'asc' ? 'desc' : 'asc' }
-        : { by, direction: 'asc' },
-    )
-    setOffset(0)
   }
 
   function clearFilters() {
@@ -437,10 +418,6 @@ export function WaitlistSection({
   const hasFilters = status !== ALL || search !== '' || source !== ALL || language !== ALL
   const detail = detailId ? (rows?.find((row) => row.id === detailId) ?? null) : null
 
-  const pageRows = rows ?? []
-  const allSelected = pageRows.length > 0 && pageRows.every((row) => selected.has(row.id))
-  const someSelected = !allSelected && pageRows.some((row) => selected.has(row.id))
-
   const copy = useMemo(() => {
     if (!pending) return null
     const n = pending.rows.length
@@ -497,55 +474,74 @@ export function WaitlistSection({
     }
   }, [pending, t])
 
-  const columns: Column[] = [
-    { id: 'email', label: t('waitlist.col.email'), kind: 'mono' },
-    { id: 'status', label: t('waitlist.col.status'), kind: 'status' },
-    { id: 'position', label: t('waitlist.col.position'), kind: 'position' },
-    ...fields.map((field) => ({
+  const columns: DataTableColumn<Row>[] = [
+    {
+      id: 'email',
+      header: t('waitlist.col.email'),
+      sortable: true,
+      mono: true,
+      cell: (row) => row.email || dash,
+    },
+    {
+      id: 'status',
+      header: t('waitlist.col.status'),
+      sortable: true,
+      cell: (row) => (
+        <>
+          <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
+            {statusLabel(row.status)}
+          </Badge>
+          {row.lastHookStatus === 'failed' ? (
+            <>
+              {' '}
+              <Badge tone="danger" icon="triangle-alert">
+                {t('common.hookFailed')}
+              </Badge>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'position',
+      header: t('waitlist.col.position'),
+      sortable: true,
+      mono: true,
+      muted: true,
+      cell: (row) => `#${row.position}`,
+    },
+    ...fields.map((field): DataTableColumn<Row> => ({
       id: field.name,
-      label: field.label,
-      kind: 'field' as const,
-      field,
+      header: field.label,
+      sortable: true,
+      // An empty number cell shows a dash, which is not set in the mono face.
+      mono: (row) => field.type === 'number' && row[field.name] != null,
+      muted: field.type === 'number',
+      cell: (row) => formatField(field, row[field.name] as CellValue, locale, labels) ?? dash,
     })),
-    { id: 'source', label: t('waitlist.col.source'), kind: 'muted' },
-    { id: 'locale', label: t('waitlist.col.locale'), kind: 'locale' },
-    { id: 'createdAt', label: t('waitlist.col.createdAt'), kind: 'date' },
+    {
+      id: 'source',
+      header: t('waitlist.col.source'),
+      sortable: true,
+      muted: true,
+      cell: (row) => row.source || dash,
+    },
+    {
+      id: 'locale',
+      header: t('waitlist.col.locale'),
+      sortable: true,
+      mono: true,
+      muted: true,
+      cell: (row) => (row.locale ? row.locale.toUpperCase() : dash),
+    },
+    {
+      id: 'createdAt',
+      header: t('waitlist.col.createdAt'),
+      sortable: true,
+      muted: true,
+      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+    },
   ]
-
-  function cell(row: Row, column: Column) {
-    switch (column.kind) {
-      case 'status':
-        return (
-          <>
-            <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
-              {statusLabel(row.status)}
-            </Badge>
-            {row.lastHookStatus === 'failed' ? (
-              <>
-                {' '}
-                <Badge tone="danger" icon="triangle-alert">
-                  {t('common.hookFailed')}
-                </Badge>
-              </>
-            ) : null}
-          </>
-        )
-      case 'position':
-        return `#${row.position}`
-      case 'date':
-        return formatShortDate(row.createdAt, locale) ?? dash
-      case 'locale':
-        return row.locale ? row.locale.toUpperCase() : dash
-      case 'field': {
-        const text = formatField(column.field!, row[column.id] as CellValue, locale, labels)
-        return text ?? dash
-      }
-      default: {
-        const value = row[column.id] as CellValue
-        return value === null || value === undefined || value === '' ? dash : String(value)
-      }
-    }
-  }
 
   const sourceOptions = [
     { value: ALL, label: t('waitlist.filter.allSources') },
@@ -713,149 +709,36 @@ export function WaitlistSection({
             ) : null}
           </FilterBar>
 
-          {rows === null ? (
-            <TableSkeleton label={t('common.loading')} />
-          ) : (
-            <Table
-              footer={
-                rows.length > 0 ? (
-                  <>
-                    <span>
-                      {t('common.range', {
-                        from: offset + 1,
-                        to: offset + rows.length,
-                        total,
-                      })}
-                    </span>
-                    <FilterBar>
-                      <FilterText>
-                        {t('common.page', {
-                          page: Math.floor(offset / PAGE_SIZE) + 1,
-                          pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-                        })}
-                      </FilterText>
-                      <Button
-                        size="sm"
-                        iconLeft="chevron-left"
-                        disabled={offset === 0}
-                        onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                      >
-                        {t('common.previous')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        iconRight="chevron-right"
-                        disabled={offset + PAGE_SIZE >= total}
-                        onClick={() => setOffset(offset + PAGE_SIZE)}
-                      >
-                        {t('common.next')}
-                      </Button>
-                    </FilterBar>
-                  </>
-                ) : null
-              }
-            >
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>
-                    <Checkbox
-                      aria-label={t('waitlist.selectAll')}
-                      checked={allSelected}
-                      indeterminate={someSelected}
-                      onCheckedChange={(checked) =>
-                        setSelected((current) => {
-                          const next = new Map(current)
-                          for (const row of pageRows) {
-                            if (checked) next.set(row.id, row)
-                            else next.delete(row.id)
-                          }
-                          return next
-                        })
-                      }
-                    />
-                  </TableHeaderCell>
-                  {columns.map((column) => (
-                    <TableHeaderCell
-                      key={column.id}
-                      sort={sortState(sort, column.id)}
-                      onSort={() => toggleSort(column.id)}
-                    >
-                      {column.label}
-                    </TableHeaderCell>
-                  ))}
-                  <TableHeaderCell>
-                    <VisuallyHidden>{t('waitlist.col.actions')}</VisuallyHidden>
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    interactive
-                    selected={selected.has(row.id)}
-                    tabIndex={0}
-                    onClick={() => setDetailId(row.id)}
-                    onKeyDown={(event) => {
-                      if (event.target === event.currentTarget && event.key === 'Enter') {
-                        setDetailId(row.id)
-                      }
-                    }}
-                  >
-                    <TableCell onClick={(event) => event.stopPropagation()}>
-                      <Checkbox
-                        aria-label={t('waitlist.selectRow', { email: row.email })}
-                        checked={selected.has(row.id)}
-                        onCheckedChange={(checked) =>
-                          setSelected((current) => {
-                            const next = new Map(current)
-                            if (checked) next.set(row.id, row)
-                            else next.delete(row.id)
-                            return next
-                          })
-                        }
-                      />
-                    </TableCell>
-                    {columns.map((column) => (
-                      <TableCell
-                        key={column.id}
-                        mono={isMono(column, row)}
-                        muted={
-                          column.kind === 'position' ||
-                          column.kind === 'muted' ||
-                          column.kind === 'locale' ||
-                          column.kind === 'date' ||
-                          (column.kind === 'field' && column.field?.type === 'number')
-                        }
-                      >
-                        {cell(row, column)}
-                      </TableCell>
-                    ))}
-                    <TableCell onClick={(event) => event.stopPropagation()}>
-                      <RowActions>{rowButtons(row)}</RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length + 2}>
-                      <EmptyState
-                        compact
-                        icon="search-x"
-                        title={t('waitlist.noMatches.title')}
-                        description={t('waitlist.noMatches.body')}
-                        action={
-                          <Button variant="secondary" size="sm" onClick={clearFilters}>
-                            {t('common.clearFilters')}
-                          </Button>
-                        }
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          )}
+          <DataTable
+            aria-label={t('waitlist.title')}
+            rows={rows}
+            columns={columns}
+            sort={sort}
+            onSortChange={(next) => {
+              setSort(next)
+              setOffset(0)
+            }}
+            page={{ offset, limit: PAGE_SIZE, total }}
+            onPageChange={setOffset}
+            selection={selected}
+            onSelectionChange={setSelected}
+            rowLabel={(row) => row.email}
+            onRowClick={(row) => setDetailId(row.id)}
+            rowActions={rowButtons}
+            empty={
+              <EmptyState
+                compact
+                icon="search-x"
+                title={t('waitlist.noMatches.title')}
+                description={t('waitlist.noMatches.body')}
+                action={
+                  <Button variant="secondary" size="sm" onClick={clearFilters}>
+                    {t('common.clearFilters')}
+                  </Button>
+                }
+              />
+            }
+          />
         </>
       )}
 
@@ -1023,19 +906,6 @@ export function WaitlistSection({
     </PanelContent>
   )
 }
-
-type Column = {
-  id: string
-  label: string
-  kind: 'mono' | 'status' | 'position' | 'field' | 'muted' | 'locale' | 'date'
-  field?: FieldDescriptor
-}
-
-const isMono = (column: Column, row: Row) =>
-  column.kind === 'mono' ||
-  column.kind === 'position' ||
-  column.kind === 'locale' ||
-  (column.kind === 'field' && column.field?.type === 'number' && row[column.id] != null)
 
 const STATUS_KEYS = [
   'status.pending',

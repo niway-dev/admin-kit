@@ -570,6 +570,25 @@ describe('DataTable', () => {
   })
 })
 
+describe('DataTable selectionLabels', () => {
+  it('replaces both checkbox names, giving each row its rowLabel', () => {
+    render(
+      <DataTable
+        aria-label="People"
+        rows={people}
+        columns={columns}
+        selection={new Map<string, Person>()}
+        onSelectionChange={() => {}}
+        rowLabel={(row) => row.name}
+        selectionLabels={{ all: 'Select everyone', row: (name) => `Pick ${name}` }}
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Select everyone' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Pick Ada' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Pick Grace' })).toBeTruthy()
+  })
+})
+
 describe('TablePagination', () => {
   it('renders the range and disables the buttons at the ends', async () => {
     const onPageChange = vi.fn()
