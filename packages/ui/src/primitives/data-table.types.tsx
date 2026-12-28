@@ -91,6 +91,41 @@ export const e5 = (
   />
 )
 
+export const e6 = (
+  // @ts-expect-error sort needs onSortChange
+  <DataTable aria-label="i" rows={users} columns={[{ id: 'name', header: 'E' }]} sort={null} />
+)
+export const e7 = (
+  // @ts-expect-error selection needs onSelectionChange and rowLabel
+  <DataTable
+    aria-label="i"
+    rows={users}
+    columns={[{ id: 'name', header: 'E' }]}
+    selection={new Map<string, User>()}
+  />
+)
+// The callbacks see the row type inferred from `rows`, not `any`.
+export const e8 = (
+  <DataTable
+    aria-label="i"
+    rows={users}
+    columns={[
+      {
+        id: 'name',
+        header: 'E',
+        // @ts-expect-error `mono` gets a User
+        mono: (r) => r.missing,
+        // @ts-expect-error `cell` gets a User
+        cell: (r) => r.missing,
+      },
+    ]}
+    // @ts-expect-error `onRowClick` gets a User
+    onRowClick={(r) => r.missing}
+    // @ts-expect-error `rowActions` gets a User
+    rowActions={(r) => r.missing}
+  />
+)
+
 declare const st: '' | 'approved'
 export const s1 = (
   <Select

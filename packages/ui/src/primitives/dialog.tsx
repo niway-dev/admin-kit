@@ -262,9 +262,11 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { t } = useAdminKit()
 
+  // Cleared on reopen too: a confirm can fail after the host closed the dialog.
   useEffect(() => {
-    if (!open) setError(null)
+    setError(null)
   }, [open])
 
   async function confirm() {
@@ -276,7 +278,8 @@ export function ConfirmDialog({
       onOpenChange(false)
     } catch (cause) {
       setBusy(false)
-      setError(cause instanceof Error ? cause.message : String(cause))
+      const message = cause instanceof Error ? cause.message : String(cause ?? '')
+      setError(message || t('common.requestFailed'))
     }
   }
   return (

@@ -524,6 +524,49 @@ describe('Dialog, ConfirmDialog and Drawer', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
+  it('forgets a rejected confirm when the dialog is reopened, even if it failed while closed', async () => {
+    let reject: (cause: Error) => void = () => {}
+    const onConfirm = () => new Promise<void>((_, fail) => (reject = fail))
+    function Harness({ open }: { open: boolean }) {
+      return (
+        <ThemeRoot>
+          <ConfirmDialog
+            open={open}
+            onOpenChange={() => {}}
+            title="Revoke access?"
+            confirmLabel="Revoke"
+            cancelLabel="Cancel"
+            onConfirm={onConfirm}
+          />
+        </ThemeRoot>
+      )
+    }
+    const { rerender } = render(<Harness open />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+    rerender(<Harness open={false} />)
+    await act(async () => reject(new Error('Too late')))
+    rerender(<Harness open />)
+    await screen.findByRole('button', { name: 'Revoke' })
+    expect(screen.queryByText('Too late')).toBeNull()
+  })
+
+  it('says the request failed when a rejected confirm carries no message', async () => {
+    render(
+      <ThemeRoot>
+        <ConfirmDialog
+          open
+          onOpenChange={() => {}}
+          title="Revoke access?"
+          confirmLabel="Revoke"
+          cancelLabel="Cancel"
+          onConfirm={() => Promise.reject(new Error())}
+        />
+      </ThemeRoot>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The request failed')
+  })
+
   it('defaults the close label to the translated common.close for dialogs and drawers', async () => {
     const spanish = {
       client: null,

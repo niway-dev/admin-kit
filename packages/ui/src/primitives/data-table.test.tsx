@@ -5,7 +5,9 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AdminKitContext } from '../context'
 import { createTranslator } from '../i18n'
+import { ThemeRoot } from '../theme'
 import { DataTable, type DataTableSort } from './data-table'
+import { Dialog } from './dialog'
 import { TablePagination } from './table'
 
 afterEach(cleanup)
@@ -181,7 +183,7 @@ describe('DataTable', () => {
     const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement
     expect(previous.disabled).toBe(false)
     expect(next.disabled).toBe(true)
-    expect(screen.getByText('Page 2 of 1')).toBeTruthy()
+    expect(screen.getByText('Page 1 of 1')).toBeTruthy()
     await userEvent.click(previous)
     expect(onPageChange).toHaveBeenLastCalledWith(0)
   })
@@ -413,6 +415,105 @@ describe('DataTable', () => {
     expect(onRowClick).not.toHaveBeenCalled()
     await userEvent.click(screen.getByText('Ada'))
     expect(onRowClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not open the row from the padding of the selection and actions cells', async () => {
+    const onRowClick = vi.fn()
+    const { container } = render(
+      <DataTable
+        aria-label="People"
+        rows={people}
+        columns={columns}
+        selection={new Map()}
+        onSelectionChange={() => {}}
+        rowLabel={(row) => row.name}
+        rowActions={() => <span>Menu</span>}
+        onRowClick={onRowClick}
+      />,
+    )
+    const cells = [...container.querySelectorAll('tbody tr:first-child td')]
+    await userEvent.click(cells[0]!)
+    await userEvent.click(cells.at(-1)!)
+    expect(onRowClick).not.toHaveBeenCalled()
+    await userEvent.click(cells[1]!)
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores clicks that bubble out of a dialog rendered by a cell', async () => {
+    const onRowClick = vi.fn()
+    render(
+      <ThemeRoot>
+        <DataTable
+          aria-label="People"
+          rows={[ada]}
+          columns={[
+            {
+              id: 'menu',
+              header: 'Menu',
+              cell: () => (
+                <Dialog open onOpenChange={() => {}} title="Details">
+                  <p>Popup text</p>
+                </Dialog>
+              ),
+            },
+          ]}
+          onRowClick={onRowClick}
+        />
+      </ThemeRoot>,
+    )
+    await userEvent.click(await screen.findByText('Popup text'))
+    expect(onRowClick).not.toHaveBeenCalled()
+  })
+
+  it('still opens rows when an ancestor of the table is itself a control', async () => {
+    const onRowClick = vi.fn()
+    render(
+      <div role="option" aria-selected="false">
+        <DataTable aria-label="People" rows={people} columns={columns} onRowClick={onRowClick} />
+      </div>,
+    )
+    await userEvent.click(screen.getByText('Ada'))
+    expect(onRowClick).toHaveBeenCalledWith(ada)
+  })
+
+  it('ignores clicks on controls known only by their role', async () => {
+    const onRowClick = vi.fn()
+    const roles = ['combobox', 'radio', 'slider', 'menuitemcheckbox', 'textbox']
+    render(
+      <DataTable
+        aria-label="People"
+        rows={[ada]}
+        columns={[
+          {
+            id: 'controls',
+            header: 'Controls',
+            cell: () =>
+              roles.map((role) => (
+                <span key={role} role={role}>
+                  {role}
+                </span>
+              )),
+          },
+        ]}
+        onRowClick={onRowClick}
+      />,
+    )
+    for (const role of roles) await userEvent.click(screen.getByText(role))
+    expect(onRowClick).not.toHaveBeenCalled()
+  })
+
+  it('shows no pager for an empty first page', () => {
+    render(
+      <DataTable
+        aria-label="People"
+        rows={[]}
+        columns={columns}
+        page={{ offset: 0, limit: 25, total: 0 }}
+        onPageChange={() => {}}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull()
+    expect(screen.queryByText('0 of 0')).toBeNull()
   })
 
   it('renders the actions column and uses the Spanish strings', () => {

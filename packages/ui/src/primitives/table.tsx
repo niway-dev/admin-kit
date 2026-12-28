@@ -88,6 +88,8 @@ const styles = stylex.create({
     borderLeftColor: color.borderSubtle,
     verticalAlign: 'middle',
   },
+  // A `th` in the body carries the same row rule and height as its cells.
+  rowHeader: { height: 48, borderTopWidth: 1 },
   tall: { height: 56 },
   mono: {
     fontFamily: font.mono,
@@ -233,7 +235,12 @@ export function TableHeaderCell({
     )
   }
   return (
-    <th scope={scope} aria-sort={ariaSort} {...rest} {...stylex.props(styles.th)}>
+    <th
+      scope={scope}
+      aria-sort={ariaSort}
+      {...rest}
+      {...stylex.props(styles.th, scope === 'row' && styles.rowHeader)}
+    >
       {content}
     </th>
   )
@@ -251,7 +258,8 @@ export function TablePagination({ page, onPageChange }: TablePaginationProps) {
   const from = offset + 1
   const to = Math.min(offset + limit, total)
   const pages = Math.max(1, Math.ceil(total / limit))
-  const current = Math.floor(offset / limit) + 1
+  // Past the last page (rows were deleted) this would read "Page 2 of 1".
+  const current = Math.min(pages, Math.floor(offset / limit) + 1)
   return (
     <>
       <span>{from > to ? t('common.rangeEmpty') : t('common.range', { from, to, total })}</span>
