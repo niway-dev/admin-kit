@@ -68,7 +68,7 @@ export type DataTableProps<
   onRetry?: () => void
   /** Shown when the page has no rows. */
   empty?: ReactNode
-  /** Replaces the default pager inside the table frame. */
+  /** Replaces the default pager inside the table frame. A value that renders nothing keeps the pager. */
   footer?: ReactNode
   /** Makes each row focusable and clickable, with Enter opening it. */
   onRowClick?: (row: Row) => void
@@ -183,12 +183,11 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
   }
 
   const columnCount = columns.length + (hasSelection ? 1 : 0) + (rowActions !== undefined ? 1 : 0)
-  const pager =
-    footer !== undefined ? (
-      footer
-    ) : page && onPageChange !== undefined && (pageRows.length > 0 || page.offset > 0) ? (
-      <TablePagination page={page} onPageChange={onPageChange} />
-    ) : undefined
+  const pager = renders(footer) ? (
+    footer
+  ) : page && onPageChange !== undefined && (pageRows.length > 0 || page.offset > 0) ? (
+    <TablePagination page={page} onPageChange={onPageChange} />
+  ) : undefined
 
   return (
     <Table aria-label={ariaLabel} footer={pager}>

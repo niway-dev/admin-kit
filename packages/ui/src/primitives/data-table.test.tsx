@@ -353,6 +353,23 @@ describe('DataTable', () => {
     },
   )
 
+  it.each([false, true, '', null, undefined])(
+    'keeps the pager for a footer that renders nothing: %j',
+    (footer) => {
+      render(
+        <DataTable
+          aria-label="People"
+          rows={[]}
+          columns={columns}
+          footer={footer}
+          page={{ offset: 10, limit: 10, total: 25 }}
+          onPageChange={vi.fn()}
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'Previous' })).toBeTruthy()
+    },
+  )
+
   it('renders a zero given as the empty slot', () => {
     render(<DataTable aria-label="People" rows={[]} columns={columns} empty={0} />)
     expect(screen.getByRole('cell').textContent).toBe('0')
