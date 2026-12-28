@@ -255,11 +255,13 @@ export type TablePaginationProps = {
 export function TablePagination({ page, onPageChange }: TablePaginationProps) {
   const { t } = useAdminKit()
   const { offset, limit, total } = page
+  // A limit of zero or less (or NaN) has no pages to move between.
+  const paged = limit > 0
   const from = offset + 1
-  const to = Math.min(offset + limit, total)
-  const pages = Math.max(1, Math.ceil(total / limit))
+  const to = paged ? Math.min(offset + limit, total) : 0
+  const pages = paged ? Math.max(1, Math.ceil(total / limit)) : 1
   // Past the last page (rows were deleted) this would read "Page 2 of 1".
-  const current = Math.min(pages, Math.floor(offset / limit) + 1)
+  const current = paged ? Math.min(pages, Math.floor(offset / limit) + 1) : 1
   return (
     <>
       <span>{from > to ? t('common.rangeEmpty') : t('common.range', { from, to, total })}</span>
@@ -268,7 +270,7 @@ export function TablePagination({ page, onPageChange }: TablePaginationProps) {
         <Button
           size="sm"
           iconLeft="chevron-left"
-          disabled={offset <= 0}
+          disabled={!paged || offset <= 0}
           onClick={() => onPageChange(Math.max(0, offset - limit))}
         >
           {t('common.previous')}
@@ -276,7 +278,7 @@ export function TablePagination({ page, onPageChange }: TablePaginationProps) {
         <Button
           size="sm"
           iconRight="chevron-right"
-          disabled={offset + limit >= total}
+          disabled={!paged || offset + limit >= total}
           onClick={() => onPageChange(offset + limit)}
         >
           {t('common.next')}

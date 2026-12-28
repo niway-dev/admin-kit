@@ -80,6 +80,11 @@ export type DataTableProps<
 
 type ColumnsOf<Row> = readonly DataTableColumn<Row>[]
 
+/** False for what React draws as nothing, as `flag && <Empty />` can yield. */
+function renders(node: ReactNode): boolean {
+  return node !== undefined && node !== null && typeof node !== 'boolean' && node !== ''
+}
+
 export function DataTable<Row extends { id: string }, const Columns extends ColumnsOf<Row>>(
   props: DataTableProps<Row, Columns> & { rowId?: (row: Row) => string },
 ): ReactNode
@@ -281,7 +286,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
             </TableRow>
           )
         })}
-        {pageRows.length === 0 && empty !== undefined && empty !== null ? (
+        {pageRows.length === 0 && renders(empty) ? (
           <TableRow>
             <TableCell colSpan={columnCount}>{empty}</TableCell>
           </TableRow>

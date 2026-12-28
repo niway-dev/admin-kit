@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import * as stylex from '@stylexjs/stylex'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAdminKit } from '../context'
 import { usePortalContainer } from '../theme'
 import { color, font, layer, motion, radius, space, typeScale, weight } from '../tokens.stylex'
@@ -263,20 +263,29 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { t } = useAdminKit()
+  const attempt = useRef(0)
 
-  // Cleared on reopen too: a confirm can fail after the host closed the dialog.
+  // Closing, reopening or unmounting abandons a confirm still in flight, so its
+  // late result cannot close this dialog or put an old error in it.
   useEffect(() => {
+    setBusy(false)
     setError(null)
+    return () => {
+      attempt.current += 1
+    }
   }, [open])
 
   async function confirm() {
+    const mine = ++attempt.current
     setBusy(true)
     setError(null)
     try {
       await onConfirm()
+      if (mine !== attempt.current) return
       setBusy(false)
       onOpenChange(false)
     } catch (cause) {
+      if (mine !== attempt.current) return
       setBusy(false)
       const message = cause instanceof Error ? cause.message : String(cause ?? '')
       setError(message || t('common.requestFailed'))

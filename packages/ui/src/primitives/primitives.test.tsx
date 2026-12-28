@@ -550,6 +550,84 @@ describe('Dialog, ConfirmDialog and Drawer', () => {
     expect(screen.queryByText('Too late')).toBeNull()
   })
 
+  describe('a confirm still in flight when the host closes and reopens', () => {
+    type Attempt = { resolve: () => void; reject: (cause: Error) => void }
+
+    function setup() {
+      const attempts: Attempt[] = []
+      const onOpenChange = vi.fn()
+      const onConfirm = () =>
+        new Promise<void>((resolve, reject) => attempts.push({ resolve, reject }))
+      const view = (open: boolean, instance = 'first') => (
+        <ThemeRoot>
+          <ConfirmDialog
+            key={instance}
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Revoke access?"
+            confirmLabel="Revoke"
+            cancelLabel="Cancel"
+            onConfirm={onConfirm}
+          />
+        </ThemeRoot>
+      )
+      return { attempts, onOpenChange, view }
+    }
+
+    const revoke = () => screen.getByRole('button', { name: 'Revoke' }) as HTMLButtonElement
+    const cancel = () => screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement
+    const press = async () => userEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+
+    async function reopened() {
+      const context = setup()
+      const { rerender } = render(context.view(true))
+      await press()
+      rerender(context.view(false))
+      rerender(context.view(true))
+      await screen.findByRole('button', { name: 'Revoke' })
+      return context
+    }
+
+    it('reopens idle', async () => {
+      await reopened()
+      expect(revoke().disabled).toBe(false)
+      expect(cancel().disabled).toBe(false)
+    })
+
+    it('is not closed by the old attempt succeeding', async () => {
+      const { attempts, onOpenChange } = await reopened()
+      await act(async () => attempts[0]!.resolve())
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('does not show the old attempt failing', async () => {
+      const { attempts } = await reopened()
+      await act(async () => attempts[0]!.reject(new Error('Old failure')))
+      expect(screen.queryByText('Old failure')).toBeNull()
+    })
+
+    it('stays busy with its own attempt when the old one settles', async () => {
+      const { attempts, onOpenChange } = await reopened()
+      await press()
+      expect(attempts).toHaveLength(2)
+      await act(async () => attempts[0]!.resolve())
+      expect(revoke().disabled).toBe(true)
+      expect(cancel().disabled).toBe(true)
+      expect(onOpenChange).not.toHaveBeenCalled()
+      await act(async () => attempts[1]!.resolve())
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    })
+
+    it('is not closed by an instance the host has unmounted', async () => {
+      const { attempts, onOpenChange, view } = setup()
+      const { rerender } = render(view(true))
+      await press()
+      rerender(view(true, 'second'))
+      await act(async () => attempts[0]!.resolve())
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
+  })
+
   it('says the request failed when a rejected confirm carries no message', async () => {
     render(
       <ThemeRoot>

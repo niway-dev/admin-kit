@@ -343,6 +343,21 @@ describe('DataTable', () => {
     expect(cell.getAttribute('colspan')).toBe('4')
   })
 
+  it.each([false, true, '', null, undefined])(
+    'adds no row for an empty slot that renders nothing: %j',
+    (empty) => {
+      const { container } = render(
+        <DataTable aria-label="People" rows={[]} columns={columns} empty={empty} />,
+      )
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(0)
+    },
+  )
+
+  it('renders a zero given as the empty slot', () => {
+    render(<DataTable aria-label="People" rows={[]} columns={columns} empty={0} />)
+    expect(screen.getByRole('cell').textContent).toBe('0')
+  })
+
   it('makes rows clickable and keyboard-openable only with onRowClick', async () => {
     const onRowClick = vi.fn()
     const { rerender } = render(
@@ -557,6 +572,22 @@ describe('TablePagination', () => {
     )
     expect(screen.getByText('21–25 of 25')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it.each([0, -5, Number.NaN])('offers no paging for a limit of %d', async (limit) => {
+    const onPageChange = vi.fn()
+    const { container } = render(
+      <TablePagination page={{ offset: 10, limit, total: 25 }} onPageChange={onPageChange} />,
+    )
+    expect(container.textContent).not.toMatch(/NaN|Infinity/)
+    expect(screen.getByText('0 of 0')).toBeTruthy()
+    expect(screen.getByText('Page 1 of 1')).toBeTruthy()
+    for (const name of ['Previous', 'Next']) {
+      const button = screen.getByRole('button', { name }) as HTMLButtonElement
+      expect(button.disabled).toBe(true)
+      await userEvent.click(button)
+    }
+    expect(onPageChange).not.toHaveBeenCalled()
   })
 
   it('shows the empty range when the offset is past the end', () => {
