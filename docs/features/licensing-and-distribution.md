@@ -9,20 +9,18 @@ paths:
   - CONTRIBUTING.md
   - packages/admin-kit
   - .github/workflows/release.yml
+  - .github/workflows/deploy-docs.yml
+  - apps/documentation/wrangler.jsonc
+  - skills/admin-kit
 ---
 
 ## What it does
 
-`niway-admin-kit` is open source under Apache-2.0 and is meant to be installed from public npm with
-no registry token. The repository is meant to be public, so anyone can read the source, fork it and
-send pull requests. The name "Admin Kit" and the `@niway` scope stay with Niway under a trademark
-policy.
-
-**Status (2026-12-20):** the repository is still private. Flipping it to public is an owner action
-after the pull request that relicensed it merges, followed by enabling GitHub private vulnerability
-reporting. Until then `SECURITY.md` points at a button that does not exist yet. The full-history
-secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1, run on commit
-`9b9f96e`, 129 commits scanned, 0 findings) found nothing.
+`niway-admin-kit` is open source under Apache-2.0 and installs from public npm with no registry
+token. The repository is public, so anyone can read the source, fork it and send pull requests. The
+name "Admin Kit" and the `@niway` scope stay with Niway under a trademark policy. The documentation
+is a static site for https://admin-kit.niway.dev, which people and coding agents read to install the
+kit.
 
 ## How it works
 
@@ -81,9 +79,18 @@ secret scan before the flip (`gitleaks git --log-opts="--all"`, gitleaks 8.30.1,
   clause (section 6) grants no right to the names, and `TRADEMARKS.md` says forks must rename.
   _Rejected:_ a copyleft license as the defence, which costs adoption. _Reopen when:_ a confusing
   fork or hosted clone appears.
-- **The kit stays 0.x and keeps the name `admin-kit` under `@niway`:** renaming after publication is
-  a deprecation, not a rename. _Reopen when:_ a rename is decided; no `BREAKING CHANGE` footer bumps
-  the package to 1.0 by accident.
+- **The published name is `niway-admin-kit`, without a scope:** renaming after publication is a
+  deprecation, not a rename. The installed command is `admin-kit`, but the docs always run it as
+  `bunx niway-admin-kit`: nobody has registered `admin-kit` on npm, so running that name outside a
+  project with the kit would execute whatever someone publishes there. _Reopen when:_ we own
+  `admin-kit` on npm.
+- **The docs deploy from `main`, separately from npm releases:** `deploy-docs.yml` publishes
+  `apps/documentation` to Cloudflare Workers static assets when a change there merges, so a docs fix
+  does not wait for a release. The pages can describe a change before the release that ships it.
+  _Rejected:_ deploying on release tags. _Reopen when:_ that gap misleads a consumer.
+- **Agents install from one page, and the skill only points to it:** `/agents/` holds the steps and
+  the checks; `skills/admin-kit` and the package README link to it, so installed copies of the skill
+  do not go stale. _Rejected:_ the steps inside the skill.
 
 ## Gotchas
 

@@ -1,9 +1,10 @@
 # Admin Kit (working name)
 
-Opinionated product subsystems every app rebuilds (waitlist, early access, access requests, feedback), shipped as three layers that install together: **admin web panel**, **migrations** and **backend logic**. Data lives in the host app's own database; customization lives in the backend (names, relations, extra fields, actions, hooks).
+Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags), shipped as three layers that install together: **admin web panel**, **migrations** and **backend logic**. Data lives in the host app's own database; customization lives in the backend (names, relations, extra fields, actions, hooks).
 
 - First host: Better Auth (plugins), behind a host adapter.
 - Public on npm as `niway-admin-kit`, under Apache-2.0.
+- Docs: https://admin-kit.niway.dev. For coding agents: [install guide](https://admin-kit.niway.dev/agents/) and the skill in [`skills/admin-kit`](skills/admin-kit/SKILL.md).
 - Specs: `docs/specs/`. Tracker: Linear project "Admin Kit (working name)", epic NIW2-245.
 
 ## Repository layout
@@ -17,7 +18,7 @@ Opinionated product subsystems every app rebuilds (waitlist, early access, acces
 | `packages/ui`           | Design system (private)                                             |
 | `packages/admin`        | Static admin panel (private)                                        |
 | `packages/cli`          | `admin-kit` CLI (private)                                           |
-| `apps/documentation`    | Astro Starlight docs                                                |
+| `apps/documentation`    | Astro Starlight docs, deployed to admin-kit.niway.dev               |
 | `apps/playground`       | TanStack Start + Hono + Drizzle (SQLite) + Better Auth host app     |
 
 ## Develop

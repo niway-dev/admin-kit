@@ -55,7 +55,7 @@ jobs:
       # Smoke step, against the running server.
       - name: Doctor (packed CLI)
         working-directory: examples/tanstack-start
-        run: bunx admin-kit doctor
+        run: bunx niway-admin-kit doctor
 
       - name: Check types
         working-directory: examples/tanstack-start
@@ -77,5 +77,5 @@ jobs:
             curl -sf http://localhost:3100/api/health && break
             sleep 1
           done
-          bunx admin-kit doctor --url http://localhost:3100 || { cat server.log; exit 1; }
+          bunx niway-admin-kit doctor --url http://localhost:3100 || { cat server.log; exit 1; }
           bun run smoke || { cat server.log; exit 1; }

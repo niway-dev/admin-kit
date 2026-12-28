@@ -10,6 +10,16 @@ This package is published to public npm, under Apache-2.0.
 bun add niway-admin-kit
 ```
 
+Then let the CLI wire an add-on into an app that uses Better Auth (TanStack Start, Next.js or Hono; Drizzle, Prisma or Kysely):
+
+```bash
+bunx niway-admin-kit init --yes
+bunx niway-admin-kit add waitlist --yes
+bunx niway-admin-kit doctor
+```
+
+**Coding agents:** follow https://admin-kit.niway.dev/agents/ before editing. The whole documentation as plain text is at https://admin-kit.niway.dev/llms-full.txt.
+
 ## Entry points
 
 | Import                                       | What it is                                                                                 |
@@ -33,6 +43,6 @@ bun add niway-admin-kit
 | `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                               |
 | `admin-kit` (bin)                            | CLI                                                                                        |
 
-Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react` and `/admin`. Every other entry point loads without them. See the docs site for the waitlist guide, and its providers page to run the add-ons without Better Auth.
+Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react` and `/admin`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
 
 License: Apache-2.0.

@@ -47,13 +47,14 @@ Reinstall after every new pack: the tarball hash changes each time, so a stale l
 | `niway-admin-kit`                      | Core: host adapter, lifecycle, hooks                   |
 | `niway-admin-kit/waitlist`             | Waitlist add-on                                        |
 | `niway-admin-kit/early-access`         | Early-access add-on                                    |
+| `niway-admin-kit/features`             | Features add-on: typed flags and Labs opt-in           |
 | `niway-admin-kit/client`               | Browser client for the kit's HTTP API                  |
 | `niway-admin-kit/adapters/better-auth` | Better Auth host (`betterAuthHost`, `toApiError`, ...) |
 | `niway-admin-kit/react`                | React bindings                                         |
 | `niway-admin-kit/admin`                | Static admin panel                                     |
 | `niway-admin-kit/admin.css`            | Precompiled panel stylesheet                           |
 
-The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel has a section for each add-on you install. The CLI is still being built.
+The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel has a section for each add-on you install. The [CLI](/cli/) does the wiring below for you; to hand the whole job to a coding agent, see [Install with an AI agent](/agents/).
 
 ## 3. Configure Better Auth
 
