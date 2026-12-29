@@ -1,4 +1,3 @@
-import type { ApiError } from '@admin-kit/core/client'
 import type { FeaturesApi, FoundPerson, ListedGrant } from '@admin-kit/features/client'
 import { Badge, Button, Cluster, Input, Stack, Text, useAdminKit } from '@admin-kit/ui'
 import { useEffect, useState } from 'react'
@@ -14,7 +13,7 @@ export type PeoplePickerProps = {
   onPick: (person: FoundPerson) => Promise<void>
 }
 
-type Found = { query: string; people: FoundPerson[]; error: ApiError | null }
+type Found = { query: string; people: FoundPerson[]; error: string | null }
 
 /**
  * Finds people by part of their email or name and grants to the one picked. The
@@ -37,15 +36,21 @@ export function PeoplePicker({ api, current, onPick }: PeoplePickerProps) {
     // A search that was replaced by a newer one may not write its result.
     let stale = false
     const timer = setTimeout(async () => {
-      const result = await api.people(query)
-      if (stale) return
-      setFound({ query, people: result.data?.people ?? [], error: result.error })
+      let next: Found
+      try {
+        const { data, error } = await api.people(query)
+        next = { query, people: data?.people ?? [], error: error?.message ?? null }
+      } catch {
+        // The client throws when the network fails.
+        next = { query, people: [], error: t('features.toast.failed') }
+      }
+      if (!stale) setFound(next)
     }, DEBOUNCE_MS)
     return () => {
       stale = true
       clearTimeout(timer)
     }
-  }, [api, query, searching])
+  }, [api, query, searching, t])
 
   async function pick(person: FoundPerson) {
     setPicking(person.id)
@@ -56,13 +61,15 @@ export function PeoplePicker({ api, current, onPick }: PeoplePickerProps) {
     }
   }
 
+  // While a newer search runs, the people of the previous one are not offered.
+  const shown = searching && found?.query === query ? found : null
   const status = !searching
     ? t('features.search.hint')
-    : found === null || found.query !== query
+    : shown === null
       ? t('common.loading')
-      : found.error
-        ? found.error.message
-        : found.people.length === 0
+      : shown.error !== null
+        ? shown.error
+        : shown.people.length === 0
           ? t('features.search.empty')
           : null
 
@@ -83,9 +90,9 @@ export function PeoplePicker({ api, current, onPick }: PeoplePickerProps) {
           </Text>
         ) : null}
       </div>
-      {searching && found && found.people.length > 0 ? (
+      {shown && shown.people.length > 0 ? (
         <Stack gap="sm" role="list" aria-label={t('features.search.results')}>
-          {found.people.map((person) => {
+          {shown.people.map((person) => {
             const source = current.find((grant) => grant.userId === person.id)?.source
             return (
               <Cluster key={person.id} role="listitem" justify="between">

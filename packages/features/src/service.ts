@@ -71,6 +71,10 @@ export const MAX_LIMIT = 200
 /** Enough to pick from; a longer list means the admin should type more. */
 const PEOPLE_LIMIT = 10
 
+/** A person found is granted to by id, so the search is only useful with the id lookup. */
+export const canSearchPeople = <Ctx>(host: HostAdapter<Ctx>): boolean =>
+  host.searchUsers !== undefined && host.findUserById !== undefined
+
 export type FoundPerson = { id: string; email: string; name: string | null }
 
 export type ListedFeature = {
@@ -460,7 +464,7 @@ export function createFeaturesService<Ctx>({
 
   /** People an admin can pick for a grant, by part of their email or name. */
   async function searchPeople(ctx: Ctx, query: string): Promise<{ people: FoundPerson[] }> {
-    if (!host.searchUsers) {
+    if (!host.searchUsers || !canSearchPeople(host)) {
       throw new KitError(
         'BAD_REQUEST',
         'USER_LOOKUP_UNAVAILABLE',
@@ -469,7 +473,9 @@ export function createFeaturesService<Ctx>({
     }
     const found = await host.searchUsers(ctx, query, PEOPLE_LIMIT)
     return {
-      people: found.map((user) => ({ id: user.id, email: user.email, name: user.name ?? null })),
+      people: found
+        .slice(0, PEOPLE_LIMIT)
+        .map((user) => ({ id: user.id, email: user.email, name: user.name ?? null })),
     }
   }
 

@@ -18,7 +18,7 @@ import {
   type FeatureRegistry,
   type FeaturesCoreOptions,
 } from './model'
-import { MAX_LIMIT, createFeaturesService, type ExternalGrants } from './service'
+import { MAX_LIMIT, canSearchPeople, createFeaturesService, type ExternalGrants } from './service'
 
 /** The early-access add-on's id: its approved entries count as grants (read-through, spec D5). */
 const EARLY_ACCESS_ADDON_ID = 'early-access'
@@ -165,7 +165,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
         })),
         modes: [...FEATURE_MODES],
         /** Whether `GET /features/people` can find people on this host. */
-        peopleSearch: options.host.searchUsers !== undefined,
+        peopleSearch: canSearchPeople(options.host),
       }),
     }),
 

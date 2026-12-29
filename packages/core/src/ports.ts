@@ -72,7 +72,8 @@ export interface IdentityPort<Ctx> {
   findUsersByIds?(ctx: Ctx, ids: readonly string[]): Promise<IdentityUserRef[]>
   /**
    * People whose email or name contains `query`, ignoring case, at most `limit`.
-   * With it an admin picks people from a list; without it they type an email.
+   * With it and `findUserById` an admin picks people from a list; otherwise
+   * they type an email.
    */
   searchUsers?(ctx: Ctx, query: string, limit: number): Promise<IdentityUserRef[]>
 }

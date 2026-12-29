@@ -92,6 +92,18 @@ describe('user lookups on a host without a directory', () => {
     ).rejects.toMatchObject({ code: 'USER_LOOKUP_UNAVAILABLE' })
   })
 
+  it('keeps the email field on a host that finds people but cannot grant to their id', async () => {
+    const host = { ...memoryHost({ users: USERS }), findUserById: undefined }
+    const flags = featuresDefinition({ host, registry: REGISTRY })
+    const { run } = setup()
+    expect(await run(flags.route.featuresConfig, undefined, 'admin')).toMatchObject({
+      peopleSearch: false,
+    })
+    await expect(run(flags.route.featuresPeople, { q: 'ada' }, 'admin')).rejects.toMatchObject({
+      code: 'USER_LOOKUP_UNAVAILABLE',
+    })
+  })
+
   it('offers the people search only when the host has one', async () => {
     const without = setup({ directory: false })
     expect(await without.run(without.flags.route.featuresConfig, undefined, 'admin')).toMatchObject(

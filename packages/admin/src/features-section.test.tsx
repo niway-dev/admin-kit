@@ -265,6 +265,21 @@ describe('Features section', () => {
       expect(await within(drawer).findByText('Directory is down')).toBeTruthy()
     })
 
+    it('says so when the network fails', async () => {
+      const findPeople = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+      const drawer = await openDrawer(searchable({ people: findPeople }))
+      await userEvent.type(search(drawer), 'cy')
+      expect(await within(drawer).findByText('The request failed')).toBeTruthy()
+    })
+
+    it('stops offering the people of the previous search while a new one runs', async () => {
+      const drawer = await openDrawer(searchable())
+      await userEvent.type(search(drawer), 'cy')
+      await within(drawer).findByRole('button', { name: 'Add cy@example.com' })
+      await userEvent.type(search(drawer), 'z')
+      expect(within(drawer).queryByRole('button', { name: 'Add cy@example.com' })).toBeNull()
+    })
+
     it('ignores the answer of a search that a newer one replaced', async () => {
       let answerFirst: (answer: unknown) => void = () => {}
       const person = (name: string) => ({ id: name, email: `${name}@example.com`, name: null })
