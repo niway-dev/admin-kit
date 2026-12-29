@@ -104,6 +104,15 @@ export const e7 = (
     selection={new Map<string, User>()}
   />
 )
+export const e9 = (
+  // @ts-expect-error selectionLabels needs selection
+  <DataTable
+    aria-label="i"
+    rows={users}
+    columns={[{ id: 'name', header: 'E' }]}
+    selectionLabels={{ all: 'All', row: String }}
+  />
+)
 // The callbacks see the row type inferred from `rows`, not `any`.
 export const e8 = (
   <DataTable

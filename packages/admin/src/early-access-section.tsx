@@ -9,8 +9,8 @@ import {
   Button,
   ButtonRow,
   Card,
-  Checkbox,
   ConfirmDialog,
+  DataTable,
   Dialog,
   Drawer,
   DrawerBody,
@@ -24,17 +24,9 @@ import {
   IconButton,
   Input,
   PanelContent,
-  RowActions,
   SectionHeader,
   Select,
   SelectCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-  TableSkeleton,
   Tabs,
   TileRow,
   Toolbar,
@@ -42,21 +34,15 @@ import {
   ToolbarSeparator,
   Truncate,
   UserCell,
-  VisuallyHidden,
   useAdminKit,
   useToast,
+  type DataTableColumn,
+  type DataTableSort,
   type IconSource,
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, formatField, formatShortDate, type CellValue } from './format'
-import {
-  STATUS_TONE,
-  actionIcon,
-  inBatches,
-  mergeDecisions,
-  mergeResults,
-  sortState,
-} from './helpers'
+import { STATUS_TONE, actionIcon, inBatches, mergeDecisions, mergeResults } from './helpers'
 
 /** One request page; the backend caps `limit` at 200. */
 const PAGE = 200
@@ -80,10 +66,7 @@ type Row = {
   lastHookError?: string | null
 } & Record<string, unknown>
 
-type Sort = {
-  by: 'name' | 'feature' | 'status' | 'createdAt' | 'decidedAt'
-  direction: 'asc' | 'desc'
-}
+type Sort = DataTableSort<'name' | 'feature' | 'status' | 'createdAt' | 'decidedAt'>
 
 type Pending =
   | { kind: 'approve' | 'reject' | 'revoke'; rows: Row[] }
@@ -255,16 +238,6 @@ export function EarlyAccessSection({
   }, [inFeature, status, search, sort])
 
   const detail = detailId ? (all.find((row) => row.id === detailId) ?? null) : null
-  const allSelected = visible.length > 0 && visible.every((row) => selected.has(row.id))
-  const someSelected = !allSelected && visible.some((row) => selected.has(row.id))
-
-  function toggleSort(by: Sort['by']) {
-    setSort((current) =>
-      current.by === by
-        ? { by, direction: current.direction === 'asc' ? 'desc' : 'asc' }
-        : { by, direction: 'asc' },
-    )
-  }
 
   async function run(request: Pending) {
     const ids = request.rows.map((row) => row.id)
@@ -500,14 +473,68 @@ export function EarlyAccessSection({
           people: stats.approved ?? 0,
         })
 
-  const header = (label: string, by: Sort['by']) => (
-    <TableHeaderCell
-      sort={sortState({ by: sort.by, direction: sort.direction }, by)}
-      onSort={() => toggleSort(by)}
-    >
-      {label}
-    </TableHeaderCell>
-  )
+  const columns: DataTableColumn<Row>[] = [
+    {
+      id: 'name',
+      header: t('earlyAccess.col.user'),
+      sortable: true,
+      cell: (row) => <UserCell name={nameOf(row)} email={emailOf(row)} />,
+    },
+    {
+      id: 'feature',
+      header: t('earlyAccess.col.feature'),
+      sortable: true,
+      mono: true,
+      cell: (row) => row.feature,
+    },
+    {
+      id: 'status',
+      header: t('earlyAccess.col.status'),
+      sortable: true,
+      cell: (row) => (
+        <>
+          <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
+            {statusLabel(row.status)}
+          </Badge>
+          {row.lastHookStatus === 'failed' ? (
+            <>
+              {' '}
+              <Badge tone="danger" icon="triangle-alert">
+                {t('common.hookFailed')}
+              </Badge>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'note',
+      header: t('earlyAccess.col.note'),
+      muted: true,
+      cell: (row) =>
+        row.note ? (
+          <Truncate maxWidth={260} title={row.note}>
+            {row.note}
+          </Truncate>
+        ) : (
+          dash
+        ),
+    },
+    {
+      id: 'createdAt',
+      header: t('earlyAccess.col.requested'),
+      sortable: true,
+      muted: true,
+      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+    },
+    {
+      id: 'decidedAt',
+      header: t('earlyAccess.col.decided'),
+      sortable: true,
+      muted: true,
+      cell: (row) => formatShortDate(row.decidedAt, locale) ?? dash,
+    },
+  ]
 
   const rowButtons = (row: Row) => (
     <>
@@ -612,122 +639,32 @@ export function EarlyAccessSection({
             </FilterField>
           </FilterBar>
 
-          {rows === null ? (
-            <TableSkeleton label={t('common.loading')} />
-          ) : (
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>
-                    <Checkbox
-                      aria-label={t('earlyAccess.selectAll')}
-                      checked={allSelected}
-                      indeterminate={someSelected}
-                      onCheckedChange={(checked) =>
-                        setSelected((current) => {
-                          const next = new Map(current)
-                          for (const row of visible) {
-                            if (checked) next.set(row.id, row)
-                            else next.delete(row.id)
-                          }
-                          return next
-                        })
-                      }
-                    />
-                  </TableHeaderCell>
-                  {header(t('earlyAccess.col.user'), 'name')}
-                  {header(t('earlyAccess.col.feature'), 'feature')}
-                  {header(t('earlyAccess.col.status'), 'status')}
-                  <TableHeaderCell>{t('earlyAccess.col.note')}</TableHeaderCell>
-                  {header(t('earlyAccess.col.requested'), 'createdAt')}
-                  {header(t('earlyAccess.col.decided'), 'decidedAt')}
-                  <TableHeaderCell>
-                    <VisuallyHidden>{t('earlyAccess.col.actions')}</VisuallyHidden>
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {visible.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    interactive
-                    selected={selected.has(row.id)}
-                    tabIndex={0}
-                    onClick={() => setDetailId(row.id)}
-                    onKeyDown={(event) => {
-                      if (event.target === event.currentTarget && event.key === 'Enter') {
-                        setDetailId(row.id)
-                      }
-                    }}
-                  >
-                    <TableCell tall onClick={(event) => event.stopPropagation()}>
-                      <Checkbox
-                        aria-label={t('earlyAccess.selectRow', { name: nameOf(row) })}
-                        checked={selected.has(row.id)}
-                        onCheckedChange={(checked) =>
-                          setSelected((current) => {
-                            const next = new Map(current)
-                            if (checked) next.set(row.id, row)
-                            else next.delete(row.id)
-                            return next
-                          })
-                        }
-                      />
-                    </TableCell>
-                    <TableCell tall>
-                      <UserCell name={nameOf(row)} email={emailOf(row)} />
-                    </TableCell>
-                    <TableCell tall mono>
-                      {row.feature}
-                    </TableCell>
-                    <TableCell tall>
-                      <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
-                        {statusLabel(row.status)}
-                      </Badge>
-                      {row.lastHookStatus === 'failed' ? (
-                        <>
-                          {' '}
-                          <Badge tone="danger" icon="triangle-alert">
-                            {t('common.hookFailed')}
-                          </Badge>
-                        </>
-                      ) : null}
-                    </TableCell>
-                    <TableCell tall muted>
-                      {row.note ? (
-                        <Truncate maxWidth={260} title={row.note}>
-                          {row.note}
-                        </Truncate>
-                      ) : (
-                        dash
-                      )}
-                    </TableCell>
-                    <TableCell tall muted>
-                      {formatShortDate(row.createdAt, locale) ?? dash}
-                    </TableCell>
-                    <TableCell tall muted>
-                      {formatShortDate(row.decidedAt, locale) ?? dash}
-                    </TableCell>
-                    <TableCell tall onClick={(event) => event.stopPropagation()}>
-                      <RowActions>{rowButtons(row)}</RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {visible.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8}>
-                      <EmptyState
-                        compact
-                        icon="inbox"
-                        title={t('earlyAccess.empty.title')}
-                        description={t('earlyAccess.empty.body')}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          )}
+          <DataTable
+            aria-label={t('earlyAccess.title')}
+            density="comfortable"
+            rows={rows === null ? null : visible}
+            columns={columns}
+            sort={sort}
+            // Only the sortable columns call this, and `Sort` lists exactly those.
+            onSortChange={(next) => setSort(next as Sort)}
+            selection={selected}
+            onSelectionChange={setSelected}
+            rowLabel={nameOf}
+            selectionLabels={{
+              all: t('earlyAccess.selectAll'),
+              row: (name) => t('earlyAccess.selectRow', { name }),
+            }}
+            onRowClick={(row) => setDetailId(row.id)}
+            rowActions={rowButtons}
+            empty={
+              <EmptyState
+                compact
+                icon="inbox"
+                title={t('earlyAccess.empty.title')}
+                description={t('earlyAccess.empty.body')}
+              />
+            }
+          />
         </>
       )}
 

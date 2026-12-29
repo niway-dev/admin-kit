@@ -129,6 +129,21 @@ describe('early access section', () => {
     expect(await screen.findByText('Access revoked')).toBeTruthy()
   })
 
+  it.each([
+    ['en', 'Select all rows', 'Select Ada Lovelace'],
+    ['es', 'Seleccionar todas las filas', 'Seleccionar a Ada Lovelace'],
+  ] as const)('names its table and checkboxes in %s', async (locale, all, row) => {
+    render(
+      <AdminPanel
+        client={{ earlyAccess: fakeApi() as unknown as EarlyAccessApi }}
+        locale={locale}
+      />,
+    )
+    expect(await screen.findByRole('checkbox', { name: row })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: all })).toBeTruthy()
+    expect(screen.getByRole('table').getAttribute('aria-label')).toBeTruthy()
+  })
+
   it('warns about the part of a bulk selection that will be skipped', async () => {
     const api = fakeApi({
       bulkApprove: vi.fn(() =>

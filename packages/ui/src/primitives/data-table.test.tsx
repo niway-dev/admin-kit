@@ -570,6 +570,50 @@ describe('DataTable', () => {
   })
 })
 
+describe('DataTable selectionLabels', () => {
+  it('replaces both checkbox names, giving each row its rowLabel', () => {
+    render(
+      <DataTable
+        aria-label="People"
+        rows={people}
+        columns={columns}
+        selection={new Map<string, Person>()}
+        onSelectionChange={() => {}}
+        rowLabel={(row) => row.name}
+        selectionLabels={{ all: 'Select everyone', row: (name) => `Pick ${name}` }}
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Select everyone' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Pick Ada' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Pick Grace' })).toBeTruthy()
+  })
+
+  it.each([
+    [{ all: 'Select everyone' }, 'Select everyone', 'Seleccionar Ada'],
+    [
+      { row: (name: string) => `Pick ${name}` },
+      'Seleccionar todas las filas de esta página',
+      'Pick Ada',
+    ],
+  ])('keeps the translated name for the label not given (%#)', (selectionLabels, all, row) => {
+    render(
+      <AdminKitContext.Provider value={spanish}>
+        <DataTable
+          aria-label="People"
+          rows={people}
+          columns={columns}
+          selection={new Map<string, Person>()}
+          onSelectionChange={() => {}}
+          rowLabel={(person) => person.name}
+          selectionLabels={selectionLabels}
+        />
+      </AdminKitContext.Provider>,
+    )
+    expect(screen.getByRole('checkbox', { name: all })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: row })).toBeTruthy()
+  })
+})
+
 describe('TablePagination', () => {
   it('renders the range and disables the buttons at the ends', async () => {
     const onPageChange = vi.fn()

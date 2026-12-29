@@ -24,14 +24,6 @@ export function actionIcon(id: string): IconSource {
   return 'zap'
 }
 
-/** The sort icon state of a column header. */
-export function sortState(
-  sort: { by: string; direction: 'asc' | 'desc' },
-  column: string,
-): 'asc' | 'desc' | 'none' {
-  return sort.by === column ? sort.direction : 'none'
-}
-
 /** Quote one CSV cell. A leading `=`, `+`, `-` or `@` would run as a formula in a spreadsheet. */
 export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value)

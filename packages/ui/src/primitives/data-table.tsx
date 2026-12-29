@@ -50,8 +50,18 @@ type Selecting<Row> =
       selection: ReadonlyMap<string, Row>
       onSelectionChange: (next: Map<string, Row>) => void
       rowLabel: (row: Row) => string
+      /**
+       * Replaces "Select all rows on this page" (`all`) and "Select {label}"
+       * (`row`, given the row's `rowLabel`). The one left out stays translated.
+       */
+      selectionLabels?: { all?: string; row?: (label: string) => string }
     }
-  | { selection?: undefined; onSelectionChange?: undefined; rowLabel?: undefined }
+  | {
+      selection?: undefined
+      onSelectionChange?: undefined
+      rowLabel?: undefined
+      selectionLabels?: undefined
+    }
 
 export type DataTableProps<
   Row,
@@ -103,6 +113,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
   selection,
   onSelectionChange,
   rowLabel,
+  selectionLabels,
   density = 'default',
   error,
   onRetry,
@@ -196,7 +207,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
           {hasSelection ? (
             <TableHeaderCell>
               <Checkbox
-                aria-label={t('common.selectAll')}
+                aria-label={selectionLabels?.all ?? t('common.selectAll')}
                 checked={allSelected}
                 indeterminate={someSelected && !allSelected}
                 disabled={pageRows.length === 0}
@@ -239,6 +250,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
         {pageRows.map((row) => {
           const id = getRowId(row)
           const click = onRowClick
+          const label = rowLabel?.(row) ?? id
           return (
             <TableRow
               key={id}
@@ -259,9 +271,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
               {hasSelection ? (
                 <TableCell tall={comfortable} data-row-ignore="">
                   <Checkbox
-                    aria-label={t('common.selectRow', {
-                      label: rowLabel?.(row) ?? id,
-                    })}
+                    aria-label={selectionLabels?.row?.(label) ?? t('common.selectRow', { label })}
                     checked={selected?.has(id) ?? false}
                     onCheckedChange={(checked) => toggleRow(row, checked)}
                   />
