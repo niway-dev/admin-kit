@@ -158,12 +158,14 @@ function FailedSection({
   heading,
   description,
   retryLabel,
+  retrying,
   onRetry,
 }: {
   title: string
   heading: string
   description: string
   retryLabel: string
+  retrying: boolean
   onRetry: () => void
 }) {
   return (
@@ -174,7 +176,11 @@ function FailedSection({
           icon="cloud-off"
           title={heading}
           description={description}
-          action={<Button onClick={onRetry}>{retryLabel}</Button>}
+          action={
+            <Button loading={retrying} onClick={onRetry}>
+              {retryLabel}
+            </Button>
+          }
         />
       </Card>
     </PanelContent>
@@ -246,7 +252,7 @@ export function AdminPanel<const Id extends string = never>({
   const signInHref = safeUrl(signInHrefProp)
   const branding = { ...brandingProp, logoUrl: safeUrl(brandingProp.logoUrl) }
   const t = useMemo(() => createTranslator(locale), [locale])
-  const { state, retry } = useAddons(client)
+  const { state, retry, retryAddon, retrying } = useAddons(client)
   const narrow = useNarrow()
   const [picked, setPicked] = useState<Id | AddonId | null>(null)
   // A section named by the host replaces the user's pick, so that a host that
@@ -260,7 +266,8 @@ export function AdminPanel<const Id extends string = never>({
   const wanted = sectionProp ?? picked
   const activeId = ids.find((id) => id === wanted) ?? ids[0]
   const select = (id: Id | AddonId) => {
-    setPicked(id)
+    // A host that names the section moves it itself.
+    if (sectionProp === undefined) setPicked(id)
     onSectionChange?.(id)
   }
   // Without host sections there is nothing else to show, so one failed add-on
@@ -411,7 +418,7 @@ export function AdminPanel<const Id extends string = never>({
               {back || signOutButton ? (
                 <SidebarBackSlot>
                   {signOutButton ? (
-                    // One under the other in the sidebar, side by side in the top bar.
+                    // A wrapping row: side by side where both fit, else one under the other.
                     <ButtonRow>
                       {back}
                       {signOutButton}
@@ -452,7 +459,8 @@ export function AdminPanel<const Id extends string = never>({
                 heading={t('panel.sectionError.title')}
                 description={failed.error.message || t('panel.error.body')}
                 retryLabel={t('common.retry')}
-                onRetry={retry}
+                retrying={retrying.has(failed.id)}
+                onRetry={() => void retryAddon(failed.id)}
               />
             ) : null}
             {host ? <HostSection key={host.id} render={host.render} /> : null}

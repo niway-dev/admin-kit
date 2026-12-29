@@ -107,6 +107,9 @@ const shellStyles = stylex.create({
 
   footer: {
     display: 'grid',
+    // In the top bar this is a flex item: it must not grow past the bar to fit a long email.
+    minWidth: 0,
+    maxWidth: '100%',
     gap: space.sm,
     paddingBlockStart: { default: space.md, '@media (max-width: 899px)': 0 },
     paddingBlockEnd: space.xs,

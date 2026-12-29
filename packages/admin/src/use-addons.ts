@@ -3,7 +3,7 @@ import type { EarlyAccessConfig } from '@admin-kit/early-access/client'
 import type { FeaturesConfig } from '@admin-kit/features/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 import type { WaitlistConfig } from '@admin-kit/waitlist/client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** One add-on the backend answered for, with what the panel needs to render it. */
 export type Addon =
@@ -54,56 +54,76 @@ async function probe<C>(
   return { kind: 'error', addon: { id, error: result.error } }
 }
 
+const ADDON_IDS: readonly AddonId[] = ['waitlist', 'earlyAccess', 'features']
+
+/** Asks one add-on; `null` when the client has no API for it. */
+function probeAddon(client: AdminKitClient, id: AddonId): Promise<Probe> | null {
+  if (id === 'waitlist') {
+    const api = client.waitlist
+    return api
+      ? probe(
+          id,
+          api.config(),
+          async () => (await api.stats()).data?.pending ?? null,
+          (config, pending): Addon => ({ id, config, pending }),
+        )
+      : null
+  }
+  if (id === 'earlyAccess') {
+    const api = client.earlyAccess
+    return api
+      ? probe(
+          id,
+          api.config(),
+          async () => (await api.stats()).data?.pending ?? null,
+          (config, pending): Addon => ({ id, config, pending }),
+        )
+      : null
+  }
+  const api = client.features
+  return api
+    ? probe(
+        id,
+        api.config(),
+        async () => null,
+        (config): Addon => ({ id, config, pending: null }),
+      )
+    : null
+}
+
+const blockedState = (blocked: Extract<Probe, { kind: 'blocked' }>): AddonsState =>
+  blocked.reason === 'forbidden'
+    ? { status: 'blocked', reason: 'forbidden', policy: blocked.policy }
+    : { status: 'blocked', reason: 'unauthorized' }
+
 /**
  * Asks the backend which add-ons are installed. A 404 means "not installed"
  * and hides the section; 401 and 403 mean the whole panel is off limits; any
  * other failure is reported for that add-on, so the panel can show it with a
- * retry, never silently as an empty panel. The
- * pending count next to each add-on comes from its `stats` call; a failure
- * there only hides the count.
+ * retry, never silently as an empty panel. The pending count next to each
+ * add-on comes from its `stats` call; a failure there only hides the count.
+ *
+ * `retry` starts over, through the loading state. `retryAddon` asks one add-on
+ * again while everything else stays as it is; `retrying` holds the ones in
+ * flight.
  */
 export function useAddons(client: AdminKitClient) {
   const [state, setState] = useState<AddonsState>({ status: 'loading' })
+  const [retrying, setRetrying] = useState<ReadonlySet<AddonId>>(new Set())
   const [attempt, setAttempt] = useState(0)
+  // Identifies the run in force, so that an answer to an older one is dropped.
+  const current = useRef<object | null>(null)
 
   useEffect(() => {
-    let cancelled = false
+    const token = {}
+    current.current = token
     async function run() {
       setState({ status: 'loading' })
-      const probes = await Promise.all([
-        client.waitlist
-          ? probe(
-              'waitlist',
-              client.waitlist.config(),
-              async () => (await client.waitlist!.stats()).data?.pending ?? null,
-              (config, pending): Addon => ({ id: 'waitlist', config, pending }),
-            )
-          : null,
-        client.earlyAccess
-          ? probe(
-              'earlyAccess',
-              client.earlyAccess.config(),
-              async () => (await client.earlyAccess!.stats()).data?.pending ?? null,
-              (config, pending): Addon => ({ id: 'earlyAccess', config, pending }),
-            )
-          : null,
-        client.features
-          ? probe(
-              'features',
-              client.features.config(),
-              async () => null,
-              (config): Addon => ({ id: 'features', config, pending: null }),
-            )
-          : null,
-      ])
-      if (cancelled) return
+      setRetrying(new Set())
+      const probes = await Promise.all(ADDON_IDS.map((id) => probeAddon(client, id)))
+      if (current.current !== token) return
       const blocked = probes.find((item) => item?.kind === 'blocked')
-      if (blocked?.kind === 'blocked')
-        return setState(
-          blocked.reason === 'forbidden'
-            ? { status: 'blocked', reason: 'forbidden', policy: blocked.policy }
-            : { status: 'blocked', reason: 'unauthorized' },
-        )
+      if (blocked?.kind === 'blocked') return setState(blockedState(blocked))
       const addons: (Addon | FailedAddon)[] = []
       for (const item of probes)
         if (item?.kind === 'found' || item?.kind === 'error') addons.push(item.addon)
@@ -111,10 +131,33 @@ export function useAddons(client: AdminKitClient) {
     }
     void run()
     return () => {
-      cancelled = true
+      current.current = null
     }
   }, [client, attempt])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
-  return { state, retry }
+
+  const retryAddon = useCallback(
+    async (id: AddonId) => {
+      const token = current.current
+      setRetrying((ids) => new Set(ids).add(id))
+      const result = await probeAddon(client, id)
+      if (current.current !== token) return
+      setRetrying((ids) => new Set([...ids].filter((other) => other !== id)))
+      if (result?.kind === 'blocked') return setState(blockedState(result))
+      const addon = result && result.kind !== 'absent' ? [result.addon] : []
+      setState((previous) =>
+        // Another add-on's retry may have blocked the panel in the meantime.
+        previous.status === 'ready'
+          ? {
+              status: 'ready',
+              addons: previous.addons.flatMap((other) => (other.id === id ? addon : [other])),
+            }
+          : previous,
+      )
+    },
+    [client],
+  )
+
+  return { state, retry, retryAddon, retrying }
 }

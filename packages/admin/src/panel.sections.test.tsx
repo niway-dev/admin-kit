@@ -337,6 +337,118 @@ describe('AdminPanel host sections', () => {
   })
 })
 
+describe('retrying a failed add-on beside host sections', () => {
+  const answer = (status: number, message?: string) => failure(status, message)
+
+  /** Waitlist fails its first probe; the second one answers when the test says so. */
+  function setup() {
+    let respond: (value: unknown) => void = () => {}
+    const probe = vi
+      .fn()
+      .mockImplementationOnce(() => answer(500, 'Database is down'))
+      .mockImplementation(() => new Promise((resolve) => (respond = resolve)))
+    const earlyAccess = vi.fn(() => failure(404))
+    const client = {
+      ...withWaitlist({ config: probe }),
+      earlyAccess: { config: earlyAccess } as never,
+    }
+    const sections = [counterSection('invites', 'Invites')]
+    const view = render(<AdminPanel client={client} sections={sections} />)
+    return {
+      view,
+      sections,
+      probe,
+      earlyAccess,
+      respond: (value: unknown) => act(async () => respond(await value)),
+    }
+  }
+  const retryButton = () => screen.getByRole<HTMLButtonElement>('button', { name: /Retry/ })
+  const clickRetry = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+  }
+
+  it('keeps the panel up, with progress on the failed section only', async () => {
+    const { probe, earlyAccess, respond } = setup()
+    await clickRetry()
+
+    expect(probe).toHaveBeenCalledTimes(2)
+    // Add-ons that had answered are not asked again.
+    expect(earlyAccess).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull()
+    expect(screen.getByRole('navigation')).toBeTruthy()
+    expect(retryButton().disabled).toBe(true)
+    expect(retryButton().getAttribute('aria-busy')).toBe('true')
+
+    await userEvent.click(item(/Invites/))
+    await userEvent.click(screen.getByRole('button', { name: 'Invites body 0' }))
+    await respond(ok(config))
+
+    // The host section was never unmounted, and the add-on is back.
+    expect(screen.getByRole('button', { name: 'Invites body 1' })).toBeTruthy()
+    expect(item(/Waitlist/).textContent).toBe('Waitlist2')
+  })
+
+  it('shows the add-on once it answers', async () => {
+    const { respond } = setup()
+    await clickRetry()
+    await respond(ok(config))
+    expect(await screen.findByRole('button', { name: 'Export CSV' })).toBeTruthy()
+    expect(screen.queryByText('Something went wrong')).toBeNull()
+  })
+
+  it('shows the new error when it fails again', async () => {
+    const { respond } = setup()
+    await clickRetry()
+    await respond(answer(502, 'Bad gateway'))
+    expect(screen.getByText('Bad gateway')).toBeTruthy()
+    expect(retryButton().disabled).toBe(false)
+  })
+
+  it.each([
+    [401, 'Sign in to continue'],
+    [403, 'You don’t have admin access'],
+  ])('lets a %s from the retry take over the whole panel', async (status, title) => {
+    const { respond } = setup()
+    await clickRetry()
+    await userEvent.click(item(/Invites/))
+    await respond(answer(status))
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it('drops the entry when the add-on turns out not to be installed', async () => {
+    const { respond } = setup()
+    await clickRetry()
+    await respond(answer(404))
+    expect(within(nav()).queryByRole('button', { name: /Waitlist/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Invites body 0' })).toBeTruthy()
+  })
+
+  it('still starts over from the full-screen error when there are no host sections', async () => {
+    const probe = vi
+      .fn()
+      .mockImplementationOnce(() => answer(500, 'Database is down'))
+      .mockImplementation(() => new Promise(() => {}))
+    render(<AdminPanel client={withWaitlist({ config: probe })} />)
+
+    await clickRetry()
+
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBeTruthy()
+  })
+
+  it('ignores a retry that answers after the client changed', async () => {
+    const { view, sections, respond } = setup()
+    await clickRetry()
+    view.rerender(<AdminPanel client={noAddons()} sections={sections} />)
+    await screen.findByRole('button', { name: 'Invites body 0' })
+
+    await respond(answer(401))
+
+    expect(screen.queryByText('Sign in to continue')).toBeNull()
+    expect(screen.getByRole('navigation')).toBeTruthy()
+  })
+})
+
 describe('AdminPanel sign-out', () => {
   const signOutButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Sign out' })
 

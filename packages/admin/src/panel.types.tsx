@@ -1,12 +1,10 @@
 // Compile-time uses of `AdminPanel`'s generics; `check-types` is the test.
 import type { AdminKitClient } from '@admin-kit/ui'
 import type { Dispatch, SetStateAction } from 'react'
-import { AdminPanel, type AdminPanelProps, type AdminSection } from './panel'
+import { AdminPanel, type AddonId, type AdminPanelProps, type AdminSection } from './index'
 
 declare const client: AdminKitClient
-declare const setSection: Dispatch<
-  SetStateAction<'invites' | 'waitlist' | 'earlyAccess' | 'features'>
->
+declare const setSection: Dispatch<SetStateAction<'invites' | AddonId>>
 const eq = <T,>(v: T) => v
 
 export const p1 = (
