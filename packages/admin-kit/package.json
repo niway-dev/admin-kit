@@ -84,6 +84,10 @@
       "types": "./dist/admin.d.ts",
       "default": "./dist/admin.js"
     },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    },
     "./admin.css": "./dist/admin.css",
     "./package.json": "./package.json"
   },

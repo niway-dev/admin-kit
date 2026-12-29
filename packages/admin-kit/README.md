@@ -39,10 +39,11 @@ bunx niway-admin-kit doctor
 | `niway-admin-kit/providers/captcha`          | Captcha providers (experimental): Turnstile, Better Auth passthrough, test                 |
 | `niway-admin-kit/providers/email`            | Email providers (experimental): Resend, Cloudflare, SMTP, memory                           |
 | `niway-admin-kit/react`                      | Provider, `WaitlistForm`, `EarlyAccessButton`, `useFeature`                                |
-| `niway-admin-kit/admin`                      | Static admin panel `AdminPanel`                                                            |
+| `niway-admin-kit/admin`                      | Admin panel `AdminPanel`, which also takes your own sections                               |
+| `niway-admin-kit/ui`                         | Table, form controls, dialogs and layout for those sections (experimental)                 |
 | `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                               |
 | `admin-kit` (bin)                            | CLI                                                                                        |
 
-Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react` and `/admin`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
+Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react`, `/admin` and `/ui`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
 
 License: Apache-2.0.

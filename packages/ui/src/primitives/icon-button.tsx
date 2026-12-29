@@ -45,6 +45,7 @@ const styles = stylex.create({
 
 const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 14, md: 16 }
 
+/** @experimental */
 export type IconButtonProps = Omit<
   ComponentProps<typeof BaseButton>,
   'className' | 'style' | 'children' | 'aria-label'
@@ -65,7 +66,11 @@ export type IconButtonProps = Omit<
   tooltip?: boolean
 }
 
-/** A square button with an icon only. Always labelled, always with a tooltip. */
+/**
+ * A square button with an icon only. Always labelled, always with a tooltip.
+ *
+ * @experimental
+ */
 export function IconButton({
   icon,
   label,

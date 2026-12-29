@@ -132,6 +132,7 @@ const styles = stylex.create({
   },
 })
 
+/** @experimental */
 export type DialogTone = 'neutral' | 'accent' | 'danger'
 
 const MARK = {
@@ -218,6 +219,7 @@ function Surface({
   )
 }
 
+/** @experimental */
 export type DialogProps = SurfaceProps & {
   /** A 36px mark above the title. */
   icon?: IconSource
@@ -227,12 +229,19 @@ export type DialogProps = SurfaceProps & {
 /**
  * A centered dialog that scales in over a blurred scrim. Focus is trapped
  * inside, Escape closes it and focus returns to what opened it.
+ *
+ * @experimental
  */
 export const Dialog = (props: DialogProps) => <Surface variant="modal" {...props} />
 
-/** A dialog that slides in from the end edge, for the detail of one row. */
+/**
+ * A dialog that slides in from the end edge, for the detail of one row.
+ *
+ * @experimental
+ */
 export const Drawer = (props: SurfaceProps) => <Surface variant="drawer" {...props} />
 
+/** @experimental */
 export type ConfirmDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -248,6 +257,7 @@ export type ConfirmDialogProps = {
   onConfirm: () => void | Promise<void>
 }
 
+/** @experimental */
 export function ConfirmDialog({
   open,
   onOpenChange,

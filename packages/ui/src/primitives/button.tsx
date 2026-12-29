@@ -74,6 +74,7 @@ const styles = stylex.create({
 
 const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 14, md: 16 }
 
+/** @experimental */
 export type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className' | 'style'> & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   size?: 'sm' | 'md'
@@ -86,6 +87,7 @@ export type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className' | 
   fullWidth?: boolean
 }
 
+/** @experimental */
 export function Button({
   variant = 'secondary',
   size = 'md',

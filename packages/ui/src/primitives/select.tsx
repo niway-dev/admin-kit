@@ -82,8 +82,10 @@ const styles = stylex.create({
   check: { display: 'inline-flex', width: 16, flexShrink: 0, color: color.textPrimary },
 })
 
+/** @experimental */
 export type SelectOption<Value extends string = string> = { value: Value; label: string }
 
+/** @experimental */
 export type SelectProps<Value extends string = string> = {
   value: Value
   onValueChange: (value: NoInfer<Value>) => void
@@ -96,6 +98,7 @@ export type SelectProps<Value extends string = string> = {
   size?: 'sm' | 'md'
 }
 
+/** @experimental */
 export function Select<Value extends string>({
   value,
   onValueChange,

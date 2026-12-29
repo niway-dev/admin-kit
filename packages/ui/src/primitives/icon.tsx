@@ -115,6 +115,7 @@ const ICONS = iconSet({
   zap: Zap,
 })
 
+/** @experimental */
 export type IconName = keyof typeof ICONS
 
 /**
@@ -130,7 +131,11 @@ export type IconComponent = (props: {
   color?: string
 }) => ReactNode
 
-/** A name from the built-in set, or any component with the props `Icon` passes. */
+/**
+ * A name from the built-in set, or any component with the props `Icon` passes.
+ *
+ * @experimental
+ */
 export type IconSource = IconName | IconComponent
 
 /** 12 in badges, 14 to 16 in buttons and dense UI, 16 in the sidebar, 20 in dialog marks. */

@@ -187,7 +187,11 @@ const gaps = {
 
 type Plain = Omit<ComponentProps<'div'>, 'className' | 'style'>
 
-/** Children one under the other. */
+/**
+ * Children one under the other.
+ *
+ * @experimental
+ */
 export function Stack({
   gap = 'md',
   children,
@@ -200,7 +204,11 @@ export function Stack({
   )
 }
 
-/** Children side by side, wrapping onto the next line when they do not fit. */
+/**
+ * Children side by side, wrapping onto the next line when they do not fit.
+ *
+ * @experimental
+ */
 export function Cluster({
   gap = 'sm',
   justify,
@@ -214,7 +222,11 @@ export function Cluster({
   )
 }
 
-/** Equal tiles that fill the row and wrap by width. */
+/**
+ * Equal tiles that fill the row and wrap by width.
+ *
+ * @experimental
+ */
 export function Grid({
   minColumnWidth = 150,
   children,
@@ -236,7 +248,11 @@ export function Page({ children, ...rest }: { children: ReactNode } & Plain) {
   )
 }
 
-/** Inner padding for a `Card`. */
+/**
+ * Inner padding for a `Card`.
+ *
+ * @experimental
+ */
 export function Padded({ children, ...rest }: { children: ReactNode } & Plain) {
   return (
     <div {...rest} {...stylex.props(styles.padded)}>
@@ -303,6 +319,7 @@ export function StatTile({ label, value, tone, onClick, selected }: StatTileProp
 /** What a `Toolbar` with no `offset` of its own moves by. `AdminPanel` provides it. */
 export const ToolbarOffsetContext = createContext<number | string | undefined>(undefined)
 
+/** @experimental */
 export type ToolbarProps = {
   /** Accessible name of the toolbar, e.g. "Bulk actions". */
   label: string
@@ -318,6 +335,8 @@ export type ToolbarProps = {
 /**
  * A surface that floats at the bottom of the screen with actions for the
  * current selection. Mount it only while there is a selection.
+ *
+ * @experimental
  */
 export function Toolbar({ label, offset, children }: ToolbarProps) {
   const inherited = useContext(ToolbarOffsetContext)
@@ -333,7 +352,11 @@ export function Toolbar({ label, offset, children }: ToolbarProps) {
   )
 }
 
-/** A thin vertical rule between groups of toolbar actions. */
+/**
+ * A thin vertical rule between groups of toolbar actions.
+ *
+ * @experimental
+ */
 export function ToolbarSeparator() {
   return <span role="separator" aria-orientation="vertical" {...stylex.props(styles.separator)} />
 }

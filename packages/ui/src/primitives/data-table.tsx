@@ -27,11 +27,16 @@ type Base<Row> = {
   muted?: boolean
 }
 
-/** `cell` may be left out only when `id` is a text or number field of the row. */
+/**
+ * `cell` may be left out only when `id` is a text or number field of the row.
+ *
+ * @experimental
+ */
 export type DataTableColumn<Row> =
   | (Base<Row> & { id: RenderableKey<Row>; cell?: (row: Row) => ReactNode })
   | (Base<Row> & { id: string; cell: (row: Row) => ReactNode })
 
+/** @experimental */
 export type DataTableSort<Id extends string = string> = { by: Id; direction: 'asc' | 'desc' }
 
 type Sorting<Id extends string> =
@@ -63,6 +68,7 @@ type Selecting<Row> =
       selectionLabels?: undefined
     }
 
+/** @experimental */
 export type DataTableProps<
   Row,
   Columns extends readonly DataTableColumn<Row>[] = readonly DataTableColumn<Row>[],
@@ -95,6 +101,7 @@ function renders(node: ReactNode): boolean {
   return node !== undefined && node !== null && typeof node !== 'boolean' && node !== ''
 }
 
+/** @experimental */
 export function DataTable<Row extends { id: string }, const Columns extends ColumnsOf<Row>>(
   props: DataTableProps<Row, Columns> & { rowId?: (row: Row) => string },
 ): ReactNode

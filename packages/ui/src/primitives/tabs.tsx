@@ -55,6 +55,7 @@ const styles = stylex.create({
   panel: { outline: 'none' },
 })
 
+/** @experimental */
 export type TabItem<Value extends string = string> = {
   value: Value
   label: ReactNode
@@ -67,20 +68,25 @@ export type TabItem<Value extends string = string> = {
  * Tabs. Arrow keys move between them, Home and End jump to the ends. Give
  * `children` to render panels with `TabPanel`; leave it out when the tabs only
  * drive a filter and the content lives elsewhere.
+ *
+ * @experimental
  */
+export type TabsProps<Value extends string = string> = {
+  value: Value
+  onValueChange: (value: NoInfer<Value>) => void
+  items: readonly TabItem<Value>[]
+  'aria-label'?: string
+  children?: ReactNode
+}
+
+/** @experimental */
 export function Tabs<Value extends string>({
   value,
   onValueChange,
   items,
   'aria-label': ariaLabel,
   children,
-}: {
-  value: Value
-  onValueChange: (value: NoInfer<Value>) => void
-  items: readonly TabItem<Value>[]
-  'aria-label'?: string
-  children?: ReactNode
-}) {
+}: TabsProps<Value>) {
   return (
     <BaseTabs.Root value={value} onValueChange={(next) => onValueChange(String(next) as Value)}>
       <BaseTabs.List aria-label={ariaLabel} {...stylex.props(styles.list)}>
@@ -103,6 +109,7 @@ export function Tabs<Value extends string>({
   )
 }
 
+/** @experimental */
 export function TabPanel({ value, children }: { value: string; children: ReactNode }) {
   return (
     <BaseTabs.Panel value={value} {...stylex.props(styles.panel)}>
