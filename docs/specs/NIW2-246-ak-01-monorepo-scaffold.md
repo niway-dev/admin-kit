@@ -51,7 +51,7 @@ A monorepo that copies Laqi's layout. Private workspace packages are bundled by 
 
 ## Approved decisions
 - **Opinionated product, three layers shipped together:** web panel + migrations + backend logic.
-- **UI is static** (same panel for everyone). The only UI settings are app name, logo, accent color and locale (es/en). No eject or copy-in registry in v0.x.
+- **UI:** superseded by the [admin panel feature doc](../features/admin-panel.md#decisions): the built-in sections stay static and a host may add its own after them.
 - **The backend is where customization lives:** table and field names, relations, extra typed fields, hooks, and admin actions. The panel renders whatever the backend declares, so backend customization shows up in the UI without UI code.
 - **Better Auth is the first host** (plugins + client plugins), behind a host adapter. It is not part of the product name.
 - **Repo:** `niway-dev/admin-kit`, **private**. License **AGPL-3.0-only** (same as Kaipu); it may change later. Monetization to be decided later.

@@ -51,8 +51,8 @@ browser.**
 - Any backend change: new endpoints, server-side search for early access, a distinct-values
   endpoint for filters, an `icon` field on actions, an auto-approve switch or a "granted directly"
   field (the backend does not expose them).
-- Eject, copy-in blocks or per-app UI customization beyond branding, theme and locale (AK-04's
-  "UI is static" decision stands).
+- Eject, copy-in blocks or per-app UI customization beyond branding, theme and locale. This was out
+  of scope at approval; see the [admin panel feature doc](../features/admin-panel.md#decisions) for what hosts may add today.
 - User management (Better Auth's own dashboard covers it).
 - Visual regression testing or browser automation.
 - URL safety of `logoUrl`, `backHref` and `signInHref` (done in NIW2-306, AK-12).
@@ -60,12 +60,13 @@ browser.**
 ## Relationship to the AK-04 spec
 
 [`NIW2-249-ak-04-design-system-admin-panel.md`](./NIW2-249-ak-04-design-system-admin-panel.md)
-remains the contract for what the panel is (static, opinionated, one section per add-on,
-precompiled CSS, backend-declared fields and actions). This spec supersedes it in these parts:
+remains the contract for what the panel is (opinionated, one section per add-on, precompiled
+CSS, backend-declared fields and actions). What a host may change in the UI is recorded in the
+[admin panel feature doc](../features/admin-panel.md#decisions). This spec supersedes it in these parts:
 
 - **UI settings.** AK-04 allowed only app name, logo, accent and locale. The panel now also takes
   `theme`, `backHref`, `signInHref` and `user`. None of them customizes the look beyond the color
-  scheme; the "UI is static" decision is unchanged.
+  scheme.
 - **Fonts and icons.** AK-04 said nothing about them. The panel now self-hosts its fonts and
   bundles its icons (ADR-0401).
 - **Sections.** AK-04 listed the waitlist. The panel now has a waitlist and an early-access
