@@ -77,12 +77,12 @@ done: no StyleX, Babel or PostCSS plugin in your build.
 - Tailwind's preflight and a plain CSS reset both leave the panel intact. The same panel, in an app
   with no CSS framework and in a Tailwind app:
 
-- With no CSS reset at all, the browser's default margin on `body` leaves a gap around the panel.
-  Add `body { margin: 0 }` to your stylesheet.
-
 ![The panel in an app with plain CSS](../../assets/admin-panel/plain-css-light.png)
 
 ![The same panel in a Tailwind app, branded with a different accent](../../assets/admin-panel/tailwind.png)
+
+- With no CSS reset at all, the browser's default margin on `body` leaves a gap around the panel.
+  Add `body { margin: 0 }` to your stylesheet.
 
 - Light and dark follow the visitor's system setting.
 
