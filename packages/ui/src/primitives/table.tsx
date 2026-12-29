@@ -69,10 +69,12 @@ const styles = stylex.create({
     textAlign: 'start',
     whiteSpace: 'nowrap',
   },
+  // `height` is a minimum in a table, so the block padding only shows once text
+  // wraps. 5px is the most that leaves a row with a 36px control at 48px.
   td: {
     boxSizing: 'border-box',
     height: 48,
-    paddingBlock: 0,
+    paddingBlock: 5,
     paddingInline: 12,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
@@ -89,7 +91,7 @@ const styles = stylex.create({
     verticalAlign: 'middle',
   },
   // A `th` in the body carries the same row rule and height as its cells.
-  rowHeader: { height: 48, borderTopWidth: 1 },
+  rowHeader: { height: 48, paddingBlock: 5, borderTopWidth: 1 },
   tall: { height: 56 },
   mono: {
     fontFamily: font.mono,
