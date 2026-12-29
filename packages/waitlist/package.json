@@ -17,7 +17,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "auth": "^1.7.7",
+    "auth": "^1.7.32",
     "better-auth": "catalog:"
   },
   "peerDependencies": {
