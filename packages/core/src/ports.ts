@@ -70,6 +70,11 @@ export interface IdentityPort<Ctx> {
   findUserById?(ctx: Ctx, id: string): Promise<IdentityUserRef | null>
   findUserByEmail?(ctx: Ctx, email: string): Promise<IdentityUserRef | null>
   findUsersByIds?(ctx: Ctx, ids: readonly string[]): Promise<IdentityUserRef[]>
+  /**
+   * People whose email or name contains `query`, ignoring case, at most `limit`.
+   * With it an admin picks people from a list; without it they type an email.
+   */
+  searchUsers?(ctx: Ctx, query: string, limit: number): Promise<IdentityUserRef[]>
 }
 
 /**

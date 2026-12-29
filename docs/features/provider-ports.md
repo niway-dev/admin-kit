@@ -142,6 +142,11 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   entries and grants with `user: null`, answers a grant with 400 `USER_LOOKUP_UNAVAILABLE` (the
   grant hooks need the person's email), and fails a retry of a hook that needs the user.
   _Rejected:_ granting to an unresolved id: the hooks would get a user without an email.
+- **Picking people is an optional `searchUsers` on the identity port.** With it,
+  `GET /features/config` answers `peopleSearch: true` and the panel shows a search over
+  `GET /features/people` (admins only, two characters or more, at most 10 people). Without it the
+  panel keeps the email field, so an existing host needs no change. _Rejected:_ a list of every
+  user with pages: an identity provider may not offer one, and finding someone still needs a search.
 - **`waitlist()` takes `identity` and `captcha` (experimental).** Both default to the old
   behaviour: the Better Auth session, and no kit captcha. With Better Auth's `captcha()` plugin
   in front, pass `betterAuthCaptchaPassthrough()` or nothing, never a second verifier.

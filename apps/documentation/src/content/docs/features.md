@@ -95,18 +95,19 @@ restores their choice.
 
 ## Endpoints
 
-| Route                      | Who   | What                                                                       |
-| -------------------------- | ----- | -------------------------------------------------------------------------- |
-| `GET /features/me`         | any   | The flag map. Works without a session: modes and defaults only             |
-| `GET /features/labs`       | user  | Labs keys with `available` and the person's `optedIn`                      |
-| `POST /features/opt-in`    | user  | `{ key, enabled }`. `403` for a non-labs key, `optInAllowed: false` or off |
-| `GET /features/config`     | admin | The registry keys with `labs`, and the modes                               |
-| `GET /features/list`       | admin | Every key with mode, `optInAllowed`, grant and opt-in counts               |
-| `GET /features/stats`      | admin | Totals per mode, grants and opt-ins                                        |
-| `POST /features/set-state` | admin | `{ key, mode, optInAllowed }`                                              |
-| `POST /features/grant`     | admin | `{ key, userId or email }`, idempotent                                     |
-| `POST /features/revoke`    | admin | `{ key, userId }`. Removes a grant, never a person's own opt-in            |
-| `GET /features/grants`     | admin | `?key=&limit=&offset=`: who has a grant or opt-in, with their account      |
+| Route                      | Who   | What                                                                        |
+| -------------------------- | ----- | --------------------------------------------------------------------------- |
+| `GET /features/me`         | any   | The flag map. Works without a session: modes and defaults only              |
+| `GET /features/labs`       | user  | Labs keys with `available` and the person's `optedIn`                       |
+| `POST /features/opt-in`    | user  | `{ key, enabled }`. `403` for a non-labs key, `optInAllowed: false` or off  |
+| `GET /features/config`     | admin | The registry keys with `labs`, and the modes                                |
+| `GET /features/list`       | admin | Every key with mode, `optInAllowed`, grant and opt-in counts                |
+| `GET /features/stats`      | admin | Totals per mode, grants and opt-ins                                         |
+| `POST /features/set-state` | admin | `{ key, mode, optInAllowed }`                                               |
+| `POST /features/grant`     | admin | `{ key, userId or email }`, idempotent                                      |
+| `POST /features/revoke`    | admin | `{ key, userId }`. Removes a grant, never a person's own opt-in             |
+| `GET /features/grants`     | admin | `?key=&limit=&offset=`: who has a grant or opt-in, with their account       |
+| `GET /features/people`     | admin | `?q=`: up to 10 people whose email or name contains it, to pick for a grant |
 
 User endpoints are rate limited per IP (60 requests a minute by default; set
 `features({ rateLimit: { window, max } })`, or `rateLimit: false` to leave it to Better Auth's

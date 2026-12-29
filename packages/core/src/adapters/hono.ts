@@ -82,6 +82,7 @@ export function honoHost<Env extends object = object>(
       ? { findUserByEmail: identity.findUserByEmail.bind(identity) }
       : {}),
     ...(identity.findUsersByIds ? { findUsersByIds: identity.findUsersByIds.bind(identity) } : {}),
+    ...(identity.searchUsers ? { searchUsers: identity.searchUsers.bind(identity) } : {}),
     store: (ctx, model) => store.store(ctx, model),
     ...(store.transaction ? { transaction: store.transaction.bind(store) } : {}),
     secret(ctx) {

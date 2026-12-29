@@ -15,7 +15,7 @@ type Row = Record<string, unknown>
 export type MemoryHostOptions = {
   /** Signed-in users by the `x-user` header value. */
   users?: Record<string, HostUser>
-  /** Give the host `findUserById` / `findUserByEmail` / `findUsersByIds` over `users`. Default: true. */
+  /** Give the host the directory lookups (`findUserById`, `searchUsers`, ...) over `users`. Default: true. */
   directory?: boolean
 }
 
@@ -77,6 +77,15 @@ export function memoryHost(options: MemoryHostOptions = {}): HostAdapter<MemoryC
           },
           findUsersByIds: async (_ctx: MemoryCtx, ids: readonly string[]) =>
             directory.filter((user) => ids.includes(user.id)).map(ref),
+          searchUsers: async (_ctx: MemoryCtx, query: string, limit: number) => {
+            const wanted = query.toLowerCase()
+            return directory
+              .filter((user) =>
+                [user.email, user.name ?? ''].some((text) => text.toLowerCase().includes(wanted)),
+              )
+              .slice(0, limit)
+              .map(ref)
+          },
         }),
     store<R>(_ctx: MemoryCtx, model: string): RecordStore<R> {
       const list = rows(model)

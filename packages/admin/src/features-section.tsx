@@ -33,6 +33,7 @@ import {
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatDate } from './format'
+import { PeoplePicker } from './people-picker'
 
 export type FeaturesSectionProps = { api: FeaturesApi; config: FeaturesConfig }
 
@@ -174,6 +175,7 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
 
       <PeopleDrawer
         api={api}
+        canSearch={config.peopleSearch === true}
         featureKey={managing}
         onClose={() => setManaging(null)}
         onChanged={load}
@@ -184,13 +186,15 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
 
 type PeopleDrawerProps = {
   api: FeaturesApi
+  /** The backend can find people; without it the admin types an email. */
+  canSearch: boolean
   featureKey: string | null
   onClose: () => void
   /** Called after a grant or revoke so the counts in the table follow. */
   onChanged: () => Promise<void>
 }
 
-function PeopleDrawer({ api, featureKey, onClose, onChanged }: PeopleDrawerProps) {
+function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: PeopleDrawerProps) {
   const { t, locale } = useAdminKit()
   const toast = useToast()
   const [people, setPeople] = useState<ListedGrant[] | null>(null)
@@ -224,6 +228,26 @@ function PeopleDrawer({ api, featureKey, onClose, onChanged }: PeopleDrawerProps
     void loadPeople()
   }, [loadPeople])
 
+  /** Grants the feature and reloads the lists; false when the backend refused. */
+  async function give(
+    person: { userId: string } | { email: string },
+    shownEmail: string,
+  ): Promise<boolean> {
+    if (!featureKey) return false
+    const result = await api.grant({ key: featureKey, ...person })
+    if (result.error) {
+      toast('error', t('features.toast.failed'), result.error.message)
+      return false
+    }
+    const values = { key: featureKey, email: shownEmail }
+    toast(
+      'success',
+      t(result.data.changed ? 'features.toast.granted' : 'features.toast.alreadyGranted', values),
+    )
+    await Promise.all([loadPeople(), onChanged()])
+    return true
+  }
+
   async function grant(event: FormEvent) {
     event.preventDefault()
     if (!featureKey) return
@@ -233,18 +257,7 @@ function PeopleDrawer({ api, featureKey, onClose, onChanged }: PeopleDrawerProps
       return
     }
     setInvalid(false)
-    const result = await api.grant({ key: featureKey, email: value })
-    if (result.error) {
-      toast('error', t('features.toast.failed'), result.error.message)
-      return
-    }
-    const values = { key: featureKey, email: value }
-    toast(
-      'success',
-      t(result.data.changed ? 'features.toast.granted' : 'features.toast.alreadyGranted', values),
-    )
-    setEmail('')
-    await Promise.all([loadPeople(), onChanged()])
+    if (await give({ email: value }, value)) setEmail('')
   }
 
   async function revoke(person: ListedGrant) {
@@ -263,28 +276,39 @@ function PeopleDrawer({ api, featureKey, onClose, onChanged }: PeopleDrawerProps
       description={t('features.drawer.description')}
     >
       <Stack gap="md">
-        <form onSubmit={(event) => void grant(event)} noValidate>
-          <Stack gap="sm">
-            <Input
-              type="email"
-              aria-label={t('features.grant.label')}
-              placeholder={t('features.grant.label')}
-              value={email}
-              aria-invalid={invalid || undefined}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            {invalid ? (
-              <Text small role="alert">
-                {t('features.grant.invalid')}
-              </Text>
-            ) : null}
-            <Cluster gap="sm">
-              <Button type="submit" variant="primary">
-                {t('features.grant.submit')}
-              </Button>
-            </Cluster>
-          </Stack>
-        </form>
+        {canSearch && featureKey ? (
+          <PeoplePicker
+            key={featureKey}
+            api={api}
+            current={people ?? []}
+            onPick={async (person) => {
+              await give({ userId: person.id }, person.email)
+            }}
+          />
+        ) : (
+          <form onSubmit={(event) => void grant(event)} noValidate>
+            <Stack gap="sm">
+              <Input
+                type="email"
+                aria-label={t('features.grant.label')}
+                placeholder={t('features.grant.label')}
+                value={email}
+                aria-invalid={invalid || undefined}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              {invalid ? (
+                <Text small role="alert">
+                  {t('features.grant.invalid')}
+                </Text>
+              ) : null}
+              <Cluster gap="sm">
+                <Button type="submit" variant="primary">
+                  {t('features.grant.submit')}
+                </Button>
+              </Cluster>
+            </Stack>
+          </form>
+        )}
 
         {people === null ? (
           <Stack gap="sm" aria-busy="true" aria-label={t('common.loading')}>

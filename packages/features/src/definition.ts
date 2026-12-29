@@ -13,6 +13,7 @@ import {
   FEATURES_CONTRACT_VERSION,
   MAX_KEY_LENGTH,
   MAX_REGISTRY_SIZE,
+  MIN_PEOPLE_QUERY,
   buildModels,
   type FeatureRegistry,
   type FeaturesCoreOptions,
@@ -105,6 +106,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
       offset: z.coerce.number().int().min(0).optional(),
     }),
+    people: z.object({ q: z.string().trim().min(MIN_PEOPLE_QUERY).max(100) }),
   }
 
   const rate = options.rateLimit === false ? null : (options.rateLimit ?? {})
@@ -162,6 +164,8 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
           labs: registry[key]!.labs === true,
         })),
         modes: [...FEATURE_MODES],
+        /** Whether `GET /features/people` can find people on this host. */
+        peopleSearch: options.host.searchUsers !== undefined,
       }),
     }),
 
@@ -215,6 +219,15 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       auth: 'admin',
       input: schemas.grants,
       handler: ({ ctx, input }) => service.grantsOf(ctx, input.key, input),
+    }),
+
+    featuresPeople: route({
+      id: 'featuresPeople',
+      method: 'GET',
+      path: '/features/people',
+      auth: 'admin',
+      input: schemas.people,
+      handler: ({ ctx, input }) => service.searchPeople(ctx, input.q),
     }),
   }
 

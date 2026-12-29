@@ -165,6 +165,11 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
         { method: 'GET', query: schemas.grants },
         (c) => run(c, route.featuresGrants, c.query, (out) => c.json(out)),
       ),
+      featuresPeople: createAuthEndpoint(
+        '/features/people',
+        { method: 'GET', query: schemas.people },
+        (c) => run(c, route.featuresPeople, c.query, (out) => c.json(out)),
+      ),
     }),
   }
 }

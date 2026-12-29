@@ -417,6 +417,25 @@ describe('composeIdentity', () => {
     ])
     // The second provider is only asked for what the first did not find.
     expect(session.findUsersByIds).toHaveBeenCalledWith({ request: null }, ['u2'])
+    expect(identity.searchUsers).toBeUndefined()
+  })
+
+  it('merges the people each provider finds, without repeats and up to the limit', async () => {
+    const person = (id: string) => ({ id, email: `${id}@example.com`, name: null })
+    const finds = (id: string, ids: string[]): IdentityPort<Ctx> => ({
+      id,
+      getUser: async () => null,
+      searchUsers: vi.fn(async () => ids.map(person)),
+    })
+    const last = finds('last', ['u4'])
+    const identity = composeIdentity([
+      finds('a', ['u1', 'u2']),
+      finds('b', ['u2', 'u3', 'u5']),
+      last,
+    ])
+    const found = await identity.searchUsers!({ request: null }, 'example', 3)
+    expect(found.map((user) => user.id)).toEqual(['u1', 'u2', 'u3'])
+    expect(last.searchUsers).not.toHaveBeenCalled()
   })
 })
 

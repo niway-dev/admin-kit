@@ -133,6 +133,19 @@ export const betterAuthHost: HostAdapter<BetterAuthCtx> = {
     })
     return rows.map(toUserRef)
   },
+  async searchUsers(ctx, query, limit) {
+    const contains = { operator: 'contains', value: query, mode: 'insensitive' } as const
+    const rows = await ctx.adapter.findMany<UserRow>({
+      model: 'user',
+      where: [
+        { ...contains, field: 'email', connector: 'OR' },
+        { ...contains, field: 'name', connector: 'OR' },
+      ],
+      sortBy: { field: 'email', direction: 'asc' },
+      limit,
+    })
+    return rows.map(toUserRef)
+  },
   secret: (ctx) => ctx.secret,
   request: (ctx) => ctx.request,
   logger: (ctx) => ctx.logger,

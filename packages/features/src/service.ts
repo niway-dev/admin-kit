@@ -68,6 +68,10 @@ export type ServiceConfig<Ctx> = {
 
 const DEFAULT_LIMIT = 50
 export const MAX_LIMIT = 200
+/** Enough to pick from; a longer list means the admin should type more. */
+const PEOPLE_LIMIT = 10
+
+export type FoundPerson = { id: string; email: string; name: string | null }
 
 export type ListedFeature = {
   key: string
@@ -454,7 +458,34 @@ export function createFeaturesService<Ctx>({
     }
   }
 
-  return { evaluate, isEnabled, labs, setState, grant, revoke, optIn, list, stats, grantsOf }
+  /** People an admin can pick for a grant, by part of their email or name. */
+  async function searchPeople(ctx: Ctx, query: string): Promise<{ people: FoundPerson[] }> {
+    if (!host.searchUsers) {
+      throw new KitError(
+        'BAD_REQUEST',
+        'USER_LOOKUP_UNAVAILABLE',
+        'This host cannot search for users',
+      )
+    }
+    const found = await host.searchUsers(ctx, query, PEOPLE_LIMIT)
+    return {
+      people: found.map((user) => ({ id: user.id, email: user.email, name: user.name ?? null })),
+    }
+  }
+
+  return {
+    evaluate,
+    isEnabled,
+    labs,
+    setState,
+    grant,
+    revoke,
+    optIn,
+    list,
+    stats,
+    grantsOf,
+    searchPeople,
+  }
 }
 
 export type FeaturesService<Ctx> = ReturnType<typeof createFeaturesService<Ctx>>

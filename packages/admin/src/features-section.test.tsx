@@ -77,6 +77,15 @@ function fakeApi(overrides: Partial<Record<keyof FeaturesApi, unknown>> = {}) {
     setState: vi.fn(() => ok({ state: {} })),
     grant: vi.fn(() => ok({ grant: people[0], changed: true })),
     revoke: vi.fn(() => ok({ revoked: true })),
+    people: vi.fn((_q: string) =>
+      ok({
+        people: [
+          { id: 'u1', email: 'ada@example.com', name: 'Ada' },
+          { id: 'u2', email: 'bob@example.com', name: null },
+          { id: 'u3', email: 'cy@example.com', name: 'Cy' },
+        ],
+      }),
+    ),
     grants: vi.fn(() => ok({ grants: people, total: 2, limit: 50, offset: 0 })),
   }
   return { ...api, ...overrides } as typeof api
@@ -194,6 +203,84 @@ describe('Features section', () => {
 
     expect(await within(drawer).findByText('Enter a valid email address.')).toBeTruthy()
     expect(api.grant).not.toHaveBeenCalled()
+  })
+
+  describe('when the backend can search for people', () => {
+    const searchable = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
+      fakeApi({ config: vi.fn(() => ok({ ...configFixture, peopleSearch: true })), ...overrides })
+
+    async function openDrawer(api: ReturnType<typeof fakeApi>) {
+      panel(api)
+      await userEvent.click(
+        within(await rowOf('new-editor')).getByRole('button', { name: 'Manage people' }),
+      )
+      const drawer = await screen.findByRole('dialog')
+      await within(drawer).findByText('ada@example.com')
+      return drawer
+    }
+    const search = (drawer: HTMLElement) =>
+      within(drawer).getByLabelText('Search people by name or email')
+
+    it('grants to the person picked from the results', async () => {
+      const api = searchable()
+      const drawer = await openDrawer(api)
+      expect(within(drawer).queryByLabelText('Email of the person')).toBeNull()
+
+      await userEvent.type(search(drawer), ' example ')
+      const results = await within(drawer).findByRole('list', { name: 'People found' })
+      expect(api.people.mock.calls).toEqual([['example']])
+      // Ada has a grant; Bob only opted in, so an admin can still grant to him.
+      expect(within(results).getByText('Added')).toBeTruthy()
+      expect(within(results).queryByRole('button', { name: 'Add ada@example.com' })).toBeNull()
+      expect(within(results).getByRole('button', { name: 'Add bob@example.com' })).toBeTruthy()
+
+      await userEvent.click(within(results).getByRole('button', { name: 'Add cy@example.com' }))
+      await waitFor(() =>
+        expect(api.grant).toHaveBeenCalledWith({ key: 'new-editor', userId: 'u3' }),
+      )
+      expect(await screen.findByText('Granted new-editor to cy@example.com')).toBeTruthy()
+      await waitFor(() => expect(api.grants).toHaveBeenCalledTimes(2))
+      // The results stay, to add the next person.
+      expect(within(drawer).getByRole('list', { name: 'People found' })).toBeTruthy()
+    })
+
+    it('does not search for one character', async () => {
+      const api = searchable()
+      const drawer = await openDrawer(api)
+      await userEvent.type(search(drawer), 'a')
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      expect(api.people).not.toHaveBeenCalled()
+      expect(within(drawer).getByText('Type at least two characters.')).toBeTruthy()
+    })
+
+    it('says when no one matches and when the search failed', async () => {
+      const findPeople = vi
+        .fn()
+        .mockImplementationOnce(() => ok({ people: [] }))
+        .mockImplementation(() => failure(500, 'Directory is down'))
+      const drawer = await openDrawer(searchable({ people: findPeople }))
+      await userEvent.type(search(drawer), 'zed')
+      expect(await within(drawer).findByText('No one matches.')).toBeTruthy()
+      await userEvent.type(search(drawer), 'd')
+      expect(await within(drawer).findByText('Directory is down')).toBeTruthy()
+    })
+
+    it('ignores the answer of a search that a newer one replaced', async () => {
+      let answerFirst: (answer: unknown) => void = () => {}
+      const person = (name: string) => ({ id: name, email: `${name}@example.com`, name: null })
+      const findPeople = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+        .mockImplementation(() => ok({ people: [person('new')] }))
+      const drawer = await openDrawer(searchable({ people: findPeople }))
+      await userEvent.type(search(drawer), 'ne')
+      await waitFor(() => expect(findPeople).toHaveBeenCalledTimes(1))
+      await userEvent.type(search(drawer), 'w')
+      expect(await within(drawer).findByText('new@example.com')).toBeTruthy()
+      answerFirst({ data: { people: [person('old')] }, error: null })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(within(drawer).queryByText('old@example.com')).toBeNull()
+    })
   })
 
   it('shows no section when the backend does not have the add-on (404)', async () => {
