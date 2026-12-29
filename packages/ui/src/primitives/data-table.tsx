@@ -51,10 +51,10 @@ type Selecting<Row> =
       onSelectionChange: (next: Map<string, Row>) => void
       rowLabel: (row: Row) => string
       /**
-       * The checkbox names, when "Select all rows on this page" and
-       * "Select {label}" do not fit. `row` is given the row's `rowLabel`.
+       * Replaces "Select all rows on this page" (`all`) and "Select {label}"
+       * (`row`, given the row's `rowLabel`). The one left out stays translated.
        */
-      selectionLabels?: { all: string; row: (label: string) => string }
+      selectionLabels?: { all?: string; row?: (label: string) => string }
     }
   | {
       selection?: undefined
@@ -271,7 +271,7 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
               {hasSelection ? (
                 <TableCell tall={comfortable} data-row-ignore="">
                   <Checkbox
-                    aria-label={selectionLabels?.row(label) ?? t('common.selectRow', { label })}
+                    aria-label={selectionLabels?.row?.(label) ?? t('common.selectRow', { label })}
                     checked={selected?.has(id) ?? false}
                     onCheckedChange={(checked) => toggleRow(row, checked)}
                   />
