@@ -12,12 +12,12 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
-    "magicast": "^0.5.5"
+    "magicast": "^0.6.0"
   },
   "devDependencies": {
     "@admin-kit/waitlist": "workspace:*",
-    "@types/node": "^26.2.0",
-    "auth": "^1.7.7",
+    "@types/node": "^26.6.12",
+    "auth": "^1.7.32",
     "better-auth": "catalog:"
   }
 }
