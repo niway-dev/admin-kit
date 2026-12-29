@@ -56,6 +56,8 @@ export const betterAuthIdentity: IdentityPort<BetterAuthCtx> = {
     plainRef(await betterAuthHost.findUserByEmail!(ctx, email)),
   findUsersByIds: async (ctx, ids) =>
     (await betterAuthHost.findUsersByIds!(ctx, ids)).map((ref) => plainRef(ref)!),
+  searchUsers: async (ctx, query, limit) =>
+    (await betterAuthHost.searchUsers!(ctx, query, limit)).map((ref) => plainRef(ref)!),
 }
 
 function plainRef(ref: IdentityUserRef | null): IdentityUserRef | null {

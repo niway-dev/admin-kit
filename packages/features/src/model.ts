@@ -18,6 +18,8 @@ export const FEATURES_CONTRACT_VERSION = 1
 export const FEATURE_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
 export const MAX_KEY_LENGTH = 100
 export const MAX_REGISTRY_SIZE = 100
+/** Shorter searches match too many people to be useful. */
+export const MIN_PEOPLE_QUERY = 2
 
 /** One flag, as the host declares it in code. Copy (titles, text) belongs to the clients. */
 export type FeatureDefinition = {

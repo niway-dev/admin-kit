@@ -2,7 +2,7 @@ import type { ApiResult, HttpClient } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { FeatureGrantRow, FeatureMode, FeatureStateRow } from './model'
 import type { features } from './plugin'
-import type { FeatureStats, LabsEntry, ListedFeature, ListedGrant } from './service'
+import type { FeatureStats, FoundPerson, LabsEntry, ListedFeature, ListedGrant } from './service'
 
 /**
  * The Better Auth client plugin. It adds `authClient.features.me()`,
@@ -21,6 +21,7 @@ export const featuresClient = () =>
       '/features/list': 'GET',
       '/features/stats': 'GET',
       '/features/grants': 'GET',
+      '/features/people': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -34,9 +35,11 @@ export type FeaturesConfig = {
   models: { state: string; grant: string }
   features: { key: string; default: boolean; labs: boolean }[]
   modes: FeatureMode[]
+  /** Whether `people()` can find people. Absent on a backend older than the search. */
+  peopleSearch?: boolean
 }
 
-export type { FeatureStats, LabsEntry, ListedFeature, ListedGrant }
+export type { FeatureStats, FoundPerson, LabsEntry, ListedFeature, ListedGrant }
 
 export type FeaturesApi<Key extends string = string> = ReturnType<typeof createFeaturesApi<Key>>
 
@@ -68,5 +71,7 @@ export function createFeaturesApi<Key extends string = string>(http: HttpClient)
         '/features/grants',
         { key, ...query },
       ),
+    /** People whose email or name contains `q` (two characters or more), to pick for a grant. */
+    people: (q: string) => http.get<{ people: FoundPerson[] }>('/features/people', { q }),
   }
 }

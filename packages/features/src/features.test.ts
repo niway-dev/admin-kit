@@ -300,6 +300,7 @@ describe('admin endpoints', () => {
         { key: 'maintenance-banner', default: false, labs: false },
       ],
       modes: ['on', 'off', 'targeted'],
+      peopleSearch: true,
     })
   })
 
@@ -387,6 +388,22 @@ describe('admin endpoints', () => {
       'ada@example.com',
       'bob@example.com',
     ])
+  })
+
+  it('finds people by part of their email or name, for admins only', async () => {
+    const h = await setup(makePlugin())
+    h.sqlite.prepare("UPDATE user SET name = 'Zoe Lane' WHERE email = 'bob@example.com'").run()
+    const find = async (q: string) =>
+      (await h.api.featuresPeople({ headers: h.adminHeaders, query: { q } })).people.map(
+        (person: any) => person.email,
+      )
+    expect(await find('ADA@')).toEqual(['ada@example.com'])
+    expect(await find('zoe l')).toEqual(['bob@example.com'])
+    expect(await find('nobody')).toEqual([])
+    expect(await statusOf(find(' a '))).toBe(400)
+    expect(await statusOf(h.api.featuresPeople({ query: { q: 'ada' } }))).toBe(401)
+    const ada = await h.sessionFor('ada2@example.com')
+    expect(await statusOf(h.api.featuresPeople({ headers: ada, query: { q: 'ada' } }))).toBe(403)
   })
 
   it('rejects a grant with both or neither of userId and email, and an unknown user', async () => {

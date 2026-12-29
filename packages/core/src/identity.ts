@@ -61,6 +61,19 @@ export function composeIdentity<Ctx>(providers: readonly IdentityPort<Ctx>[]): I
       return [...found.values()]
     }
   }
+  const searchable = list.filter((provider) => provider.searchUsers)
+  if (searchable.length > 0) {
+    composed.searchUsers = async (ctx, query, limit) => {
+      const found = new Map<string, IdentityUserRef>()
+      for (const provider of searchable) {
+        if (found.size >= limit) break
+        for (const user of await provider.searchUsers!(ctx, query, limit)) {
+          if (!found.has(user.id)) found.set(user.id, user)
+        }
+      }
+      return [...found.values()].slice(0, limit)
+    }
+  }
   return composed
 }
 
@@ -100,6 +113,7 @@ export function withIdentity<Ctx>(
       ? { findUserByEmail: identity.findUserByEmail.bind(identity) }
       : {}),
     ...(identity.findUsersByIds ? { findUsersByIds: identity.findUsersByIds.bind(identity) } : {}),
+    ...(identity.searchUsers ? { searchUsers: identity.searchUsers.bind(identity) } : {}),
   }
 }
 

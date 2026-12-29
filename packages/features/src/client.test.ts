@@ -39,6 +39,13 @@ describe('createFeaturesApi', () => {
     expect(fetch.mock.calls[0]![0]).toBe('/api/auth/features/grants?key=a&limit=10')
   })
 
+  it('searches people with a GET', async () => {
+    const { fetch, features } = api({ people: [] })
+    await features.people('ada b')
+    expect(fetch.mock.calls[0]![0]).toBe('/api/auth/features/people?q=ada+b')
+    expect(fetch.mock.calls[0]![1]).toMatchObject({ method: 'GET' })
+  })
+
   it('reports an HTTP error as a value, not a throw', async () => {
     const fetch = vi.fn(async () =>
       Response.json({ code: 'NOT_AN_ADMIN', message: 'Admin access is required' }, { status: 403 }),
@@ -57,6 +64,6 @@ describe('featuresClient', () => {
     const plugin = featuresClient()
     expect(plugin.id).toBe('features')
     expect(plugin.pathMethods['/features/me']).toBe('GET')
-    expect(Object.keys(plugin.pathMethods)).toHaveLength(6)
+    expect(Object.keys(plugin.pathMethods)).toHaveLength(7)
   })
 })
