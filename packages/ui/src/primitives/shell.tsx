@@ -696,7 +696,12 @@ export function TableSkeleton({ label }: { label: string }) {
   )
 }
 
-/** A person: their name over their email in mono. Two lines, so use `tall` on the cell. */
+/**
+ * A person: their name over their email in mono. Two lines, so use `tall` on the
+ * cell. Neither line wraps.
+ *
+ * @experimental
+ */
 export function UserCell({ name, email }: { name: ReactNode; email: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.userCell)}>
@@ -706,7 +711,12 @@ export function UserCell({ name, email }: { name: ReactNode; email: ReactNode })
   )
 }
 
-/** Cuts long text with an ellipsis at `maxWidth` px. */
+/**
+ * Cuts long text with an ellipsis at `maxWidth` px. Pass the full text as
+ * `title` to show it on hover.
+ *
+ * @experimental
+ */
 export function Truncate({
   maxWidth,
   title,

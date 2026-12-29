@@ -21,6 +21,8 @@ import type {
   SectionHeader,
   TableSkeleton,
   ToolbarCount,
+  Truncate,
+  UserCell,
 } from './primitives/shell'
 import type { Table, TableCell, TableHeaderCell, TableRow } from './primitives/table'
 import type { TabPanel } from './primitives/tabs'
@@ -44,7 +46,7 @@ export {
   type TablePaginationProps,
   TableRow,
 } from './primitives/table'
-export { DrawerBody, RowActions, TableSkeleton } from './primitives/shell'
+export { DrawerBody, RowActions, TableSkeleton, Truncate, UserCell } from './primitives/shell'
 export { VisuallyHidden } from './primitives/input'
 
 // Controls
@@ -114,6 +116,10 @@ export type TableHeaderCellProps = ComponentProps<typeof TableHeaderCell>
 export type TableSkeletonProps = ComponentProps<typeof TableSkeleton>
 /** @experimental */
 export type VisuallyHiddenProps = ComponentProps<typeof VisuallyHidden>
+/** @experimental */
+export type TruncateProps = ComponentProps<typeof Truncate>
+/** @experimental */
+export type UserCellProps = ComponentProps<typeof UserCell>
 /** @experimental */
 export type RowActionsProps = ComponentProps<typeof RowActions>
 /** @experimental */

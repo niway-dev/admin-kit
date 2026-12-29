@@ -77,6 +77,9 @@ done: no StyleX, Babel or PostCSS plugin in your build.
 - Tailwind's preflight and a plain CSS reset both leave the panel intact. The same panel, in an app
   with no CSS framework and in a Tailwind app:
 
+- With no CSS reset at all, the browser's default margin on `body` leaves a gap around the panel.
+  Add `body { margin: 0 }` to your stylesheet.
+
 ![The panel in an app with plain CSS](../../assets/admin-panel/plain-css-light.png)
 
 ![The same panel in a Tailwind app, branded with a different accent](../../assets/admin-panel/tailwind.png)
@@ -292,7 +295,7 @@ import { Button, DataTable, FormField, Input, useToast } from 'niway-admin-kit/u
 
 | Group   | Exports                                                                                                                                                                                               |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Table   | `DataTable`, `Table`, `TableHead`, `TableBody`, `TableRow`, `TableHeaderCell`, `TableCell`, `TablePagination`, `TableSkeleton`, `RowActions`                                                          |
+| Table   | `DataTable`, `Table`, `TableHead`, `TableBody`, `TableRow`, `TableHeaderCell`, `TableCell`, `TablePagination`, `TableSkeleton`, `RowActions`, `Truncate`, `UserCell`                                  |
 | Forms   | `Button`, `IconButton`, `FormField`, `FormStack`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`                                                                                                 |
 | Dialogs | `Dialog`, `ConfirmDialog`, `Drawer`, `DrawerBody`, `useToast`                                                                                                                                         |
 | Layout  | `PanelContent`, `SectionHeader`, `FilterBar`, `FilterField`, `FilterSpacer`, `FilterText`, `Toolbar`, `ToolbarCount`, `ToolbarSeparator`, `ButtonRow`, `Stack`, `Cluster`, `Grid`, `Tabs`, `TabPanel` |
@@ -326,6 +329,57 @@ change. It infers the row type from `rows`.
 | `footer`                         | Replaces the pager                                                                                            |
 | `onRowClick`                     | Makes rows focusable and clickable; clicks on controls inside a row do not count                              |
 | `rowActions`                     | Actions at the end of every row                                                                               |
+
+### Long text in a cell
+
+Text in a cell wraps. Two parts keep a column narrow or a row at a fixed height:
+
+- `Truncate` cuts its text with an ellipsis at `maxWidth` pixels. Pass the full text as `title` so
+  it shows on hover.
+- `UserCell` stacks a name over an email, and neither line wraps, so a long value widens the
+  column. Wrap a line in `Truncate` to cap it. It needs a 56px row: `density="comfortable"` on
+  `DataTable`, or `tall` on a `TableCell`.
+
+```tsx
+import { DataTable, Truncate, UserCell } from 'niway-admin-kit/ui'
+
+type Ticket = { id: string; name: string; email: string; subject: string }
+
+export function Tickets({ rows }: { rows: Ticket[] | null }) {
+  return (
+    <DataTable
+      aria-label="Tickets"
+      density="comfortable"
+      rows={rows}
+      columns={[
+        {
+          id: 'email',
+          header: 'From',
+          cell: (row) => (
+            <UserCell
+              name={row.name}
+              email={
+                <Truncate maxWidth={220} title={row.email}>
+                  {row.email}
+                </Truncate>
+              }
+            />
+          ),
+        },
+        {
+          id: 'subject',
+          header: 'Subject',
+          cell: (row) => (
+            <Truncate maxWidth={320} title={row.subject}>
+              {row.subject}
+            </Truncate>
+          ),
+        },
+      ]}
+    />
+  )
+}
+```
 
 ### Compose your own table
 

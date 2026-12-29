@@ -117,7 +117,16 @@ function InvitesSection() {
         </ui.TableHead>
         <ui.TableBody>
           <ui.TableRow selected interactive>
-            <ui.TableCell mono>Ada</ui.TableCell>
+            <ui.TableCell mono>
+              <ui.UserCell
+                name={
+                  <ui.Truncate maxWidth={200} title="Ada Lovelace">
+                    Ada Lovelace
+                  </ui.Truncate>
+                }
+                email="ada@example.com"
+              />
+            </ui.TableCell>
             <ui.TableCell muted tall>
               <ui.RowActions>
                 <ui.IconButton icon="eye" label="View" />
@@ -254,6 +263,8 @@ describe('the built ./ui inside the built AdminPanel', () => {
         'Toolbar',
         'ToolbarCount',
         'ToolbarSeparator',
+        'Truncate',
+        'UserCell',
         'VisuallyHidden',
         'useToast',
       ].toSorted(),
