@@ -274,7 +274,8 @@ onSignOut={async () => {
 
 **When the backend fails.** A 401 or 403 still blocks the whole panel. Any other failure of an
 add-on is shown in that add-on's own section, so your sections stay usable; its Retry button asks
-every add-on again. Without sections of yours, that failure takes the whole screen.
+only that add-on again, without unmounting your sections. Without sections of yours, that failure
+takes the whole screen.
 
 ## Tables and controls
 
