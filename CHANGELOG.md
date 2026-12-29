@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.2.0](https://github.com/niway-dev/admin-kit/compare/v1.1.1...v1.2.0) (2026-12-29)
+
+
+### Features
+
+* add DataTable and Textarea to the design system ([#77](https://github.com/niway-dev/admin-kit/issues/77)) ([65db3a1](https://github.com/niway-dev/admin-kit/commit/65db3a1e533c4045fbbe210a9bfc60f469a3f81f))
+* export the admin table and controls from niway-admin-kit/ui ([#81](https://github.com/niway-dev/admin-kit/issues/81)) ([cd977f6](https://github.com/niway-dev/admin-kit/commit/cd977f687be9423467868aa97191ce5cba92d613))
+* **features:** pick people from a search in Manage people ([#82](https://github.com/niway-dev/admin-kit/issues/82)) ([26fc398](https://github.com/niway-dev/admin-kit/commit/26fc3980403fc60a5009cf052f39eef94c1e5d7c))
+* let hosts add sections and a sign-out to the admin panel ([#80](https://github.com/niway-dev/admin-kit/issues/80)) ([debd9ce](https://github.com/niway-dev/admin-kit/commit/debd9ced15cd29be16d7602841bac9ef31abf813))
+
+
+### Bug Fixes
+
+* **docs:** publish the docs and guide coding agents through the install ([#73](https://github.com/niway-dev/admin-kit/issues/73)) ([fb0d791](https://github.com/niway-dev/admin-kit/commit/fb0d791979d55e5e220949167a681c83a4dc6364))
+
+
+### Code Refactoring
+
+* render the built-in admin tables with DataTable ([#78](https://github.com/niway-dev/admin-kit/issues/78)) ([a0fb5ad](https://github.com/niway-dev/admin-kit/commit/a0fb5ad635c9bdc3be25fdc28bf605682d19b947))
+
 ## [1.1.1](https://github.com/niway-dev/admin-kit/compare/v1.1.0...v1.1.1) (2026-12-21)
 
 
