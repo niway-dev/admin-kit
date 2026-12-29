@@ -78,8 +78,9 @@ dialogs and layout from `niway-admin-kit/ui`, so they look like the rest of the 
 
 ## Gotchas
 
-- A wrapper around `DataTable` takes `DataTableProps<Row>` whole. `Omit` collapses its paired
-  props (`page` with `onPageChange`) and the wrapper stops type-checking.
+- A wrapper around `DataTable` is generic over `Row` and `Columns` and takes
+  `DataTableProps<Row, Columns>` whole. Without `Columns`, `sort.by` widens to `string`; `Omit`
+  collapses the paired props (`page` with `onPageChange`) and the wrapper stops type-checking.
 - `sort.by` is typed as any column id, not only the sortable ones, so a narrower `useState` type
   for the sort does not compile.
 - Better Auth's `signOut()` resolves with `{ error }`; an `onSignOut` that does not throw it

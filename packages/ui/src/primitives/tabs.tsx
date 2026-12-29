@@ -64,13 +64,7 @@ export type TabItem<Value extends string = string> = {
   icon?: IconSource
 }
 
-/**
- * Tabs. Arrow keys move between them, Home and End jump to the ends. Give
- * `children` to render panels with `TabPanel`; leave it out when the tabs only
- * drive a filter and the content lives elsewhere.
- *
- * @experimental
- */
+/** @experimental */
 export type TabsProps<Value extends string = string> = {
   value: Value
   onValueChange: (value: NoInfer<Value>) => void
@@ -79,7 +73,13 @@ export type TabsProps<Value extends string = string> = {
   children?: ReactNode
 }
 
-/** @experimental */
+/**
+ * Tabs. Arrow keys move between them, Home and End jump to the ends. Give
+ * `children` to render panels with `TabPanel`; leave it out when the tabs only
+ * drive a filter and the content lives elsewhere.
+ *
+ * @experimental
+ */
 export function Tabs<Value extends string>({
   value,
   onValueChange,

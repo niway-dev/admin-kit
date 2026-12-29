@@ -105,6 +105,7 @@ function renders(node: ReactNode): boolean {
 export function DataTable<Row extends { id: string }, const Columns extends ColumnsOf<Row>>(
   props: DataTableProps<Row, Columns> & { rowId?: (row: Row) => string },
 ): ReactNode
+/** @experimental */
 export function DataTable<Row extends object, const Columns extends ColumnsOf<Row>>(
   props: DataTableProps<Row, Columns> & { rowId: (row: Row) => string },
 ): ReactNode

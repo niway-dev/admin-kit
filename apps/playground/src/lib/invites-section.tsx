@@ -106,7 +106,11 @@ export function InvitesSection() {
 
   const revoke = (targets: Invite[]) => {
     const gone = new Set(targets.map((invite) => invite.id))
-    setInvites((current) => current.filter((invite) => !gone.has(invite.id)))
+    const left = invites.filter((invite) => !gone.has(invite.id))
+    setInvites(left)
+    // Revoking a whole last page would leave an empty one.
+    const pages = Math.ceil(query(left, search, sort, 0).total / PAGE_SIZE)
+    setOffset((current) => Math.min(current, Math.max(0, pages - 1) * PAGE_SIZE))
     setSelection((current) => new Map([...current].filter(([id]) => !gone.has(id))))
     toast({ tone: 'info', title: `${targets.length} revoked` })
   }

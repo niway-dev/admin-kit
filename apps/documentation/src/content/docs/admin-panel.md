@@ -406,14 +406,23 @@ export function OrdersWithSum({ rows, page, onPageChange }: OrdersProps) {
 }
 ```
 
-To give every table of your app the same defaults, wrap `DataTable` in a generic component. Take
-`DataTableProps<Row>` whole: `Omit` or `Pick` would merge the paired props (`page` with
+To give every table of your app the same defaults, wrap `DataTable` in a generic component. Make it
+generic over `Columns` as well as `Row`, or `sort.by` widens to `string`. Take
+`DataTableProps<Row, Columns>` whole: `Omit` or `Pick` would merge the paired props (`page` with
 `onPageChange`, say) and the result no longer type-checks.
 
 ```tsx
-import { DataTable, type DataTableProps, EmptyState } from 'niway-admin-kit/ui'
+import {
+  DataTable,
+  type DataTableColumn,
+  type DataTableProps,
+  EmptyState,
+} from 'niway-admin-kit/ui'
 
-export function AppTable<Row extends { id: string }>(props: DataTableProps<Row>) {
+export function AppTable<
+  Row extends { id: string },
+  const Columns extends readonly DataTableColumn<Row>[],
+>(props: DataTableProps<Row, Columns>) {
   return (
     <DataTable
       {...props}

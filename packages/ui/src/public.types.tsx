@@ -28,10 +28,14 @@ export const named = (
   />
 )
 
-// A host's own wrapper keeps the row type and every pairing rule. It takes
-// `DataTableProps` whole: `Omit` would merge the paired props (`sort` with
+// A host's own wrapper keeps the row type, the column ids and every pairing
+// rule. It is generic over `Columns` too, or `sort.by` widens to `string`, and it
+// takes `DataTableProps` whole: `Omit` would merge the paired props (`sort` with
 // `onSortChange`) into optional ones that no longer type-check.
-export function HostTable<Row extends { id: string }>(props: DataTableProps<Row>) {
+export function HostTable<
+  Row extends { id: string },
+  const Columns extends readonly DataTableColumn<Row>[],
+>(props: DataTableProps<Row, Columns>) {
   return <DataTable {...props} empty={props.empty ?? 'No rows'} />
 }
 export const hosted = (
@@ -39,6 +43,18 @@ export const hosted = (
     aria-label="h"
     rows={invites}
     columns={[{ id: 'email', header: 'E', cell: (row) => eq<string>(row.email) }]}
+    sort={{ by: 'email', direction: 'asc' }}
+    onSortChange={(next) => eq<'email'>(next.by)}
+  />
+)
+export const unknownSort = (
+  <HostTable
+    aria-label="h"
+    rows={invites}
+    columns={[{ id: 'email', header: 'E' }]}
+    // @ts-expect-error the wrapper still knows the column ids
+    sort={{ by: 'nope', direction: 'asc' }}
+    onSortChange={() => {}}
   />
 )
 export const halfWired = (
