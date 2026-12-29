@@ -271,7 +271,8 @@ export function TablePagination({ page, onPageChange }: TablePaginationProps) {
           size="sm"
           iconLeft="chevron-left"
           disabled={!paged || offset <= 0}
-          onClick={() => onPageChange(Math.max(0, offset - limit))}
+          // From past the end, go straight to the last page that has rows.
+          onClick={() => onPageChange(Math.max(0, Math.min(offset - limit, (pages - 1) * limit)))}
         >
           {t('common.previous')}
         </Button>

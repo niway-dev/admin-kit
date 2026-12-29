@@ -607,6 +607,21 @@ describe('TablePagination', () => {
     expect(onPageChange).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { total: 5, offset: 20, expected: 0 },
+    { total: 15, offset: 30, expected: 10 },
+  ])('goes back to the last page with rows from offset $offset of $total', async (given) => {
+    const onPageChange = vi.fn()
+    render(
+      <TablePagination
+        page={{ offset: given.offset, limit: 10, total: given.total }}
+        onPageChange={onPageChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(onPageChange).toHaveBeenCalledWith(given.expected)
+  })
+
   it('shows the empty range when the offset is past the end', () => {
     render(<TablePagination page={{ offset: 30, limit: 10, total: 25 }} onPageChange={() => {}} />)
     expect(screen.getByText('0 of 0')).toBeTruthy()
