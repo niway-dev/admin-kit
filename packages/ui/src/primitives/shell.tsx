@@ -36,8 +36,12 @@ const shellStyles = stylex.create({
     paddingInline: { default: space.md, '@media (max-width: 899px)': space.lg },
     borderInlineEndWidth: { default: 1, '@media (max-width: 899px)': 0 },
     borderBlockEndWidth: { default: 0, '@media (max-width: 899px)': 1 },
-    borderStyle: 'solid',
-    borderColor: color.borderSubtle,
+    // Only the two edges above: an all-sides style would give the others the
+    // browser's 3px default width on a host with no CSS reset.
+    borderInlineEndStyle: 'solid',
+    borderBlockEndStyle: 'solid',
+    borderInlineEndColor: color.borderSubtle,
+    borderBlockEndColor: color.borderSubtle,
   },
   spacer: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   main: {
