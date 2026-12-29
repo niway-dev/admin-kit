@@ -11,6 +11,7 @@ const styles = stylex.create({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
+    verticalAlign: 'middle',
     flexShrink: 0,
     width: 16,
     height: 16,

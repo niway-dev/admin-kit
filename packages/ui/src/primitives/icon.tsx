@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
+import type { ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -49,7 +50,6 @@ import {
   Users,
   X,
   Zap,
-  type LucideIcon,
 } from 'lucide-react'
 
 /**
@@ -57,7 +57,11 @@ import {
  * small: only these Lucide icons are bundled. Anything else can still be passed
  * as a component (`icon={Rocket}`), and a host that imports one pays for it.
  */
-const ICONS = {
+// Typed through this helper so the emitted declarations list the names against
+// `IconComponent`, not against the types of `lucide-react`.
+const iconSet = <Name extends string>(icons: Record<Name, IconComponent>) => icons
+
+const ICONS = iconSet({
   'arrow-down': ArrowDown,
   'arrow-left': ArrowLeft,
   'arrow-right': ArrowRight,
@@ -107,12 +111,25 @@ const ICONS = {
   users: Users,
   x: X,
   zap: Zap,
-} as const satisfies Record<string, LucideIcon>
+})
 
 export type IconName = keyof typeof ICONS
 
-/** A name from the built-in set, or any Lucide icon component. */
-export type IconSource = IconName | LucideIcon
+/**
+ * The props `Icon` passes to a component icon. A local structural type, so
+ * the published declarations never depend on a particular icon package.
+ */
+export type IconComponent = (props: {
+  className?: string
+  'aria-hidden'?: boolean | 'true' | 'false'
+  focusable?: boolean | 'true' | 'false'
+  size?: IconSize | number
+  strokeWidth?: number
+  color?: string
+}) => ReactNode
+
+/** A name from the built-in set, or any component with the props `Icon` passes. */
+export type IconSource = IconName | IconComponent
 
 /** 12 in badges, 14 to 16 in buttons and dense UI, 16 in the sidebar, 20 in dialog marks. */
 export type IconSize = 12 | 14 | 16 | 18 | 20
@@ -143,7 +160,7 @@ export type IconProps = {
 
 /** A Lucide icon in `currentColor`. Decorative: hidden from screen readers. */
 export function Icon({ name, size = 16, strokeWidth = 1.75, spin }: IconProps) {
-  const Component = typeof name === 'string' ? ICONS[name] : name
+  const Component: IconComponent = typeof name === 'string' ? ICONS[name] : name
   return (
     <Component
       aria-hidden="true"

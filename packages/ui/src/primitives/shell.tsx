@@ -328,7 +328,17 @@ const shellStyles = stylex.create({
   },
   cardTitleMono: { fontFamily: font.mono },
   cardSub: { fontSize: 12, color: color.textSecondary, lineHeight: 1.3 },
-  formStack: { display: 'grid', gap: space.md, margin: 0 },
+  formStack: {
+    display: 'grid',
+    gap: space.md,
+    margin: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
+    borderWidth: 0,
+    borderStyle: 'solid',
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
+  },
   gap8: { display: 'grid', gap: space.sm },
   row8: { display: 'flex', gap: space.sm },
 })

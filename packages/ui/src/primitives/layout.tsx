@@ -24,9 +24,11 @@ const styles = stylex.create({
   end: { justifyContent: 'flex-end' },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
     gap: space.md,
   },
+  gridColumns: (minColumnWidth: number) => ({
+    gridTemplateColumns: `repeat(auto-fit, minmax(${minColumnWidth}px, 1fr))`,
+  }),
   page: {
     boxSizing: 'border-box',
     minHeight: '100%',
@@ -145,6 +147,7 @@ const styles = stylex.create({
     width: '100%',
     height: 32,
     margin: 0,
+    paddingBlock: 0,
     paddingInline: 10,
     borderWidth: 0,
     borderRadius: radius.md,
@@ -212,9 +215,13 @@ export function Cluster({
 }
 
 /** Equal tiles that fill the row and wrap by width. */
-export function Grid({ children, ...rest }: { children: ReactNode } & Plain) {
+export function Grid({
+  minColumnWidth = 150,
+  children,
+  ...rest
+}: { minColumnWidth?: number; children: ReactNode } & Plain) {
   return (
-    <div {...rest} {...stylex.props(styles.grid)}>
+    <div {...rest} {...stylex.props(styles.grid, styles.gridColumns(minColumnWidth))}>
       {children}
     </div>
   )

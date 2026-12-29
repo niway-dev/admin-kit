@@ -1,8 +1,11 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
+import { useAdminKit } from '../context'
 import { color, font, radius, typeScale, weight } from '../tokens.stylex'
+import { Button } from './button'
 import { Icon } from './icon'
 import { shared } from './shared'
+import { FilterBar, FilterText } from './shell'
 
 const styles = stylex.create({
   // The frame is a card. `relative` makes the scroller the containing block of
@@ -47,22 +50,48 @@ const styles = stylex.create({
     height: 40,
     paddingBlock: 0,
     paddingInline: 12,
+    borderTopWidth: 0,
+    borderTopStyle: 'solid',
+    borderTopColor: color.borderSubtle,
+    borderRightWidth: 0,
+    borderRightStyle: 'solid',
+    borderRightColor: color.borderSubtle,
+    borderBottomWidth: 0,
+    borderBottomStyle: 'solid',
+    borderBottomColor: color.borderSubtle,
+    borderLeftWidth: 0,
+    borderLeftStyle: 'solid',
+    borderLeftColor: color.borderSubtle,
+    verticalAlign: 'middle',
     color: color.textSecondary,
     fontSize: 12,
     fontWeight: weight.medium,
     textAlign: 'start',
     whiteSpace: 'nowrap',
   },
+  // `height` is a minimum in a table, so the block padding only shows once text
+  // wraps. 5px is the most that leaves a row with a 36px control at 48px.
   td: {
     boxSizing: 'border-box',
     height: 48,
-    paddingBlock: 0,
+    paddingBlock: 5,
     paddingInline: 12,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
+    borderRightWidth: 0,
+    borderRightStyle: 'solid',
+    borderRightColor: color.borderSubtle,
+    borderBottomWidth: 0,
+    borderBottomStyle: 'solid',
+    borderBottomColor: color.borderSubtle,
+    borderLeftWidth: 0,
+    borderLeftStyle: 'solid',
+    borderLeftColor: color.borderSubtle,
     verticalAlign: 'middle',
   },
+  // A `th` in the body carries the same row rule and height as its cells.
+  rowHeader: { height: 48, paddingBlock: 5, borderTopWidth: 1 },
   tall: { height: 56 },
   mono: {
     fontFamily: font.mono,
@@ -76,6 +105,11 @@ const styles = stylex.create({
     transitionDuration: '140ms',
   },
   interactive: { cursor: 'pointer' },
+  rowFocus: {
+    outline: { default: 'none', ':focus-visible': '2px solid transparent' },
+    outlineOffset: -2,
+    boxShadow: { default: null, ':focus-visible': `inset 0 0 0 2px ${color.borderAccent}` },
+  },
   // The design marks selected rows with the quiet accent tint.
   selected: { backgroundColor: { default: color.accentQuiet, ':hover': color.accentQuiet } },
   sortButton: {
@@ -118,8 +152,11 @@ export function Table({
   )
 }
 
-export const TableHead = (p: ComponentProps<'thead'>) => <thead {...p} />
-export const TableBody = (p: ComponentProps<'tbody'>) => <tbody {...p} />
+export type TableHeadProps = Omit<ComponentProps<'thead'>, 'className' | 'style'>
+export type TableBodyProps = Omit<ComponentProps<'tbody'>, 'className' | 'style'>
+
+export const TableHead = (p: TableHeadProps) => <thead {...p} />
+export const TableBody = (p: TableBodyProps) => <tbody {...p} />
 
 export function TableRow({
   selected,
@@ -128,13 +165,18 @@ export function TableRow({
   ...rest
 }: {
   selected?: boolean
-  /** The row opens something when clicked: a pointer cursor. */
+  /** The row opens something when clicked: a pointer cursor and an inset focus ring. */
   interactive?: boolean
 } & Omit<ComponentProps<'tr'>, 'className' | 'style'>) {
   return (
     <tr
       {...rest}
-      {...stylex.props(styles.tr, interactive && styles.interactive, selected && styles.selected)}
+      {...stylex.props(
+        styles.tr,
+        interactive && styles.interactive,
+        interactive && styles.rowFocus,
+        selected && styles.selected,
+      )}
     >
       {children}
     </tr>
@@ -168,6 +210,7 @@ export function TableHeaderCell({
   children,
   sort,
   onSort,
+  scope = 'col',
   ...rest
 }: {
   /** Set on a sortable column; `none` shows no direction yet. */
@@ -194,8 +237,56 @@ export function TableHeaderCell({
     )
   }
   return (
-    <th scope="col" aria-sort={ariaSort} {...rest} {...stylex.props(styles.th)}>
+    <th
+      scope={scope}
+      aria-sort={ariaSort}
+      {...rest}
+      {...stylex.props(styles.th, scope === 'row' && styles.rowHeader)}
+    >
       {content}
     </th>
+  )
+}
+
+export type TablePaginationProps = {
+  page: { offset: number; limit: number; total: number }
+  onPageChange: (offset: number) => void
+}
+
+/** The range, page count and Previous/Next buttons inside a table footer. */
+export function TablePagination({ page, onPageChange }: TablePaginationProps) {
+  const { t } = useAdminKit()
+  const { offset, limit, total } = page
+  // A limit of zero or less (or NaN) has no pages to move between.
+  const paged = limit > 0
+  const from = offset + 1
+  const to = paged ? Math.min(offset + limit, total) : 0
+  const pages = paged ? Math.max(1, Math.ceil(total / limit)) : 1
+  // Past the last page (rows were deleted) this would read "Page 2 of 1".
+  const current = paged ? Math.min(pages, Math.floor(offset / limit) + 1) : 1
+  return (
+    <>
+      <span>{from > to ? t('common.rangeEmpty') : t('common.range', { from, to, total })}</span>
+      <FilterBar>
+        <FilterText>{t('common.page', { page: current, pages })}</FilterText>
+        <Button
+          size="sm"
+          iconLeft="chevron-left"
+          disabled={!paged || offset <= 0}
+          // From past the end, go straight to the last page that has rows.
+          onClick={() => onPageChange(Math.max(0, Math.min(offset - limit, (pages - 1) * limit)))}
+        >
+          {t('common.previous')}
+        </Button>
+        <Button
+          size="sm"
+          iconRight="chevron-right"
+          disabled={!paged || offset + limit >= total}
+          onClick={() => onPageChange(offset + limit)}
+        >
+          {t('common.next')}
+        </Button>
+      </FilterBar>
+    </>
   )
 }

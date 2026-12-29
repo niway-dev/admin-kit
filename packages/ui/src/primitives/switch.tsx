@@ -17,6 +17,7 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     display: 'inline-flex',
     alignItems: 'center',
+    verticalAlign: 'middle',
     flexShrink: 0,
     margin: 0,
     padding: 2,

@@ -41,6 +41,8 @@ const styles = stylex.create({
     margin: 0,
     padding: 0,
     borderWidth: 0,
+    borderStyle: 'solid',
+    borderColor: 'transparent',
     outline: 'none',
     backgroundColor: 'transparent',
     color: 'inherit',

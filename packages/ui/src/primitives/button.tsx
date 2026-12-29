@@ -12,6 +12,7 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'center',
     margin: 0,
+    paddingBlock: 0,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: 'transparent',
