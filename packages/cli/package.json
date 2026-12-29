@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
-    "magicast": "^0.5.5"
+    "magicast": "^0.6.0"
   },
   "devDependencies": {
     "@admin-kit/waitlist": "workspace:*",
