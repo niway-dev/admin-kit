@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import type { ComponentProps, ReactNode } from 'react'
+import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
 import { color, font, layer, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
 import { isSafeUrl, safeUrl } from '../url'
@@ -300,12 +300,16 @@ export function StatTile({ label, value, tone, onClick, selected }: StatTileProp
   )
 }
 
+/** What a `Toolbar` with no `offset` of its own moves by. `AdminPanel` provides it. */
+export const ToolbarOffsetContext = createContext<number | string | undefined>(undefined)
+
 export type ToolbarProps = {
   /** Accessible name of the toolbar, e.g. "Bulk actions". */
   label: string
   /**
    * Moves the toolbar's center sideways from the middle of the viewport, e.g.
-   * half the width of a sidebar, so it sits over the content.
+   * half the width of a sidebar, so it sits over the content. Inside
+   * `AdminPanel` the default already does that.
    */
   offset?: number | string
   children: ReactNode
@@ -316,11 +320,13 @@ export type ToolbarProps = {
  * current selection. Mount it only while there is a selection.
  */
 export function Toolbar({ label, offset, children }: ToolbarProps) {
+  const inherited = useContext(ToolbarOffsetContext)
+  const shift = offset ?? inherited
   return (
     <div
       role="toolbar"
       aria-label={label}
-      {...stylex.props(styles.toolbar, offset !== undefined && styles.toolbarShift(offset))}
+      {...stylex.props(styles.toolbar, shift !== undefined && styles.toolbarShift(shift))}
     >
       {children}
     </div>

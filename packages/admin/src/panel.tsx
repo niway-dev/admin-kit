@@ -2,14 +2,18 @@ import {
   AdminKitProvider,
   Brand,
   Button,
+  ButtonRow,
+  Card,
   CodeBlock,
   EmptyState,
   MessageScreen,
+  PanelContent,
   PanelLayout,
   PanelMain,
   PanelSidebar,
   PanelSkeleton,
   PanelSpacer,
+  SectionHeader,
   SidebarBackSlot,
   SidebarFooter,
   SidebarItem,
@@ -19,11 +23,14 @@ import {
   SidebarUser,
   ThemeRoot,
   ToastProvider,
+  ToolbarOffsetContext,
   createTranslator,
   forbiddenReasonKey,
   safeUrl,
+  useToast,
   type AdminKitClient,
   type IconName,
+  type IconSource,
   type Locale,
   type ThemeMode,
 } from '@admin-kit/ui'
@@ -42,7 +49,19 @@ export type Branding = {
   accent?: string
 }
 
-export type AdminPanelProps = {
+/** A page of the host's own, listed in the sidebar after the add-ons. */
+export type AdminSection<Id extends string = string> = {
+  /** Unique. `waitlist`, `earlyAccess`, `features` and anything starting `kit-` are reserved. */
+  id: Id
+  title: string
+  icon?: IconSource
+  /** A count or short text on the right of the sidebar entry. */
+  badge?: string | number
+  /** Rendered as a component of its own, so it may use hooks. */
+  render: () => ReactNode
+}
+
+export type AdminPanelProps<Id extends string = string> = {
   /** From `createAdminKitClient()`. The panel talks to the backend only through it. */
   client: AdminKitClient
   branding?: Branding
@@ -59,6 +78,23 @@ export type AdminPanelProps = {
   signInHref?: string
   /** The signed-in admin, shown at the bottom of the sidebar. */
   user?: { name?: string; email: string }
+  /**
+   * The host's own sections. A section is not an authorization boundary: every
+   * endpoint it calls must check for itself that the caller is an admin.
+   */
+  sections?: readonly AdminSection<Id>[]
+  /**
+   * The section to show, when the host keeps it (in its URL, say). An id that
+   * is not in the sidebar shows the first section.
+   */
+  section?: NoInfer<Id> | AddonId
+  /** Called when the user picks a section in the sidebar. */
+  onSectionChange?: (id: NoInfer<Id> | AddonId) => void
+  /**
+   * Shows "Sign out" in the sidebar and on the "no admin access" screen. The
+   * button is disabled while it runs; a rejection is reported in a toast.
+   */
+  onSignOut?: () => void | Promise<void>
 }
 
 const SECTION_ICON: Record<AddonId, IconName> = {
@@ -100,12 +136,97 @@ const SNIPPET = `betterAuth({
   plugins: [waitlist(), earlyAccess()],
 })`
 
+/** Host ids must not collide with the add-ons' or with the kit's own, nor each other. */
+function checkSectionIds(sections: readonly AdminSection[]) {
+  const seen = new Set<string>()
+  for (const { id } of sections) {
+    if (Object.hasOwn(SECTION_TITLE, id) || id.startsWith('kit-'))
+      throw new Error(`AdminPanel: the section id "${id}" is reserved`)
+    if (seen.has(id)) throw new Error(`AdminPanel: the section id "${id}" is used twice`)
+    seen.add(id)
+  }
+}
+
+/** Calls `render` as a component of its own, so its hooks are safe. Key it by section id. */
+function HostSection({ render }: { render: () => ReactNode }) {
+  return render()
+}
+
+/** What an add-on's section shows when its backend could not be asked. */
+function FailedSection({
+  title,
+  heading,
+  description,
+  retryLabel,
+  onRetry,
+}: {
+  title: string
+  heading: string
+  description: string
+  retryLabel: string
+  onRetry: () => void
+}) {
+  return (
+    <PanelContent>
+      <SectionHeader title={title} />
+      <Card>
+        <EmptyState
+          icon="cloud-off"
+          title={heading}
+          description={description}
+          action={<Button onClick={onRetry}>{retryLabel}</Button>}
+        />
+      </Card>
+    </PanelContent>
+  )
+}
+
+/** Must be inside the panel's `ToastProvider`. */
+function SignOutButton({
+  onSignOut,
+  label,
+  failure,
+  variant,
+  size,
+}: {
+  onSignOut: () => void | Promise<void>
+  label: string
+  failure: string
+  variant: 'ghost' | 'secondary'
+  size?: 'sm'
+}) {
+  const toast = useToast()
+  const [pending, setPending] = useState(false)
+  const signOut = async () => {
+    setPending(true)
+    try {
+      await onSignOut()
+    } catch {
+      toast({ tone: 'error', title: failure })
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      iconLeft="log-out"
+      disabled={pending}
+      onClick={() => void signOut()}
+    >
+      {label}
+    </Button>
+  )
+}
+
 /**
  * The admin panel: a sidebar with one section per add-on the backend has
- * installed, rendered from what the backend declares. Mount it on any route;
- * import `niway-admin-kit/admin.css` once.
+ * installed, rendered from what the backend declares, followed by the host's
+ * own `sections`. Mount it on any route; import `niway-admin-kit/admin.css`
+ * once.
  */
-export function AdminPanel({
+export function AdminPanel<const Id extends string = never>({
   client,
   branding: brandingProp = {},
   locale = 'en',
@@ -113,7 +234,12 @@ export function AdminPanel({
   backHref: backHrefProp,
   signInHref: signInHrefProp,
   user,
-}: AdminPanelProps) {
+  sections = [],
+  section: sectionProp,
+  onSectionChange,
+  onSignOut,
+}: AdminPanelProps<Id>) {
+  checkSectionIds(sections)
   // Unsafe URLs (`javascript:`, `data:`, protocol-relative) are ignored: the logo
   // falls back to the app's initial and the links are not shown.
   const backHref = safeUrl(backHrefProp)
@@ -122,12 +248,24 @@ export function AdminPanel({
   const t = useMemo(() => createTranslator(locale), [locale])
   const { state, retry } = useAddons(client)
   const narrow = useNarrow()
-  const [section, setSection] = useState<AddonId | null>(null)
+  const [picked, setPicked] = useState<Id | AddonId | null>(null)
+  // A section named by the host replaces the user's pick, so that a host that
+  // later drops it (a URL without one) is back at the first section.
+  if (sectionProp !== undefined && picked !== null) setPicked(null)
   const [pendingCounts, setPendingCounts] = useState<Partial<Record<AddonId, number>>>({})
 
   const appName = branding.appName ?? 'Admin Kit'
   const addons = state.status === 'ready' ? state.addons : []
-  const active = addons.find((addon) => addon.id === section) ?? addons[0]
+  const ids: (Id | AddonId)[] = [...addons, ...sections].map((entry) => entry.id)
+  const wanted = sectionProp ?? picked
+  const activeId = ids.find((id) => id === wanted) ?? ids[0]
+  const select = (id: Id | AddonId) => {
+    setPicked(id)
+    onSectionChange?.(id)
+  }
+  // Without host sections there is nothing else to show, so one failed add-on
+  // takes the whole screen. With them, it only takes its own section.
+  const fatal = sections.length === 0 ? addons.find((addon) => 'error' in addon) : undefined
 
   const back = backHref ? (
     <Button
@@ -140,6 +278,17 @@ export function AdminPanel({
       {t('panel.backToApp')}
     </Button>
   ) : null
+
+  const signOut = (variant: 'ghost' | 'secondary', size?: 'sm') =>
+    onSignOut ? (
+      <SignOutButton
+        onSignOut={onSignOut}
+        label={t('panel.signOut')}
+        failure={t('panel.signOutFailed')}
+        variant={variant}
+        size={size}
+      />
+    ) : null
 
   const screen = (
     icon: IconName,
@@ -173,18 +322,24 @@ export function AdminPanel({
             t('panel.forbidden.title'),
             reason ? t(reason) : t('panel.forbidden.body', { app: appName }),
             {
-              action: backHref ? (
-                <Button variant="secondary" nativeButton={false} render={linkTo(backHref)}>
-                  {t('panel.backToApp')}
-                </Button>
-              ) : null,
+              action:
+                backHref || onSignOut ? (
+                  <ButtonRow>
+                    {backHref ? (
+                      <Button variant="secondary" nativeButton={false} render={linkTo(backHref)}>
+                        {t('panel.backToApp')}
+                      </Button>
+                    ) : null}
+                    {signOut('secondary')}
+                  </ButtonRow>
+                ) : null,
             },
           )
-  } else if (state.status === 'error') {
+  } else if (fatal && 'error' in fatal) {
     content = screen(
       'cloud-off',
       t('panel.error.title'),
-      state.error.message || t('panel.error.body'),
+      fatal.error.message || t('panel.error.body'),
       {
         action: (
           <Button variant="primary" onClick={retry}>
@@ -193,27 +348,43 @@ export function AdminPanel({
         ),
       },
     )
-  } else if (!active) {
+  } else if (activeId === undefined) {
     content = screen('package', t('panel.noAddons.title'), t('panel.noAddons.body'), {
       code: true,
     })
   } else {
-    const items = addons.map((addon) => {
-      const count = pendingCounts[addon.id] ?? addon.pending
-      return (
+    const activeAddon = addons.find((addon) => addon.id === activeId)
+    const addon = activeAddon && 'config' in activeAddon ? activeAddon : undefined
+    const failed = activeAddon && 'error' in activeAddon ? activeAddon : undefined
+    const host = sections.find((entry) => entry.id === activeId)
+    const items = [
+      ...addons.map((entry) => {
+        const count = 'error' in entry ? null : (pendingCounts[entry.id] ?? entry.pending)
+        return (
+          <SidebarItem
+            key={entry.id}
+            icon={SECTION_ICON[entry.id]}
+            label={t(SECTION_TITLE[entry.id])}
+            badge={count === null ? undefined : String(count)}
+            active={entry.id === activeId}
+            onClick={() => select(entry.id)}
+          />
+        )
+      }),
+      ...sections.map((entry) => (
         <SidebarItem
-          key={addon.id}
-          icon={SECTION_ICON[addon.id]}
-          label={t(SECTION_TITLE[addon.id])}
-          badge={count === null ? undefined : String(count)}
-          active={addon.id === active.id}
-          onClick={() => setSection(addon.id)}
+          key={entry.id}
+          icon={entry.icon}
+          label={entry.title}
+          badge={entry.badge}
+          active={entry.id === activeId}
+          onClick={() => select(entry.id)}
         />
-      )
-    })
+      )),
+    ]
     const onPendingChange = (id: AddonId) => (pending: number) =>
       setPendingCounts((current) => ({ ...current, [id]: pending }))
-    const toolbarOffset = narrow ? 0 : SIDEBAR_OFFSET
+    const signOutButton = signOut('ghost', 'sm')
     content = (
       <PanelLayout>
         <PanelSidebar>
@@ -234,36 +405,59 @@ export function AdminPanel({
             <SidebarNav title={t('panel.nav')}>{items}</SidebarNav>
           )}
           <PanelSpacer />
-          {user || back ? (
+          {user || back || signOutButton ? (
             <SidebarFooter>
               {user ? <SidebarUser name={user.name} email={user.email} /> : null}
-              {back ? <SidebarBackSlot>{back}</SidebarBackSlot> : null}
+              {back || signOutButton ? (
+                <SidebarBackSlot>
+                  {signOutButton ? (
+                    // One under the other in the sidebar, side by side in the top bar.
+                    <ButtonRow>
+                      {back}
+                      {signOutButton}
+                    </ButtonRow>
+                  ) : (
+                    back
+                  )}
+                </SidebarBackSlot>
+              ) : null}
             </SidebarFooter>
           ) : null}
         </PanelSidebar>
-        <PanelMain>
-          {active.id === 'waitlist' && client.waitlist ? (
-            <WaitlistSection
-              key="waitlist"
-              api={client.waitlist}
-              config={active.config}
-              toolbarOffset={toolbarOffset}
-              onPendingChange={onPendingChange('waitlist')}
-            />
-          ) : null}
-          {active.id === 'earlyAccess' && client.earlyAccess ? (
-            <EarlyAccessSection
-              key="earlyAccess"
-              api={client.earlyAccess}
-              config={active.config}
-              toolbarOffset={toolbarOffset}
-              onPendingChange={onPendingChange('earlyAccess')}
-            />
-          ) : null}
-          {active.id === 'features' && client.features ? (
-            <FeaturesSection key="features" api={client.features} config={active.config} />
-          ) : null}
-        </PanelMain>
+        <ToolbarOffsetContext.Provider value={narrow ? 0 : SIDEBAR_OFFSET}>
+          <PanelMain>
+            {addon?.id === 'waitlist' && client.waitlist ? (
+              <WaitlistSection
+                key="waitlist"
+                api={client.waitlist}
+                config={addon.config}
+                onPendingChange={onPendingChange('waitlist')}
+              />
+            ) : null}
+            {addon?.id === 'earlyAccess' && client.earlyAccess ? (
+              <EarlyAccessSection
+                key="earlyAccess"
+                api={client.earlyAccess}
+                config={addon.config}
+                onPendingChange={onPendingChange('earlyAccess')}
+              />
+            ) : null}
+            {addon?.id === 'features' && client.features ? (
+              <FeaturesSection key="features" api={client.features} config={addon.config} />
+            ) : null}
+            {failed ? (
+              <FailedSection
+                key={failed.id}
+                title={t(SECTION_TITLE[failed.id])}
+                heading={t('panel.sectionError.title')}
+                description={failed.error.message || t('panel.error.body')}
+                retryLabel={t('common.retry')}
+                onRetry={retry}
+              />
+            ) : null}
+            {host ? <HostSection key={host.id} render={host.render} /> : null}
+          </PanelMain>
+        </ToolbarOffsetContext.Provider>
       </PanelLayout>
     )
   }

@@ -95,8 +95,6 @@ const emailOf = (row: Row) => row.user?.email ?? '—'
 export type EarlyAccessSectionProps = {
   api: EarlyAccessApi
   config: EarlyAccessConfig
-  /** Moves the bulk toolbar over the content, e.g. 116 beside a 232px sidebar. */
-  toolbarOffset?: number
   /** Called with the number of pending requests whenever the counts load. */
   onPendingChange?: (pending: number) => void
 }
@@ -104,7 +102,6 @@ export type EarlyAccessSectionProps = {
 export function EarlyAccessSection({
   api: baseApi,
   config,
-  toolbarOffset,
   onPendingChange,
 }: EarlyAccessSectionProps) {
   const { t, locale } = useAdminKit()
@@ -669,7 +666,7 @@ export function EarlyAccessSection({
       )}
 
       {selected.size > 0 ? (
-        <Toolbar label={t('common.bulkActions')} offset={toolbarOffset}>
+        <Toolbar label={t('common.bulkActions')}>
           <ToolbarCount count={selected.size} label={t('common.selected')} />
           <Button
             variant="primary"
