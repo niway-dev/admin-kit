@@ -390,7 +390,11 @@ export function PanelMain({
   )
 }
 
-/** The content column of a section: at most 1120px wide, centered. */
+/**
+ * The content column of a section: at most 1120px wide, centered.
+ *
+ * @experimental
+ */
 export function PanelContent({ children, ...rest }: { children: ReactNode } & ShellDivProps) {
   return (
     <div {...rest} {...stylex.props(shellStyles.content)}>
@@ -458,7 +462,11 @@ export function SidebarBackSlot({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.backSlot)}>{children}</div>
 }
 
-/** A section's title, a quiet meta line and the actions on the right. */
+/**
+ * A section's title, a quiet meta line and the actions on the right.
+ *
+ * @experimental
+ */
 export function SectionHeader({
   title,
   meta,
@@ -479,7 +487,11 @@ export function SectionHeader({
   )
 }
 
-/** Search and filters on one wrapping line. */
+/**
+ * Search and filters on one wrapping line.
+ *
+ * @experimental
+ */
 export function FilterBar({ children, ...rest }: { children: ReactNode } & ShellDivProps) {
   return (
     <div {...rest} {...stylex.props(shellStyles.filters)}>
@@ -488,15 +500,21 @@ export function FilterBar({ children, ...rest }: { children: ReactNode } & Shell
   )
 }
 
-/** A filter control of a fixed width that shrinks on a narrow screen. */
+/**
+ * A filter control of a fixed width that shrinks on a narrow screen.
+ *
+ * @experimental
+ */
 export function FilterField({ width, children }: { width: number; children: ReactNode }) {
   return <div {...stylex.props(shellStyles.filterField(width))}>{children}</div>
 }
 
+/** @experimental */
 export function FilterSpacer() {
   return <div aria-hidden="true" {...stylex.props(shellStyles.filterSpacer)} />
 }
 
+/** @experimental */
 export function FilterText({
   children,
   ...rest
@@ -521,7 +539,11 @@ export function TileRow({
   )
 }
 
-/** One label and value in a detail list, such as the drawer's. */
+/**
+ * One label and value in a detail list, such as the drawer's.
+ *
+ * @experimental
+ */
 export function FieldRow({
   label,
   mono,
@@ -554,7 +576,11 @@ export function MessageScreen({ header, children }: { header: ReactNode; childre
   )
 }
 
-/** A block of code in a quiet box. */
+/**
+ * A block of code in a quiet box.
+ *
+ * @experimental
+ */
 export function CodeBlock({ children }: { children: string }) {
   return (
     <pre {...stylex.props(shellStyles.code)}>
@@ -609,22 +635,38 @@ export function PanelSkeleton({ label }: { label: string }) {
   )
 }
 
-/** Icon buttons of one table row, pushed to the end of the cell. */
+/**
+ * Icon buttons of one table row, pushed to the end of the cell.
+ *
+ * @experimental
+ */
 export function RowActions({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.rowActions)}>{children}</div>
 }
 
-/** The stacked sections inside a drawer. */
+/**
+ * The stacked sections inside a drawer.
+ *
+ * @experimental
+ */
 export function DrawerBody({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.drawerBody)}>{children}</div>
 }
 
-/** Buttons side by side that wrap on a narrow screen. */
+/**
+ * Buttons side by side that wrap on a narrow screen.
+ *
+ * @experimental
+ */
 export function ButtonRow({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.buttonRow)}>{children}</div>
 }
 
-/** "3 selected": the count in mono, then its label. */
+/**
+ * "3 selected": the count in mono, then its label.
+ *
+ * @experimental
+ */
 export function ToolbarCount({ count, label }: { count: number; label: string }) {
   return (
     <>
@@ -634,7 +676,11 @@ export function ToolbarCount({ count, label }: { count: number; label: string })
   )
 }
 
-/** Bars standing in for a table while it loads. */
+/**
+ * Bars standing in for a table while it loads.
+ *
+ * @experimental
+ */
 export function TableSkeleton({ label }: { label: string }) {
   return (
     <div
@@ -650,7 +696,12 @@ export function TableSkeleton({ label }: { label: string }) {
   )
 }
 
-/** A person: their name over their email in mono. Two lines, so use `tall` on the cell. */
+/**
+ * A person: their name over their email in mono. Two lines, so use `tall` on the
+ * cell. Neither line wraps.
+ *
+ * @experimental
+ */
 export function UserCell({ name, email }: { name: ReactNode; email: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.userCell)}>
@@ -660,7 +711,12 @@ export function UserCell({ name, email }: { name: ReactNode; email: ReactNode })
   )
 }
 
-/** Cuts long text with an ellipsis at `maxWidth` px. */
+/**
+ * Cuts long text with an ellipsis at `maxWidth` px. Pass the full text as
+ * `title` to show it on hover.
+ *
+ * @experimental
+ */
 export function Truncate({
   maxWidth,
   title,
@@ -712,7 +768,11 @@ export function SelectCard({
   )
 }
 
-/** A form whose fields are stacked, e.g. inside a dialog. */
+/**
+ * A form whose fields are stacked, e.g. inside a dialog.
+ *
+ * @experimental
+ */
 export function FormStack({
   children,
   ...rest

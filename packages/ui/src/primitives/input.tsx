@@ -88,6 +88,7 @@ export function useFieldInvalid() {
   return useContext(InvalidContext)
 }
 
+/** @experimental */
 export type InputProps = Omit<ComponentProps<typeof BaseInput>, 'className' | 'style' | 'size'> & {
   size?: 'sm' | 'md'
   /** An icon name or a Lucide component, inside the field before the text. */
@@ -105,6 +106,7 @@ export type InputProps = Omit<ComponentProps<typeof BaseInput>, 'className' | 's
   error?: ReactNode
 }
 
+/** @experimental */
 export function Input({
   size = 'md',
   iconLeft,
@@ -152,6 +154,7 @@ export function Input({
   )
 }
 
+/** @experimental */
 export type FieldProps = {
   label?: ReactNode
   /** Short help shown under the control. */
@@ -162,7 +165,11 @@ export type FieldProps = {
   children: ReactNode
 }
 
-/** A label, a control and its message, wired together for screen readers. */
+/**
+ * A label, a control and its message, wired together for screen readers.
+ *
+ * @experimental
+ */
 export function FormField({ label, hint, error, name, children }: FieldProps) {
   return (
     <InvalidContext.Provider value={Boolean(error)}>
@@ -181,7 +188,11 @@ export function FormField({ label, hint, error, name, children }: FieldProps) {
   )
 }
 
-/** Text for screen readers only. */
+/**
+ * Text for screen readers only.
+ *
+ * @experimental
+ */
 export function VisuallyHidden({ children }: { children: ReactNode }) {
   return <span {...stylex.props(shared.hidden)}>{children}</span>
 }

@@ -134,6 +134,8 @@ const styles = stylex.create({
 /**
  * A card-framed table; it scrolls sideways inside its frame, the page itself
  * never does. `footer` sits inside the frame under the rows, e.g. pagination.
+ *
+ * @experimental
  */
 export function Table({
   children,
@@ -152,12 +154,17 @@ export function Table({
   )
 }
 
+/** @experimental */
 export type TableHeadProps = Omit<ComponentProps<'thead'>, 'className' | 'style'>
+/** @experimental */
 export type TableBodyProps = Omit<ComponentProps<'tbody'>, 'className' | 'style'>
 
+/** @experimental */
 export const TableHead = (p: TableHeadProps) => <thead {...p} />
+/** @experimental */
 export const TableBody = (p: TableBodyProps) => <tbody {...p} />
 
+/** @experimental */
 export function TableRow({
   selected,
   interactive,
@@ -183,6 +190,7 @@ export function TableRow({
   )
 }
 
+/** @experimental */
 export function TableCell({
   mono,
   muted,
@@ -206,6 +214,7 @@ export function TableCell({
   )
 }
 
+/** @experimental */
 export function TableHeaderCell({
   children,
   sort,
@@ -248,12 +257,17 @@ export function TableHeaderCell({
   )
 }
 
+/** @experimental */
 export type TablePaginationProps = {
   page: { offset: number; limit: number; total: number }
   onPageChange: (offset: number) => void
 }
 
-/** The range, page count and Previous/Next buttons inside a table footer. */
+/**
+ * The range, page count and Previous/Next buttons inside a table footer.
+ *
+ * @experimental
+ */
 export function TablePagination({ page, onPageChange }: TablePaginationProps) {
   const { t } = useAdminKit()
   const { offset, limit, total } = page

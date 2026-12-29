@@ -7,7 +7,7 @@
 The add-ons need an admin panel and public forms that work immediately, look good, don't collide with the host's CSS, and need no setup.
 
 ## Goal
-One **static, opinionated** admin panel and minimal public components, built on our StyleX + Base UI design system and shipped with precompiled CSS. Customization lives in the backend: the panel renders the add-ons, fields and actions the backend declares.
+One **opinionated** admin panel and minimal public components, built on our StyleX + Base UI design system and shipped with precompiled CSS. The built-in sections are customized in the backend: they render the add-ons, fields and actions the backend declares. What a host may change in the UI is recorded in the [admin panel feature doc](../features/admin-panel.md#decisions).
 
 ## Scope
 **In:**
@@ -26,7 +26,7 @@ One **static, opinionated** admin panel and minimal public components, built on 
 5. **i18n:** es + en.
 
 **Out of scope:**
-- Eject, copy-in blocks and per-app UI customization beyond branding (decided: the UI stays static).
+- Eject and copy-in blocks. Per-app UI beyond branding was out of scope at approval; see the [admin panel feature doc](../features/admin-panel.md#decisions) for what hosts may add today.
 - User management (Better Auth's own dashboard covers it).
 
 ## Functional requirements
@@ -50,7 +50,7 @@ One **static, opinionated** admin panel and minimal public components, built on 
 
 ## Approved decisions
 - **Opinionated product, three layers shipped together:** web panel + migrations + backend logic.
-- **UI is static** (same panel for everyone). The only UI settings are app name, logo, accent color and locale (es/en). No eject or copy-in registry in v0.x.
+- **UI:** superseded by the [admin panel feature doc](../features/admin-panel.md#decisions): the built-in sections stay static and a host may add its own after them.
 - **The backend is where customization lives:** table and field names, relations, extra typed fields, hooks, and admin actions. The panel renders whatever the backend declares, so backend customization shows up in the UI without UI code.
 - **Better Auth is the first host** (plugins + client plugins), behind a host adapter. It is not part of the product name.
 - **Repo:** `niway-dev/admin-kit`, **private**. License **AGPL-3.0-only** (same as Kaipu); it may change later. Monetization to be decided later.

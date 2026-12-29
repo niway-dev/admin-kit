@@ -64,7 +64,7 @@ instead of generating in-process.
 ### Out of scope
 
 - A route template for Hono or unknown frameworks (NIW2-250 already prints manual steps).
-- `--overwrite`, eject, `ui add` (UI is static by decision).
+- `--overwrite`, eject, `ui add`. For what a host may change in the UI today, see the [admin panel feature doc](../features/admin-panel.md#decisions).
 - Uninstall / drop migration (NIW2-308, D6 there).
 - Windows support (open question 4).
 - The Better Auth CLI's own security; the kit only decides whether and how to call it.

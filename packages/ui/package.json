@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./public": "./src/public.ts",
     "./react": "./src/react.tsx",
     "./package.json": "./package.json"
   },

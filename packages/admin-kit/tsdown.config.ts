@@ -26,6 +26,7 @@ export default defineConfig({
     'src/providers-email.ts',
     'src/react.ts',
     'src/admin.ts',
+    'src/ui.ts',
     'src/cli.ts',
   ],
   format: 'esm',

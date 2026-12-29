@@ -82,8 +82,8 @@ not change that boundary.
 
 ## Non-goals
 
-- Letting a host choose a different typeface or icon set. The UI is static (AK-04); branding is
-  app name, logo, accent, theme and locale.
+- Letting a host choose a different typeface or icon set. Branding is app name, logo, accent,
+  theme and locale.
 - Subsetting or self-hosting fonts for the host's own pages. This covers the kit's stylesheet only.
 - Reducing the number of icons the panel uses; tree-shaking already keeps only the used ones.
 
@@ -94,5 +94,6 @@ not change that boundary.
 - A host needs a script other than Latin for admin UI text, which the shipped subsets do not cover.
 - The `@fontsource-variable` packages change layout or licence, or `lucide-react` stops shipping an
   ES build that `noExternal` can tree-shake.
-- The kit starts offering per-host UI customization, which would reopen AK-04's "UI is static"
-  decision and this one with it.
+- The kit lets a host choose the typeface or the icons of the panel. Host sections and the
+  exported controls (see the [admin panel feature doc](../features/admin-panel.md#decisions)) keep
+  the kit's fonts and built-in icons, so this decision stands.

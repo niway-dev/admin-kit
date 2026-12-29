@@ -83,6 +83,7 @@ describe('published package exports', () => {
       './providers/email',
       './react',
       './admin',
+      './ui',
       './admin.css',
     ])
   })
@@ -209,10 +210,11 @@ describe('published package exports', () => {
   })
 })
 
-const builtJs = () =>
+const builtFiles = (extension: '.js' | '.d.ts') =>
   readdirSync(join(pkgDir, 'dist'))
-    .filter((f) => f.endsWith('.js'))
+    .filter((f) => f.endsWith(extension))
     .map((file) => ({ file, code: readFileSync(join(pkgDir, 'dist', file), 'utf8') }))
+const builtJs = () => builtFiles('.js')
 
 describe('precompiled stylesheet', () => {
   const css = readFileSync(join(pkgDir, 'dist', 'admin.css'), 'utf8')
@@ -275,25 +277,36 @@ describe('precompiled stylesheet', () => {
   })
 
   it('declares every package the built JS imports', () => {
-    const declared = new Set([
-      ...Object.keys(pkg.dependencies),
-      ...Object.keys(pkg.peerDependencies),
-    ])
-    const used = new Set<string>()
-    for (const { code } of builtJs()) {
-      // The lexer reports real imports only. A regex would also match the
-      // `from '...'` text inside the CLI's route templates, which are strings.
-      for (const { fileName: specifier } of ts.preProcessFile(code, true, true).importedFiles) {
-        if (specifier.startsWith('.') || specifier.startsWith('node:')) continue
-        const name = specifier.startsWith('@')
-          ? specifier.split('/').slice(0, 2).join('/')
-          : specifier.split('/')[0]!
-        used.add(name)
-      }
-    }
-    expect([...used].filter((name) => !declared.has(name))).toEqual([])
+    expect(undeclared(builtJs())).toEqual([])
+  })
+
+  // A consumer type-checks against these: an import of a package it did not
+  // install (lucide-react, a private workspace) breaks its build.
+  it('declares every package the built declarations import', () => {
+    const declarations = builtFiles('.d.ts')
+    expect(declarations.map(({ file }) => file)).toContain('ui.d.ts')
+    expect(undeclared(declarations)).toEqual([])
   })
 })
+
+/** The packages `files` import that the published package does not declare. */
+function undeclared(files: { code: string }[]): string[] {
+  const declared = new Set([...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)])
+  const used = new Set<string>()
+  for (const { code } of files) {
+    // The lexer reports real imports only. A regex would also match the
+    // `from '...'` text inside the CLI's route templates, which are strings.
+    const { importedFiles, typeReferenceDirectives } = ts.preProcessFile(code, true, true)
+    for (const { fileName: specifier } of [...importedFiles, ...typeReferenceDirectives]) {
+      if (specifier.startsWith('.') || specifier.startsWith('node:')) continue
+      const name = specifier.startsWith('@')
+        ? specifier.split('/').slice(0, 2).join('/')
+        : specifier.split('/')[0]!
+      used.add(name)
+    }
+  }
+  return [...used].filter((name) => !declared.has(name))
+}
 
 describe('npm pack', () => {
   // Spawns npm, which takes seconds when the whole suite runs in parallel.

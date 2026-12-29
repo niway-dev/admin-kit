@@ -59,6 +59,7 @@ const styles = stylex.create({
   },
 })
 
+/** @experimental */
 export type SwitchProps = Omit<ComponentProps<typeof BaseSwitch.Root>, 'className' | 'style'> & {
   /** A visible label. Without one, give the switch an `aria-label`. */
   label?: ReactNode
@@ -66,7 +67,11 @@ export type SwitchProps = Omit<ComponentProps<typeof BaseSwitch.Root>, 'classNam
   size?: 'sm' | 'md'
 }
 
-/** A setting that takes effect the moment it flips: no Save button follows it. */
+/**
+ * A setting that takes effect the moment it flips: no Save button follows it.
+ *
+ * @experimental
+ */
 export function Switch({ label, description, size = 'md', ...props }: SwitchProps) {
   const control = (
     <BaseSwitch.Root {...props} {...stylex.props(styles.root, shared.focusRing, styles[size])}>

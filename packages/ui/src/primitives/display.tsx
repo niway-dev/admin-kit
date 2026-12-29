@@ -130,8 +130,10 @@ const styles = stylex.create({
   },
 })
 
+/** @experimental */
 export type BadgeTone = 'neutral' | 'accent' | 'positive' | 'success' | 'warning' | 'danger'
 
+/** @experimental */
 export type BadgeProps = {
   /** `success` is another name for `positive`. */
   tone?: BadgeTone
@@ -142,7 +144,11 @@ export type BadgeProps = {
   children: ReactNode
 }
 
-/** A small read-only status pill: a dark hue on a light tint of itself. */
+/**
+ * A small read-only status pill: a dark hue on a light tint of itself.
+ *
+ * @experimental
+ */
 export function Badge({ tone = 'neutral', dot, icon, children }: BadgeProps) {
   const key = tone === 'success' ? 'positive' : tone
   return (
@@ -154,11 +160,13 @@ export function Badge({ tone = 'neutral', dot, icon, children }: BadgeProps) {
   )
 }
 
+/** @experimental */
 export function Heading({ level = 2, children }: { level?: 1 | 2 | 3; children: ReactNode }) {
   const Tag = `h${level}` as const
   return <Tag {...stylex.props(styles.heading, styles[Tag])}>{children}</Tag>
 }
 
+/** @experimental */
 export function Text({
   muted,
   small,
@@ -192,6 +200,7 @@ export function Text({
   )
 }
 
+/** @experimental */
 export function Card({
   interactive,
   elevated,
@@ -217,6 +226,7 @@ export function Card({
   )
 }
 
+/** @experimental */
 export type EmptyStateProps = {
   /** Shown in a neutral square above the title. */
   icon?: IconSource
@@ -227,6 +237,7 @@ export type EmptyStateProps = {
   compact?: boolean
 }
 
+/** @experimental */
 export function EmptyState({
   icon = 'sparkles',
   title,

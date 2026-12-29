@@ -68,6 +68,7 @@ const styles = stylex.create({
   },
 })
 
+/** @experimental */
 export type ToastTone = 'success' | 'error' | 'warning' | 'info'
 
 const ICON: Record<ToastTone, IconName> = {
@@ -120,6 +121,7 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
   })
 }
 
+/** @experimental */
 export type ToastOptions = {
   tone: ToastTone
   title: string
@@ -129,6 +131,8 @@ export type ToastOptions = {
 /**
  * Shows a toast. The text is announced to screen readers when it appears.
  * The returned function keeps its identity across renders.
+ *
+ * @experimental
  */
 export function useToast() {
   const manager = Toast.useToastManager()

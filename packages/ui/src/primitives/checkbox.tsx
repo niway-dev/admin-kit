@@ -52,6 +52,7 @@ const styles = stylex.create({
   nudge: { marginBlockStart: 1 },
 })
 
+/** @experimental */
 export type CheckboxProps = Omit<
   ComponentProps<typeof BaseCheckbox.Root>,
   'className' | 'style'
@@ -61,6 +62,7 @@ export type CheckboxProps = Omit<
   description?: ReactNode
 }
 
+/** @experimental */
 export function Checkbox({ label, description, ...props }: CheckboxProps) {
   const box = (
     <BaseCheckbox.Root

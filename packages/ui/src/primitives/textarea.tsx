@@ -37,6 +37,7 @@ const styles = stylex.create({
   },
 })
 
+/** @experimental */
 export type TextareaProps = Omit<ComponentProps<'textarea'>, 'className' | 'style'> & {
   /** Visible rows; defaults to 3. */
   rows?: number
@@ -44,7 +45,11 @@ export type TextareaProps = Omit<ComponentProps<'textarea'>, 'className' | 'styl
   mono?: boolean
 }
 
-/** A multiline text field. Wrap it in `FormField` for a label, hint or error. */
+/**
+ * A multiline text field. Wrap it in `FormField` for a label, hint or error.
+ *
+ * @experimental
+ */
 export function Textarea({ rows = 3, mono, ...props }: TextareaProps) {
   const invalid = useFieldInvalid()
   return (

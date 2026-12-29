@@ -51,7 +51,8 @@ Reinstall after every new pack: the tarball hash changes each time, so a stale l
 | `niway-admin-kit/client`               | Browser client for the kit's HTTP API                  |
 | `niway-admin-kit/adapters/better-auth` | Better Auth host (`betterAuthHost`, `toApiError`, ...) |
 | `niway-admin-kit/react`                | React bindings                                         |
-| `niway-admin-kit/admin`                | Static admin panel                                     |
+| `niway-admin-kit/admin`                | Admin panel, which also takes your own sections        |
+| `niway-admin-kit/ui`                   | Table and controls for those sections (experimental)   |
 | `niway-admin-kit/admin.css`            | Precompiled panel stylesheet                           |
 
 The [waitlist](/waitlist/) and [early access](/early-access/) add-ons and the [admin panel](/admin-panel/) are available. The panel has a section for each add-on you install. The [CLI](/cli/) does the wiring below for you; to hand the whole job to a coding agent, see [Install with an AI agent](/agents/).
