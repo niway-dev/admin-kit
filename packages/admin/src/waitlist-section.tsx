@@ -85,18 +85,11 @@ const EMBED_SNIPPET = [
 export type WaitlistSectionProps = {
   api: WaitlistApi
   config: WaitlistConfig
-  /** Moves the bulk toolbar over the content, e.g. 116 beside a 232px sidebar. */
-  toolbarOffset?: number
   /** Called with the number of pending entries whenever the counts load. */
   onPendingChange?: (pending: number) => void
 }
 
-export function WaitlistSection({
-  api: baseApi,
-  config,
-  toolbarOffset,
-  onPendingChange,
-}: WaitlistSectionProps) {
+export function WaitlistSection({ api: baseApi, config, onPendingChange }: WaitlistSectionProps) {
   const { t, locale } = useAdminKit()
   const toast = useToast()
   const api = baseApi as unknown as WaitlistApi<Row>
@@ -743,7 +736,7 @@ export function WaitlistSection({
       )}
 
       {selected.size > 0 ? (
-        <Toolbar label={t('common.bulkActions')} offset={toolbarOffset}>
+        <Toolbar label={t('common.bulkActions')}>
           <ToolbarCount count={selected.size} label={t('common.selected')} />
           <Button
             variant="primary"
