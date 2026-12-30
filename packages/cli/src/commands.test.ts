@@ -308,6 +308,19 @@ describe('doctor', () => {
     expect(text(io)).toContain('✗ Waitlist: server plugin')
   })
 
+  it('warns when the configured token is too short for any server', async () => {
+    const root = await installed()
+    migrate(root)
+    const short = fakeIo(root, { env: { ADMIN_KIT_TOKEN: 'short-token' } })
+    expect(await run(['doctor'], short)).toBe(0)
+    expect(text(short)).toContain('! ADMIN_KIT_TOKEN: shorter than 32 characters')
+    expect(text(short)).not.toContain('short-token')
+
+    const long = fakeIo(root, { env: { ADMIN_KIT_TOKEN: 'x'.repeat(32) } })
+    await run(['doctor'], long)
+    expect(text(long)).not.toContain('ADMIN_KIT_TOKEN')
+  })
+
   it('requires an admin role source', async () => {
     const root = await installed()
     migrate(root)

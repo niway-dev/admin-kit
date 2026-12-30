@@ -1,3 +1,6 @@
+import { composeIdentity, type IdentityPort } from 'niway-admin-kit'
+import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters/better-auth'
+import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
 import { features } from 'niway-admin-kit/features'
 import { waitlist } from 'niway-admin-kit/waitlist'
@@ -7,15 +10,37 @@ import { admin } from 'better-auth/plugins'
 import type { Db } from '../db'
 import { schema } from '../db'
 
-export type AuthOptions = { baseURL: string; secret: string }
+export type AuthOptions = {
+  baseURL: string
+  secret: string
+  /** Lets the operator CLI in with `Authorization: Bearer`. At least 32 characters. */
+  adminToken?: string
+}
+
+type Identity = IdentityPort<BetterAuthCtx> | undefined
+
+/**
+ * With an admin token set, the add-ons check it before the Better Auth session,
+ * so `admin-kit waitlist list` works without signing in. Without one they keep
+ * the session alone.
+ */
+export function adminIdentity(adminToken: string | undefined): Identity {
+  if (!adminToken) return undefined
+  const token = tokenIdentity<BetterAuthCtx>({
+    tokens: [{ name: 'admin-kit-cli', token: adminToken }],
+    request: (ctx) => ctx.request,
+  })
+  return composeIdentity([token, betterAuthIdentity])
+}
 
 /**
  * The waitlist as a host configures it: an extra typed field, a hook that
  * stands in for "send the invite email", and one admin action the panel shows
  * as a button.
  */
-export const waitlistPlugin = (log: (line: string) => void = console.info) =>
+export const waitlistPlugin = (log: (line: string) => void = console.info, identity?: Identity) =>
   waitlist({
+    identity,
     additionalFields: { company: { type: 'string', label: 'Company' } },
     hooks: {
       onJoin: ({ entry }) => log(`waitlist: ${entry.email} joined at #${entry.position}`),
@@ -47,8 +72,12 @@ export const waitlistPlugin = (log: (line: string) => void = console.info) =>
  * in for "turn the feature on", and one admin action. `hasEarlyAccess` and the
  * client hook only accept these three names.
  */
-export const earlyAccessPlugin = (log: (line: string) => void = console.info) =>
+export const earlyAccessPlugin = (
+  log: (line: string) => void = console.info,
+  identity?: Identity,
+) =>
   earlyAccess({
+    identity,
     features: ['cloud-beta', 'alpha', 'ai-assist'],
     hooks: {
       onRequest: ({ entry, user }) => log(`early access: ${user.email} asked for ${entry.feature}`),
@@ -73,8 +102,9 @@ export type PlaygroundEarlyAccess = ReturnType<typeof earlyAccessPlugin>
  * it; `maintenance-banner` is switched by an admin only. The backend stores
  * state for these keys and no others.
  */
-export const featuresPlugin = () =>
+export const featuresPlugin = (identity?: Identity) =>
   features({
+    identity,
     registry: {
       'new-editor': { default: false, labs: true },
       'maintenance-banner': { default: false },
@@ -89,15 +119,21 @@ export type PlaygroundFeatures = ReturnType<typeof featuresPlugin>
  * `isFeatureEnabled` are the kit's server flags, kept next to the auth instance
  * they belong to.
  */
-export function createAuth(db: Db, { baseURL, secret }: AuthOptions) {
-  const earlyAccessInstance = earlyAccessPlugin()
-  const featuresInstance = featuresPlugin()
+export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions) {
+  const identity = adminIdentity(adminToken)
+  const earlyAccessInstance = earlyAccessPlugin(console.info, identity)
+  const featuresInstance = featuresPlugin(identity)
   const auth = betterAuth({
     baseURL,
     secret,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     emailAndPassword: { enabled: true },
-    plugins: [admin(), waitlistPlugin(), earlyAccessInstance, featuresInstance],
+    plugins: [
+      admin(),
+      waitlistPlugin(console.info, identity),
+      earlyAccessInstance,
+      featuresInstance,
+    ],
   })
   return Object.assign(auth, {
     hasEarlyAccess: earlyAccessInstance.hasEarlyAccess,

@@ -124,6 +124,16 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
     }
   }
 
+  // `tokenIdentity` refuses to start with a shorter one.
+  const token = io.env.ADMIN_KIT_TOKEN?.trim()
+  if (token && token.length < 32) {
+    checks.push({
+      status: 'warn',
+      name: 'ADMIN_KIT_TOKEN',
+      detail: 'shorter than 32 characters, so no server accepts it',
+    })
+  }
+
   const authSource = config.authFile ? readIfExists(io.cwd, config.authFile) : null
   const clientSource = config.authClientFile ? readIfExists(io.cwd, config.authClientFile) : null
 

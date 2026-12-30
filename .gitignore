@@ -4,6 +4,7 @@ dist
 .env*
 # The example documents its variables in a committed .env.example.
 !examples/**/.env.example
+!apps/playground/.env.example
 .DS_Store
 *.tsbuildinfo
 

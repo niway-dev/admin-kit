@@ -23,6 +23,7 @@ export function getApp() {
       createAuth(db, {
         baseURL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3000',
         secret: secret(),
+        adminToken: process.env.ADMIN_KIT_TOKEN,
       }),
     ),
   )
