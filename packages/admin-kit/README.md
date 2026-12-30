@@ -20,6 +20,17 @@ bunx niway-admin-kit doctor
 
 **Coding agents:** follow https://admin-kit.niway.dev/agents/ before editing. The whole documentation as plain text is at https://admin-kit.niway.dev/llms-full.txt.
 
+## Operate from the terminal
+
+With `ADMIN_KIT_URL` and `ADMIN_KIT_TOKEN` set, the CLI lists and decides entries through your app's admin API, never its database:
+
+```bash
+bunx niway-admin-kit waitlist list --status pending --json
+bunx niway-admin-kit waitlist approve <id>
+```
+
+`bunx --bun niway-admin-kit up` starts a throwaway admin panel and API on a SQLite file, on `127.0.0.1`, with no app and no deploy. It needs Bun. See the [CLI guide](https://admin-kit.niway.dev/cli/).
+
 ## Machine access on Better Auth (experimental)
 
 `waitlist()`, `earlyAccess()` and `features()` take an `identity`. Put a token in front of the Better Auth session and the operator CLI, a script or an agent can call the admin API with `Authorization: Bearer`, without signing in:

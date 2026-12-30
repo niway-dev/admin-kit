@@ -114,6 +114,48 @@ waitlist({
 
 `resendEmail` is the default choice: a retried hook does not send twice. `cloudflareEmail` and `smtpEmail` have no such protection; see [sending email](/waitlist/#sending-email-with-ctxemail-experimental). The sending domain must be verified with the provider.
 
+## Operate a running app
+
+Once the app accepts a [machine token](/providers/#machine-access-with-a-token), use the [operator commands](/cli/#operate-from-the-terminal) instead of the panel or the database. Never change the kit's tables by hand: that skips the status checks, hooks and audit log.
+
+**For you:** give the agent a `readOnly` token unless it has to act, and give it its own `name`, so the audit log shows what it did.
+
+**For the agent:**
+
+- Always pass `--json`. Check the exit code (0 ran, 1 failed, 2 wrong usage), parse stdout, and read errors as JSON on stderr.
+- Take the connection from `ADMIN_KIT_URL`, `ADMIN_KIT_BASE_PATH` and `ADMIN_KIT_TOKEN`. Do not pass `--token`, which shows in `ps` and shell history, and do not print the variable.
+- Approve, reject, revoke, grant or set a flag only when the user asked for that change. These run the app's hooks, which may email people.
+- After a decision, check the output even on exit 0: `hookError` or `hookFailures` mean the change was applied but a hook failed; `skipped` and `notFound` list ids that were not changed. Report all of them.
+- After a `TIMEOUT` on a change, list before retrying.
+
+Example: list what is pending, approve one entry, check the counts. The data is illustrative.
+
+```bash
+bunx niway-admin-kit waitlist list --status pending --json
+```
+
+```json
+{ "entries": [{ "id": "a4e0cc1d", "email": "ada@example.com", "status": "pending" }], "total": 1, "limit": 50, "offset": 0 }
+```
+
+```bash
+bunx niway-admin-kit waitlist approve a4e0cc1d --json
+```
+
+```json
+{ "entry": { "id": "a4e0cc1d", "email": "ada@example.com", "status": "approved" } }
+```
+
+```bash
+bunx niway-admin-kit waitlist stats --json
+```
+
+```json
+{ "total": 1, "pending": 0, "approved": 1, "rejected": 0, "completed": 0 }
+```
+
+Real entries have more fields than shown, and ids are UUIDs.
+
 ## Common failures
 
 | What you see                                    | Cause and fix                                                                                   |
@@ -123,3 +165,5 @@ waitlist({
 | `403 Invalid origin`                            | The app's origin and port are missing from `trustedOrigins`                                     |
 | The admin page says you are not an admin        | The user's `role` in the database is not `admin`, or `admin()` is missing from `plugins`        |
 | Type errors on the new routes in TanStack Start | The route tree is stale. Start the dev server or build once                                     |
+| An operator command answers 401                 | Wrong `ADMIN_KIT_TOKEN`, a read-only token on a change, or the app has no `tokenIdentity`       |
+| An operator command answers 404 or `REDIRECT`   | Wrong `ADMIN_KIT_URL` or `ADMIN_KIT_BASE_PATH`                                                  |

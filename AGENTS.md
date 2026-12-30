@@ -16,9 +16,10 @@
 - Workspace packages stay `"private": true`. Only `packages/admin-kit` is not.
 - Add a subpath export by adding a `src/<name>.ts` file, a tsdown entry, an `exports` entry and a row in the package README, in the same change.
 - React and Better Auth are **peer** dependencies of the published package; never bundle them.
+- `dist/up/` is the exception: its panel is a static browser file that bundles React on purpose, so "never bundle React" covers the importable modules. `exports.test.ts` fails when `dist/up/` reaches 1 MB.
 - Conventional Commits drive release-please. `docs:` and `chore:` cut no release; a change that must ship needs `fix:` or `feat:`.
 - Merging the rolling release PR **is** releasing. Never merge it, never publish from a laptop. The one exception was the `0.0.0-stage` stub that claimed the name on npm, because npm trusts a publisher only for a package that exists.
-- `packages/admin-kit`'s build needs no heap flag and peaks under 1 GB. Its `tsconfig.json` lists every bundled workspace source as a root of one TypeScript program; the declaration bundler opens a fresh program (about 500 MB each) for any module that is not a root and keeps them all, so a missing root once meant 16 programs and an 8 GB build that CI killed. `exports.test.ts` fails when a bundled source is not a root. Never raise `--max-old-space-size` to fix a build: measure the phases first. TypeScript `include` does not expand `{a,b}` braces. Keep `dts.eager`: without it the private packages emit empty `.d.ts` files.
+- `packages/admin-kit`'s build needs no heap flag and peaks at about 1.2 GB. Its `tsconfig.json` lists every bundled workspace source as a root of one TypeScript program; the declaration bundler opens a fresh program (about 500 MB each) for any module that is not a root and keeps them all, so a missing root once meant 16 programs and an 8 GB build that CI killed. `exports.test.ts` fails when a bundled source is not a root. Never raise `--max-old-space-size` to fix a build: measure the phases first. TypeScript `include` does not expand `{a,b}` braces. Keep `dts.eager`: without it the private packages emit empty `.d.ts` files.
 - Code, comments, docs and commit messages are in English.
 
 ## Commands

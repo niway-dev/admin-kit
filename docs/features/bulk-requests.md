@@ -7,6 +7,7 @@ paths:
   - packages/waitlist/src/plugin.ts
   - packages/early-access/src/plugin.ts
   - packages/admin/src/helpers.ts
+  - packages/core/src/in-batches.ts
 ---
 
 ## What it does
@@ -21,7 +22,7 @@ panel reads it and splits a larger selection into several requests.
    construction (`resolveMaxBatchSize`): an integer from 1 to 500, default 100.
 2. Each plugin builds its `ids` schema from it, so a longer list is a `400` before any query runs.
 3. `GET /<addon>/config` returns `maxBatchSize`.
-4. The panel's `inBatches` sends the selection in slices of that size, one after another, merges
+4. `inBatches` (`packages/core/src/in-batches.ts`), used by the panel and the CLI, sends the selection in slices of that size, one after another, merges
    the results and shows one summary toast.
 
 ## Contracts

@@ -41,7 +41,8 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
    2. captcha, token from the provider's header, else its body field, which is then removed
       from the input (400 `CAPTCHA_REQUIRED`, 403 `CAPTCHA_FAILED`);
    3. auth: `admin` runs the admin check or access policy chain (401, then 403), `user` needs a
-      caller, `optional-user` resolves one, `public` skips the lookup;
+      person, `optional-user` resolves one (a `machine` caller is neither, see [CLI](cli.md)),
+      `public` skips the lookup;
    4. Standard Schema validation (400 `VALIDATION_ERROR`, first issue as the message);
    5. the handler.
 3. `KitRuntime` carries what the runner needs: the identity port, the admin rule, the request
