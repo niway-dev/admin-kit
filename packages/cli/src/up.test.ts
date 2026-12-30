@@ -8,8 +8,9 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { run } from './index'
 import { createIo } from './io'
 import { createUpApp, upModels } from './up/app'
-import { NEEDS_BUN, runUp, type UpRuntime } from './up/command'
+import { NEEDS_BUN, runUp, signalled, type UpRuntime } from './up/command'
 import type { ServerConfig } from './up/server'
+import { closeDatabase } from './up/shared'
 
 const TOKEN = 'up-token-0123456789abcdef0123456789ab'
 const WRONG = 'no-token-0123456789abcdef0123456789ab'
@@ -28,31 +29,35 @@ writeFileSync(join(assetsDir, 'fonts', 'a.woff2'), 'font')
 writeFileSync(join(root, 'secret.txt'), 'outside')
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-async function setup(features: readonly string[] = []) {
+const HOST = { host: '127.0.0.1:4000' }
+
+async function setup(features: readonly string[] = [], loopbackOnly = true) {
   const client = createClient({ url: ':memory:' })
   for (const statement of sqliteMigrationSql(upModels(features))) await client.execute(statement)
   const app = createUpApp({
     db: drizzle(client),
     token: TOKEN,
     secret: 'a-test-secret-that-is-at-least-32-chars',
+    port: 4000,
+    loopbackOnly,
     features,
     panelDir,
     assetsDir,
   })
   const get = (path: string, headers?: Record<string, string>) =>
-    app(new Request(`${ORIGIN}${path}`, { headers }))
+    app(new Request(`${ORIGIN}${path}`, { headers: { ...HOST, ...headers } }))
   const post = (path: string, body: unknown, headers?: Record<string, string>) =>
     app(
       new Request(`${API}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
+        headers: { ...HOST, 'content-type': 'application/json', ...headers },
         body: JSON.stringify(body),
       }),
     )
   return { app, get, post }
 }
 
-const cookie = { cookie: `admin_kit_up=${TOKEN}` }
+const cookie = { cookie: `admin_kit_up_4000=${TOKEN}` }
 
 describe('up: token login', () => {
   it('turns the printed URL into a cookie and redirects to the URL without the token', async () => {
@@ -61,14 +66,14 @@ describe('up: token login', () => {
     expect(response.status).toBe(303)
     expect(response.headers.get('location')).toBe('/')
     expect(response.headers.get('set-cookie')).toBe(
-      `admin_kit_up=${TOKEN}; HttpOnly; SameSite=Lax; Path=/`,
+      `admin_kit_up_4000=${TOKEN}; HttpOnly; SameSite=Lax; Path=/`,
     )
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(response.headers.get('referrer-policy')).toBe('no-referrer')
   })
 
   it('marks the cookie Secure on an https request', async () => {
-    const { app } = await setup()
+    const { app } = await setup([], false)
     const response = await app(new Request(`https://admin.example.com/?token=${TOKEN}`))
     expect(response.headers.get('set-cookie')).toContain('; Secure')
   })
@@ -85,10 +90,71 @@ describe('up: token login', () => {
     const signedOut = await get('/')
     expect(signedOut.status).toBe(401)
     expect(await signedOut.text()).toContain('Open the URL printed in your terminal')
-    expect((await get('/', { cookie: `admin_kit_up=${WRONG}` })).status).toBe(401)
+    expect((await get('/', { cookie: `admin_kit_up_4000=${WRONG}` })).status).toBe(401)
     const panel = await get('/', cookie)
     expect(panel.status).toBe(200)
     expect(await panel.text()).toBe('<div id="root"></div>')
+  })
+})
+
+describe('up: DNS rebinding', () => {
+  it.each(['127.0.0.1', '127.0.0.1:4000', 'localhost:4000', 'LocalHost', '[::1]:4000', '[::1]'])(
+    'answers a request for %s',
+    async (host) => {
+      const { get } = await setup()
+      expect((await get(`/?token=${TOKEN}`, { host })).status).toBe(303)
+    },
+  )
+
+  it.each([
+    'evil.example',
+    'evil.example:4000',
+    '127.0.0.1.evil.example',
+    'localhost.evil.example',
+    '192.168.1.10:4000',
+    '::1',
+    '',
+  ])('refuses a request for %j, before the token or the API', async (host) => {
+    const { get, post } = await setup()
+    expect((await get(`/?token=${TOKEN}`, { host })).status).toBe(403)
+    expect((await get('/api/admin-kit/waitlist/list', { host, ...cookie })).status).toBe(403)
+    expect((await get('/panel.js', { host })).status).toBe(403)
+    expect((await post('/waitlist/join', { email: 'eve@example.com' }, { host })).status).toBe(403)
+  })
+
+  it('answers any name once remote access is allowed', async () => {
+    const { get } = await setup([], false)
+    expect((await get('/panel.js', { host: 'box.tail.ts.net' })).status).toBe(200)
+  })
+})
+
+describe('up: two instances', () => {
+  it('does not accept the cookie of another port', async () => {
+    const { get } = await setup()
+    expect((await get('/', { cookie: `admin_kit_up_4001=${TOKEN}` })).status).toBe(401)
+  })
+})
+
+describe('up: shutdown', () => {
+  it('closes the database even when the checkpoint fails', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const close = vi.fn()
+    const exec = () => {
+      throw new Error('database is locked')
+    }
+    expect(() => closeDatabase({ exec, close }, true)).not.toThrow()
+    expect(close).toHaveBeenCalledOnce()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('database is locked'))
+    log.mockRestore()
+  })
+
+  it('stops listening for both signals after the first', async () => {
+    const before = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]
+    const stopped = signalled()
+    // Called directly: a real signal would reach the test runner too.
+    ;(process.listeners('SIGINT').at(-1) as () => void)()
+    await stopped
+    expect([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]).toEqual(before)
   })
 })
 
@@ -113,7 +179,7 @@ describe('up: API', () => {
     const response = await app(
       new Request(`${API}/waitlist/approve`, {
         method: 'POST',
-        headers: { ...cookie, 'content-type': 'text/plain' },
+        headers: { ...HOST, ...cookie, 'content-type': 'text/plain' },
         body: '{"id":"x"}',
       }),
     )
@@ -245,6 +311,14 @@ describe('up: command', () => {
     })
   })
 
+  it('checks the Host header only for a loopback address without --allow-remote', async () => {
+    expect((await command([])).config!.loopbackOnly).toBe(true)
+    expect((await command(['--host', '::1'])).config!.loopbackOnly).toBe(true)
+    expect((await command(['--allow-remote'])).config!.loopbackOnly).toBe(false)
+    const remote = await command(['--host', '0.0.0.0', '--allow-remote'])
+    expect(remote.config!.loopbackOnly).toBe(false)
+  })
+
   it('says when the token comes from the environment', async () => {
     const { errors } = await command([], { env: { ADMIN_KIT_TOKEN: TOKEN } })
     expect(errors).toContain('ADMIN_KIT_TOKEN')
@@ -267,6 +341,12 @@ describe('up: command', () => {
     [['--port', '70000']],
     [['--host', '']],
     [['--db', '']],
+    [['--feature', '']],
+    [['--feature', '  ']],
+    [['--feature', 'Beta']],
+    [['--feature', 'a'.repeat(101)]],
+    [['--feature', 'ok', '--feature', 'not_ok']],
+    [Array.from({ length: 101 }, (_, i) => `--feature=f${i}`)],
     [['--token', 'short']],
     [['--token', `${TOKEN};x`]],
     [['--secret', 'short']],
@@ -286,13 +366,17 @@ describe('up: command', () => {
     expect(out).toBe('')
   })
 
-  it('keeps a token out of an argument error', async () => {
+  it.each([
+    ['--token flag', ['--token', TOKEN, TOKEN], {}],
+    ['--secret flag', ['--secret', TOKEN, TOKEN], {}],
+    ['--secret= flag', [`--secret=${TOKEN}`, TOKEN], {}],
+    ['ADMIN_KIT_TOKEN', [TOKEN], { ADMIN_KIT_TOKEN: TOKEN }],
+    ['ADMIN_KIT_SECRET', [TOKEN], { ADMIN_KIT_SECRET: TOKEN }],
+  ])('keeps the value of the %s out of an argument error', async (_, args, env) => {
     const errors: string[] = []
-    const code = await run(['up', '--token', TOKEN, TOKEN], {
-      env: {},
-      writeError: (text) => errors.push(text),
-    })
+    const code = await run(['up', ...args], { env, writeError: (text) => errors.push(text) })
     expect(code).toBe(2)
+    expect(errors.join('\n')).toContain('[redacted]')
     expect(errors.join('\n')).not.toContain(TOKEN)
   })
 })

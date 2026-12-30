@@ -7,6 +7,7 @@ import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { fileURLToPath } from 'node:url'
 import { createUpApp, upModels } from './app'
+import { closeDatabase } from './shared'
 
 // Relative to `dist/up/server.js`. The stylesheet and fonts are the package's own.
 const PANEL_DIR = fileURLToPath(new URL('./panel/', import.meta.url))
@@ -20,6 +21,7 @@ export type ServerConfig = {
   features: readonly string[]
   token: string
   secret: string
+  loopbackOnly: boolean
 }
 
 export type RunningServer = {
@@ -41,39 +43,50 @@ type Bun = {
 export function startServer(config: ServerConfig): RunningServer {
   const sqlite = new Database(config.db)
   const onFile = config.db !== ':memory:'
+  let server: ReturnType<Bun['serve']> | undefined
   try {
     if (onFile) {
       sqlite.exec('PRAGMA busy_timeout = 5000')
       sqlite.exec('PRAGMA journal_mode = WAL')
     }
     for (const statement of sqliteMigrationSql(upModels(config.features))) sqlite.exec(statement)
-    const server = (globalThis as unknown as { Bun: Bun }).Bun.serve({
+    // Built once the port is known, which names the cookie. No request is
+    // handled before this function returns.
+    let app: (request: Request) => Promise<Response>
+    server = (globalThis as unknown as { Bun: Bun }).Bun.serve({
       hostname: config.host,
       port: config.port,
       development: false,
-      fetch: createUpApp({
-        db: drizzle(sqlite),
-        token: config.token,
-        secret: config.secret,
-        features: config.features,
-        panelDir: PANEL_DIR,
-        assetsDir: ASSETS_DIR,
-      }),
+      fetch: (request) => app(request),
       error(error) {
         console.error('admin-kit: request failed', error)
         return new Response('Internal server error', { status: 500 })
       },
     })
+    const listening = server
+    app = createUpApp({
+      db: drizzle(sqlite),
+      token: config.token,
+      secret: config.secret,
+      port: listening.port,
+      loopbackOnly: config.loopbackOnly,
+      features: config.features,
+      panelDir: PANEL_DIR,
+      assetsDir: ASSETS_DIR,
+    })
     return {
-      port: server.port,
+      port: listening.port,
       async stop() {
-        await server.stop(true)
-        // Folds the write-ahead log back in, so the file alone holds the data.
-        if (onFile) sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-        sqlite.close()
+        try {
+          await listening.stop(true)
+        } finally {
+          closeDatabase(sqlite, onFile)
+        }
       },
     }
   } catch (error) {
+    // It may already be listening, which would keep the process alive.
+    server?.stop(true)
     sqlite.close()
     throw error
   }

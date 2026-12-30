@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +40,16 @@ describe('admin-kit up on Bun', () => {
       for (const path of ['/panel.js', '/admin.css']) {
         expect((await fetch(`${origin}${path}`)).status, path).toBe(200)
       }
+
+      expect(cookie).toContain(`admin_kit_up_${new URL(origin).port}=`)
+      // A rebound domain: Bun hands the server the name the browser asked for.
+      const rebound = await new Promise<number>((done, fail) => {
+        const headers = { host: 'evil.example' }
+        request(origin, { headers }, (response) => done(response.statusCode!))
+          .on('error', fail)
+          .end()
+      })
+      expect(rebound).toBe(403)
 
       const api = `${origin}/api/admin-kit`
       const json = { 'content-type': 'application/json' }

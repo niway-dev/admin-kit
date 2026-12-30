@@ -2,12 +2,13 @@
 // `dist/cli.js` and runs on Node, so it imports the server only after it knows
 // there is a Bun to run it on.
 
+import { FEATURE_KEY_PATTERN, MAX_KEY_LENGTH, MAX_REGISTRY_SIZE } from '@admin-kit/features/model'
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Io } from '../types'
 import type { RunningServer, ServerConfig } from './server'
-import { BASE_PATH, COOKIE_SAFE } from './shared'
+import { BASE_PATH, COOKIE_SAFE, isLoopback } from './shared'
 
 export const UP_OPTIONS = {
   db: { type: 'string' },
@@ -37,14 +38,16 @@ export type UpRuntime = {
 
 export function signalled(): Promise<void> {
   return new Promise((done) => {
-    const stop = () => done()
+    const stop = () => {
+      // The other one too: a second signal then ends a shutdown that hangs.
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
+      done()
+    }
     process.once('SIGINT', stop)
     process.once('SIGTERM', stop)
   })
 }
-
-const isLoopback = (host: string) =>
-  host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host)
 
 /** A wildcard address cannot be opened, so the printed link points at this machine. */
 function originOf(host: string, port: number): string {
@@ -92,6 +95,20 @@ export async function runUp(
   const db = values.db ?? DEFAULT_DB
   if (!db) return usageError('--db must not be empty')
 
+  // The add-ons' own rules, checked here so a bad key leaves no database behind.
+  const features = [...new Set(values.feature)]
+  const badKey = features.find(
+    (key) => key.length > MAX_KEY_LENGTH || !FEATURE_KEY_PATTERN.test(key),
+  )
+  if (badKey !== undefined) {
+    return usageError(
+      `--feature "${badKey}" must be lowercase letters, digits and dashes, start with a letter, and be at most ${MAX_KEY_LENGTH} characters`,
+    )
+  }
+  if (features.length > MAX_REGISTRY_SIZE) {
+    return usageError(`--feature can be given for at most ${MAX_REGISTRY_SIZE} keys`)
+  }
+
   // An empty variable is the same as an unset one.
   const fromEnv = io.env.ADMIN_KIT_TOKEN || undefined
   const token = values.token ?? fromEnv ?? random()
@@ -114,9 +131,11 @@ export async function runUp(
     db: db === ':memory:' ? db : resolve(io.cwd, db),
     host,
     port: Number(port),
-    features: [...new Set(values.feature)],
+    features,
     token,
     secret,
+    // Other names are only expected with --allow-remote, say behind a proxy.
+    loopbackOnly: isLoopback(host) && !values['allow-remote'],
   }
   let server: RunningServer
   try {

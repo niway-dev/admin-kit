@@ -37,13 +37,17 @@ export const OPS_VALUE_OPTIONS: Record<string, { type: 'string' }> = Object.from
     .map(([name]) => [name, { type: 'string' }]),
 )
 
-/** Removes the token from everything printed, whatever quoted it. */
+const SECRET_FLAGS = ['--token', '--secret']
+
+/** Removes the token and the secret from everything printed, whatever quoted them. */
 export function redacting(argv: readonly string[], io: Io): Io {
-  const passed = argv.flatMap((arg, index) => {
-    if (arg === '--token') return argv.slice(index + 1, index + 2)
-    return arg.startsWith('--token=') ? [arg.slice('--token='.length)] : []
-  })
-  const secrets = [...passed, io.env.ADMIN_KIT_TOKEN ?? '']
+  const passed = argv.flatMap((arg, index) =>
+    SECRET_FLAGS.flatMap((flag) => {
+      if (arg === flag) return argv.slice(index + 1, index + 2)
+      return arg.startsWith(`${flag}=`) ? [arg.slice(flag.length + 1)] : []
+    }),
+  )
+  const secrets = [...passed, io.env.ADMIN_KIT_TOKEN ?? '', io.env.ADMIN_KIT_SECRET ?? '']
     .map((value) => value.trim())
     // Shorter than any accepted token, and short enough to match ordinary words.
     .filter((value) => value.length >= 8)

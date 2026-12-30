@@ -57,7 +57,9 @@ Up options (run it as \`bunx --bun niway-admin-kit up\`; Ctrl+C stops it):
                       Default: ./admin-kit.sqlite
   --port <n>          Default: 4000
   --host <addr>       Default: 127.0.0.1. Any other address also needs --allow-remote
-  --allow-remote      Accept that the token travels over plain HTTP
+  --allow-remote      Accept that the token travels over plain HTTP, and requests
+                      for other host names (a proxy or \`tailscale serve\` sends
+                      one). Without it only 127.0.0.1 and localhost are answered
   --feature <key>     Repeatable. Also mounts early access and feature flags; each
                       key is a labs feature, off by default
   --token <token>     Or ADMIN_KIT_TOKEN. Default: a new random token each run

@@ -329,6 +329,7 @@ describe('npm pack', () => {
         'dist/up/server.js',
         'dist/up/panel/index.html',
         'dist/up/panel/panel.js',
+        'dist/up/THIRD_PARTY_LICENSES.txt',
         'dist/admin.css',
       ]),
     )
@@ -360,6 +361,18 @@ describe('admin-kit up build', () => {
       (name) => !name.startsWith('node:') && name !== 'bun:sqlite' && !(name in pkg.dependencies),
     )
     expect(missing).toEqual([])
+  })
+
+  // `dist/up` redistributes other people's code, so their notices go with it.
+  it('ships the licence of every package bundled into `up`', () => {
+    const notices = readFileSync(join(pkgDir, 'dist', 'up', 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+    for (const name of ['react', 'react-dom', 'hono', 'drizzle-orm', '@base-ui/react']) {
+      expect(notices).toMatch(new RegExp(`^${name} \\d+\\.\\d+`, 'm'))
+    }
+    expect(notices).toContain('Copyright (c) Meta Platforms, Inc.')
+    expect(notices).toContain('Copyright (c) Nicolas Gallagher')
+    // Ours is in LICENSE; the Apache fallback must not claim drizzle-orm for us.
+    expect(notices).not.toContain('Niway')
   })
 
   // The panel carries React, so its size is the cost of `up` to every installer.

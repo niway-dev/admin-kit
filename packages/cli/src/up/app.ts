@@ -17,14 +17,16 @@ import { buildModels as featuresModels, featuresDefinition } from '@admin-kit/fe
 import { buildModels as waitlistModels, waitlistDefinition } from '@admin-kit/waitlist/definition'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
-import { BASE_PATH, COOKIE_SAFE } from './shared'
-
-const COOKIE = 'admin_kit_up'
+import { BASE_PATH, COOKIE_SAFE, isLoopbackHostHeader } from './shared'
 
 export type UpAppOptions = {
   db: DrizzleDatabase
   token: string
   secret: string
+  /** The port it listens on. It names the cookie, which a browser does not scope to a port. */
+  port: number
+  /** Refuse a request whose `Host` is not a loopback name: the guard against DNS rebinding. */
+  loopbackOnly: boolean
   /** With none, only the waitlist is mounted: the other add-ons refuse an empty list. */
   features: readonly string[]
   /** Holds `index.html` and `panel.js`. */
@@ -65,6 +67,11 @@ const SIGN_IN_PAGE = `<!doctype html>
 
 const signInPage = () => new Response(SIGN_IN_PAGE, { status: 401, headers: PAGE_HEADERS })
 const notFound = () => new Response('Not found', { status: 404 })
+const foreignHost = () =>
+  new Response(
+    'Refused: open this server as 127.0.0.1 or localhost. --allow-remote accepts other names.',
+    { status: 403 },
+  )
 
 /** A file below `dir`, or 404 for a name that resolves anywhere else. */
 async function fileResponse(dir: string, name: string, headers?: Record<string, string>) {
@@ -97,10 +104,12 @@ function decoded(text: string): string | null {
 }
 
 export function createUpApp(options: UpAppOptions): (request: Request) => Promise<Response> {
-  const { db, token, secret, features, panelDir, assetsDir } = options
+  const { db, token, secret, port, loopbackOnly, features, panelDir, assetsDir } = options
+  // Per port, so a second `up` on this machine does not sign the first one out.
+  const cookie = `admin_kit_up_${port}`
   const identity = tokenIdentity<HonoKitCtx>({
     tokens: [{ name: 'up', token }],
-    cookieName: COOKIE,
+    cookieName: cookie,
     request: (ctx) => ctx.request,
   })
   const host = honoHost({
@@ -149,7 +158,7 @@ export function createUpApp(options: UpAppOptions): (request: Request) => Promis
       status: 303,
       headers: {
         location: '/',
-        'set-cookie': `${COOKIE}=${presented}; HttpOnly; SameSite=Lax; Path=/${secure}`,
+        'set-cookie': `${cookie}=${presented}; HttpOnly; SameSite=Lax; Path=/${secure}`,
         'cache-control': 'no-store',
         'referrer-policy': 'no-referrer',
       },
@@ -157,6 +166,7 @@ export function createUpApp(options: UpAppOptions): (request: Request) => Promis
   }
 
   return async (request) => {
+    if (loopbackOnly && !isLoopbackHostHeader(request.headers.get('host'))) return foreignHost()
     const url = new URL(request.url)
     const { pathname } = url
     if (pathname === BASE_PATH || pathname.startsWith(`${BASE_PATH}/`)) {

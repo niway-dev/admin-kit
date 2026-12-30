@@ -5,10 +5,16 @@ import { copyFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
+import { licensesPlugin } from './build/licenses.ts'
 import { stylexPlugin } from './build/stylex-plugin.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
+// One plugin for both builds, so one file lists what `dist/up` redistributes.
+const licenses = licensesPlugin(
+  join(here, 'dist', 'up', 'THIRD_PARTY_LICENSES.txt'),
+  join(root, 'LICENSE'),
+)
 
 export default defineConfig([
   {
@@ -29,6 +35,7 @@ export default defineConfig([
       neverBundle: ['bun:sqlite'],
       onlyBundle: false,
     },
+    plugins: [licenses],
   },
   {
     // The panel, a static browser file: React and everything else is inside.
@@ -45,7 +52,7 @@ export default defineConfig([
     deps: { alwaysBundle: [/./], onlyBundle: false },
     // Class names must match `dist/admin.css`, which the server serves as it is:
     // same plugin, same root, and no second stylesheet.
-    plugins: [stylexPlugin({ rootDir: root, emitCss: false })],
+    plugins: [stylexPlugin({ rootDir: root, emitCss: false }), licenses],
     hooks: {
       'build:done': () => {
         copyFileSync(
