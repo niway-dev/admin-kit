@@ -193,7 +193,7 @@ describe('add: unknown shapes and missing setup', () => {
 
   it('rejects an unknown add-on', async () => {
     const io = fakeIo(tanstackDrizzleApp())
-    expect(await run(['add', 'nope'], io)).toBe(1)
+    expect(await run(['add', 'nope'], io)).toBe(2)
     expect(text(io)).toContain('waitlist | early-access')
   })
 

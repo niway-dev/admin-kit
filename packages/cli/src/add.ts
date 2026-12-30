@@ -190,7 +190,7 @@ export async function add(io: Io, addonId: string | undefined): Promise<number> 
   const addon = getAddon(addonId)
   if (!addon) {
     io.write(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
-    return 1
+    return 2
   }
   const config = readConfig(io.cwd)
   if (!config) {

@@ -14,15 +14,15 @@ describe('cli run', () => {
     expect(out[0]).toContain('Usage: admin-kit')
   })
 
-  it('exits 1 on an unknown command', async () => {
+  it('exits 2 on an unknown command', async () => {
     const out: string[] = []
-    expect(await run(['nope'], { write: (t) => void out.push(t) })).toBe(1)
+    expect(await run(['nope'], { writeError: (t) => void out.push(t) })).toBe(2)
     expect(out[0]).toContain('Unknown command: nope')
   })
 
-  it('exits 1 on an unknown option', async () => {
+  it('exits 2 on an unknown option', async () => {
     const out: string[] = []
-    expect(await run(['init', '--bogus'], { write: (t) => void out.push(t) })).toBe(1)
+    expect(await run(['init', '--bogus'], { writeError: (t) => void out.push(t) })).toBe(2)
     expect(out[0]).toContain('--bogus')
   })
 })
