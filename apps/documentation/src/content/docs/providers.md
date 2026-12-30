@@ -9,15 +9,15 @@ Everything on this page is **experimental** until 1.0: the shapes may change in 
 
 ## The seven ports
 
-| Port       | What it answers                         | Adapters in the kit                                                            |
-| ---------- | --------------------------------------- | ------------------------------------------------------------------------------ |
-| Identity   | Who is calling, and user lookups        | Better Auth session, `cloudflareAccessIdentity`, `composeIdentity([...])`      |
-| Store      | Where records live                      | Better Auth's database adapter, `createDrizzleStore`                           |
-| Schema     | How the models become tables            | Better Auth's `mergeSchema`, `defineDrizzleSqliteTables`, `sqliteMigrationSql` |
-| Transport  | How routes are served                   | Better Auth endpoints, `createHonoAdapter`                                     |
-| Email      | Sends mail from hooks (`ctx.email`)     | `resendEmail`, `cloudflareEmail`, `smtpEmail`, `memoryEmail`                   |
-| Captcha    | Verifies a token before public writes   | `turnstileCaptcha`, `betterAuthCaptchaPassthrough`, `testCaptcha`              |
-| Rate limit | Limits public routes per client address | Better Auth's limiter, `cloudflareRateLimit`, `memoryRateLimit`                |
+| Port       | What it answers                         | Adapters in the kit                                                                        |
+| ---------- | --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Identity   | Who is calling, and user lookups        | Better Auth session, `cloudflareAccessIdentity`, `tokenIdentity`, `composeIdentity([...])` |
+| Store      | Where records live                      | Better Auth's database adapter, `createDrizzleStore`                                       |
+| Schema     | How the models become tables            | Better Auth's `mergeSchema`, `defineDrizzleSqliteTables`, `sqliteMigrationSql`             |
+| Transport  | How routes are served                   | Better Auth endpoints, `createHonoAdapter`                                                 |
+| Email      | Sends mail from hooks (`ctx.email`)     | `resendEmail`, `cloudflareEmail`, `smtpEmail`, `memoryEmail`                               |
+| Captcha    | Verifies a token before public writes   | `turnstileCaptcha`, `betterAuthCaptchaPassthrough`, `testCaptcha`                          |
+| Rate limit | Limits public routes per client address | Better Auth's limiter, `cloudflareRateLimit`, `memoryRateLimit`                            |
 
 Each optional peer loads only from its own entry point:
 
@@ -57,7 +57,7 @@ const identity = token
 // waitlist({ identity }), earlyAccess({ features, identity }), features({ registry, identity })
 ```
 
-On the Hono adapter, give the composed identity to `honoHost`. In the Worker recipe below, with `ADMIN_KIT_TOKEN` and `ADMIN_KIT_READ_TOKEN` added to `Env` as secrets:
+On the Hono adapter, give the composed identity to `honoHost`. In the Worker recipe below, with `ADMIN_KIT_TOKEN` and `ADMIN_KIT_READ_TOKEN` added to `Env` as optional secrets:
 
 ```ts
 import { composeIdentity } from 'niway-admin-kit'
@@ -65,23 +65,28 @@ import { type HonoKitCtx } from 'niway-admin-kit/adapters/hono'
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 
 // Inside build(env):
-const identity = composeIdentity([
-  tokenIdentity<HonoKitCtx<Env>>({
-    tokens: [
-      { name: 'ops-agent', token: env.ADMIN_KIT_TOKEN },
-      { name: 'reporting', token: env.ADMIN_KIT_READ_TOKEN, readOnly: true },
-    ],
-    request: (ctx) => ctx.request,
-  }),
-  cloudflareAccessIdentity({ teamDomain, aud, mapUser }), // as in the recipe
-])
+const access = cloudflareAccessIdentity({ teamDomain, aud, mapUser }) // as in the recipe
+// Only the secrets that are set: an unset one would make tokenIdentity throw.
+const tokens = [
+  ...(env.ADMIN_KIT_TOKEN ? [{ name: 'ops-agent', token: env.ADMIN_KIT_TOKEN }] : []),
+  ...(env.ADMIN_KIT_READ_TOKEN
+    ? [{ name: 'reporting', token: env.ADMIN_KIT_READ_TOKEN, readOnly: true }]
+    : []),
+]
+const identity =
+  tokens.length > 0
+    ? composeIdentity([
+        tokenIdentity<HonoKitCtx<Env>>({ tokens, request: (ctx) => ctx.request }),
+        access,
+      ])
+    : access
 ```
 
 The CLI sends only `Authorization`, so a Cloudflare Access application in front of the admin routes turns it away before the Worker sees the request.
 
 What a token is:
 
-- **A secret of at least 32 characters**, for example from `openssl rand -hex 32`. `tokenIdentity` throws on a missing, short or repeated token, so add the token identity only when the variable is set.
+- **A secret of at least 32 characters**, for example from `openssl rand -hex 32`. `tokenIdentity` throws on a missing, short or repeated token, so give it only the variables that are set, and leave it out when none is.
 - **An admin with its own name.** The acting user is `token:<name>`, which the audit log records, with the role `admin`. If your admin check expects another role, pass `role`. A check by user id or a column of your user table does not match it: it has no row there.
 - **A machine, not a person.** It works on admin routes. Routes for the signed-in person (early access `request` and `status`, Labs) and `/waitlist/status` without a status link answer it 401. Routes that work signed in or out, such as `/features/me`, treat it as signed out. This holds even when the request also carries a session: a valid token comes first.
 - **Read-only when you say so.** `readOnly: true` accepts only `GET` and `HEAD`.

@@ -53,7 +53,10 @@ paths:
   scaffold the host changed. Operator commands and `up` edit no host files (`up` writes only its
   database) and read `ADMIN_KIT_*` variables by design. _Rejected:_ trusting `admin-kit.json`,
   which teammates and pull requests edit; an `--overwrite` flag. _Reopen when:_ a write is needed
-  outside `review()`, or a second process has to be spawned.
+  outside `review()`, or a second process has to be spawned. `doctor` also reads `ADMIN_KIT_TOKEN`,
+  only to warn about a value the server would refuse, and never prints it. The full rules stay in
+  `docs/specs/NIW2-307-ak-13-cli-wiring-and-security.md`, including the generated-code allowlist,
+  no ambient reads, own-key lookups (`Object.hasOwn`) and two-phase validation.
 - **Schema generation runs the Better Auth CLI, pinned to the installed `better-auth` version**,
   without a shell, after a prompt or `--yes`, so the host's adapter and renames apply.
   _Rejected:_ generating in-process with `auth/api`, which ties the kit to an internal API.
@@ -71,7 +74,8 @@ and are not built:
   (`authCliPackage` in `add.ts`).
 - Only writes and config-named files are confined to the project: the source walk follows
   symlinks, and `schema` entries from `drizzle.config.ts` are read unchecked.
-- Paths are screened by a denylist (`paths.ts`), not an allowlist. There is no `--dry-run`.
+- Paths are screened by a denylist (`paths.ts`), not an allowlist. There is no `--dry-run` and no explicit two-phase
+  validation.
 - A factory-shaped auth file is not detected: the generator fails and `add` exits 1 after its file
   edits.
 
