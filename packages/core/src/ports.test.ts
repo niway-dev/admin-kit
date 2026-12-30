@@ -264,6 +264,32 @@ describe('executeRoute', () => {
     expect([notAdmin.status, notAdmin.code]).toEqual(['FORBIDDEN', 'NOT_AN_ADMIN'])
   })
 
+  it('never lets a machine act as the signed-in user', async () => {
+    const machine: HostUser = { ...admin, id: 'token:ops', machine: true }
+    const run = async (auth: 'admin' | 'user' | 'optional-user') => {
+      const seen: (HostUser | null)[] = []
+      const route = tracedRoute([], {
+        auth,
+        async handler({ user }) {
+          seen.push(user)
+          return 'ran'
+        },
+      })
+      const rt = runtime({ identity: identityOf(machine) })
+      const result = await executeRoute(
+        route,
+        rt,
+        { request: request() },
+        { email: 'a@x.io' },
+      ).catch((error: KitError) => error.status)
+      return { result, seen }
+    }
+
+    expect(await run('user')).toEqual({ result: 'UNAUTHORIZED', seen: [] })
+    expect(await run('optional-user')).toEqual({ result: 'ran', seen: [null] })
+    expect(await run('admin')).toEqual({ result: 'ran', seen: [machine] })
+  })
+
   it('checks auth before validating the input', async () => {
     const steps: string[] = []
     const error = await failure(

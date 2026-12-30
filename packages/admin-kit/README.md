@@ -20,6 +20,32 @@ bunx niway-admin-kit doctor
 
 **Coding agents:** follow https://admin-kit.niway.dev/agents/ before editing. The whole documentation as plain text is at https://admin-kit.niway.dev/llms-full.txt.
 
+## Machine access on Better Auth (experimental)
+
+`waitlist()`, `earlyAccess()` and `features()` take an `identity`. Put a token in front of the Better Auth session and the operator CLI, a script or an agent can call the admin API with `Authorization: Bearer`, without signing in:
+
+```ts
+import { composeIdentity } from 'niway-admin-kit'
+import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters/better-auth'
+import { tokenIdentity } from 'niway-admin-kit/adapters/token'
+
+const identity = composeIdentity([
+  tokenIdentity<BetterAuthCtx>({
+    tokens: [{ name: 'ops-agent', token: process.env.ADMIN_KIT_TOKEN! }],
+    request: (ctx) => ctx.request,
+  }),
+  betterAuthIdentity,
+])
+
+// waitlist({ identity }), earlyAccess({ features, identity }), features({ registry, identity })
+```
+
+- A token must be at least 32 characters, and the app fails at startup otherwise, so add the token identity only when the variable is set.
+- A token user has the role `admin`. If your admin check expects another role, pass `role` to `tokenIdentity`. A check by user id or by a column of the user table does not match a token user, which has no row there.
+- The token is checked before the session, also with Better Auth's `bearer()` plugin, which keeps working for session tokens.
+- A token is a machine, not a person, so it works on admin routes only. Routes for the signed-in person (early-access request and status, Labs) answer 401 to it, and `/features/me` answers it as a signed-out caller. This also holds when the request carries a session: a valid token comes first.
+- A refused token is not an error: an unknown token, or a `readOnly` token on a POST, falls through to the next provider. Such a request is still accepted if it also carries an admin session.
+
 ## Entry points
 
 | Import                                       | What it is                                                                                 |

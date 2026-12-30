@@ -308,6 +308,29 @@ describe('doctor', () => {
     expect(text(io)).toContain('✗ Waitlist: server plugin')
   })
 
+  it.each([
+    ['too short', 'short-token', 'is shorter than 32 characters'],
+    ['padded with a space', `${'x'.repeat(32)} `, 'has leading or trailing whitespace'],
+    ['ending in a newline', `${'x'.repeat(32)}\n`, 'has leading or trailing whitespace'],
+  ])('warns when the configured token is %s', async (_, token, problem) => {
+    const root = await installed()
+    migrate(root)
+    const io = fakeIo(root, { env: { ADMIN_KIT_TOKEN: token } })
+    expect(await run(['doctor'], io)).toBe(0)
+    expect(text(io)).toContain(
+      `! ADMIN_KIT_TOKEN: ${problem}; a server configured with it refuses to start, so requests to it fail`,
+    )
+    expect(text(io)).not.toContain(token.trim())
+  })
+
+  it('says nothing about a token a server accepts', async () => {
+    const root = await installed()
+    migrate(root)
+    const io = fakeIo(root, { env: { ADMIN_KIT_TOKEN: 'x'.repeat(32) } })
+    await run(['doctor'], io)
+    expect(text(io)).not.toContain('ADMIN_KIT_TOKEN')
+  })
+
   it('requires an admin role source', async () => {
     const root = await installed()
     migrate(root)

@@ -164,7 +164,12 @@ describe('toBetterAuthPlugin', () => {
 
     const who = await call('GET', '/notes/who', undefined, headers)
     expect(await who.json()).toEqual({
-      ref: { id: expect.any(String), email: 'author@example.com', name: 'Person' },
+      ref: {
+        id: expect.any(String),
+        email: 'author@example.com',
+        name: 'Person',
+        emailVerified: false,
+      },
     })
   })
 

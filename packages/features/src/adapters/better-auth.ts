@@ -1,4 +1,10 @@
-import { type AccessConfig, type AddonDefinition, type AdminCheck } from '@admin-kit/core'
+import {
+  type AccessConfig,
+  type AddonDefinition,
+  type AdminCheck,
+  type IdentityPort,
+  withIdentity,
+} from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
   betterAuthRouteRunner,
@@ -32,6 +38,20 @@ export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> =
     access?: AccessConfig
     /** Roles that count as admin by default. Default: `['admin']`. */
     adminRoles?: string[]
+    /**
+     * Who is calling, instead of the Better Auth session, e.g.
+     * `composeIdentity([cloudflareAccessIdentity(...), betterAuthIdentity])` so
+     * operators behind Cloudflare Access need no second login.
+     *
+     * For machines such as the operator CLI, compose a token in front of the
+     * session: `composeIdentity([tokenIdentity({ tokens, request: (ctx) =>
+     * ctx.request }), betterAuthIdentity])`. The first provider that answers
+     * wins, so the token is checked before the session, also with Better Auth's
+     * `bearer()` plugin. A refused token (unknown, or read-only on a POST) falls
+     * through to the next provider: a request that also carries an admin session
+     * is accepted as that user. @experimental
+     */
+    identity?: IdentityPort<BetterAuthCtx>
   }
 
 /** The installed plugins that carry a kit definition, by add-on id. */
@@ -57,7 +77,8 @@ function siblingDefinitions(context: AuthContextArg) {
  *   await featuresPlugin.isEnabled(userId, 'new-editor')   // 'editor' is a type error
  */
 export const features = <const R extends FeatureRegistry>(options: FeaturesOptions<R>) => {
-  const definition = featuresDefinition<R, BetterAuthCtx>({ ...options, host: betterAuthHost })
+  const host = options.identity ? withIdentity(betterAuthHost, options.identity) : betterAuthHost
+  const definition = featuresDefinition<R, BetterAuthCtx>({ ...options, host })
   const { route, schemas, service } = definition
 
   if (options.access && options.isAdmin) {
@@ -65,6 +86,7 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
   }
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
+      ...(options.identity ? { identity: options.identity } : {}),
       ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
       ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
     }),

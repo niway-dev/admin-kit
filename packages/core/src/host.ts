@@ -24,6 +24,12 @@ export type HostUser = {
   adminSince?: Date | null
   /** Identity claims (for example SSO groups), when the identity adapter has them. */
   claims?: Record<string, unknown>
+  /**
+   * A program, not a person (`tokenIdentity` sets it). It can pass the admin
+   * check, and never acts as the signed-in user: `user` routes refuse it and
+   * `optional-user` routes treat it as anonymous.
+   */
+  machine?: boolean
 }
 
 export type Filter = {

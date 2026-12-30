@@ -2,7 +2,8 @@
  * Named bearer tokens for machines: the operator CLI, AI agents and scripts
  * call the admin API without a browser session. Each token is its own admin
  * user, so the audit shows which one acted. The tokens come from the host's
- * environment; nothing is stored or logged. Web Crypto only, so it runs on
+ * environment; nothing is stored or logged. A token user is a `machine`: it
+ * works on admin routes and never acts as an end user. Web Crypto only, so it runs on
  * Node, Bun and edge runtimes. Compose it with the identity people sign in
  * with: `composeIdentity([tokenIdentity(...), betterAuthIdentity])`.
  *
@@ -78,6 +79,7 @@ export function tokenIdentity<Ctx>(options: TokenIdentityOptions<Ctx>): Identity
         name: match.name,
         role,
         emailVerified: true,
+        machine: true,
       }
     },
   }

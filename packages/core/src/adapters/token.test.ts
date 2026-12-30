@@ -30,6 +30,7 @@ describe('tokenIdentity', () => {
       name: 'ops-agent',
       role: 'admin',
       emailVerified: true,
+      machine: true,
     })
     expect(await identity().getUser(request({ authorization: `bearer ${OPS}` }))).toMatchObject({
       name: 'ops-agent',

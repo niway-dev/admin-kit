@@ -177,7 +177,8 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
       handler: async ({ ctx, input }) => {
         if (input.token) return service.status(ctx, { token: input.token })
         const user = await host.getUser(ctx)
-        if (!user) {
+        // A machine token is nobody's address to prove.
+        if (!user || user.machine) {
           throw new KitError(
             'UNAUTHORIZED',
             'UNAUTHORIZED',

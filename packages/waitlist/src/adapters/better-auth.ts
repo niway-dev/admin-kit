@@ -45,7 +45,15 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = WaitlistCoreOptio
   /**
    * Who is calling, instead of the Better Auth session, e.g.
    * `composeIdentity([cloudflareAccessIdentity(...), betterAuthIdentity])` so
-   * operators behind Cloudflare Access need no second login. @experimental
+   * operators behind Cloudflare Access need no second login.
+   *
+   * For machines such as the operator CLI, compose a token in front of the
+   * session: `composeIdentity([tokenIdentity({ tokens, request: (ctx) =>
+   * ctx.request }), betterAuthIdentity])`. The first provider that answers
+   * wins, so the token is checked before the session, also with Better Auth's
+   * `bearer()` plugin. A refused token (unknown, or read-only on a POST) falls
+   * through to the next provider: a request that also carries an admin session
+   * is accepted as that user. @experimental
    */
   identity?: IdentityPort<BetterAuthCtx>
   /**

@@ -31,10 +31,10 @@ async function setup() {
   const client = createClient({ url: ':memory:' })
   const models = [...waitlistModels({}), ...earlyAccessModels({}), ...featuresModels()]
   for (const statement of sqliteMigrationSql(models)) await client.execute(statement)
-  /** People to grant features to; it authenticates nobody. */
+  /** People to grant features to; `x-person` stands in for their session. */
   const directory: IdentityPort<HonoKitCtx> = {
     id: 'directory',
-    getUser: async () => null,
+    getUser: async (ctx) => (ctx.request.headers.has('x-person') ? PERSON : null),
     findUserById: async (_, id) => (id === PERSON.id ? PERSON : null),
     findUserByEmail: async (_, email) => (email === PERSON.email ? PERSON : null),
     findUsersByIds: async (_, ids) => (ids.includes(PERSON.id) ? [PERSON] : []),
@@ -74,6 +74,13 @@ async function setup() {
         'content-type': 'application/json',
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
+      body: JSON.stringify(body),
+    })
+  /** A call a signed-in person makes: a token never acts as one. */
+  const asPerson = (path: string, body: unknown) =>
+    app.request(`${BASE}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-person': 'ada' },
       body: JSON.stringify(body),
     })
   const join = async (...emails: string[]) => {
@@ -118,7 +125,7 @@ async function setup() {
     }
   }
 
-  return { cli, join, post, onApprove, requests }
+  return { cli, join, post, asPerson, onApprove, requests }
 }
 
 describe('waitlist commands', () => {
@@ -203,8 +210,8 @@ describe('waitlist commands', () => {
 
 describe('early access commands', () => {
   it('lists, approves and revokes requests', async () => {
-    const { cli, post } = await setup()
-    await post('/early-access/request', { feature: 'beta-dashboard' }, OPS)
+    const { cli, asPerson } = await setup()
+    await asPerson('/early-access/request', { feature: 'beta-dashboard' })
     const listed = await cli('early-access list --feature beta-dashboard --json')
     const { id } = listed.data().entries[0]
     expect((await cli('early-access list --status pending')).out).toContain('beta-dashboard')
