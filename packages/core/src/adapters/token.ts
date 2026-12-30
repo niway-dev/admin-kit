@@ -30,7 +30,10 @@ export type TokenIdentityOptions<Ctx> = {
   request: (ctx: Ctx) => Request | null | undefined
   /**
    * Also accept the token from this cookie when there is no bearer token. A
-   * cookie travels on its own, so set it only for a panel you serve yourself.
+   * browser sends a cookie on its own and the kit does no CSRF or `Origin`
+   * check of its own, so the cookie must be set with `SameSite=Lax` or
+   * `SameSite=Strict`, and `HttpOnly`. Set it only for a panel you serve
+   * yourself.
    */
   cookieName?: string
   /** The role of every token user. Default: `admin`. */
@@ -49,6 +52,9 @@ export function tokenIdentity<Ctx>(options: TokenIdentityOptions<Ctx>): Identity
   const tokens = options.tokens.map((entry) => ({ ...entry }))
   assertValidTokens(tokens)
   const role = options.role ?? 'admin'
+  // Hashed on the first request: construction is synchronous, and a Worker must
+  // not share a pending promise between requests, so only the result is kept.
+  let digests: Uint8Array[] | undefined
 
   return {
     id: 'token',
@@ -57,19 +63,22 @@ export function tokenIdentity<Ctx>(options: TokenIdentityOptions<Ctx>): Identity
       if (!request) return null
       const presented = tokenFrom(request.headers, options.cookieName)
       if (!presented) return null
+      digests ??= await Promise.all(tokens.map(({ token }) => sha256(token)))
       const actual = await sha256(presented)
-      for (const { name, token, readOnly } of tokens) {
-        if (!timingSafeEqualBytes(actual, await sha256(token))) continue
-        if (readOnly && request.method !== 'GET' && request.method !== 'HEAD') return null
-        return {
-          id: `token:${name}`,
-          email: `${name}@token.admin-kit`,
-          name,
-          role,
-          emailVerified: true,
-        }
+      // Every entry is compared, so the time does not tell which one matched.
+      let match: IdentityToken | undefined
+      for (const [index, digest] of digests.entries()) {
+        if (timingSafeEqualBytes(actual, digest)) match = tokens[index]
       }
-      return null
+      if (!match) return null
+      if (match.readOnly && request.method !== 'GET' && request.method !== 'HEAD') return null
+      return {
+        id: `token:${match.name}`,
+        email: `${match.name}@token.admin-kit`,
+        name: match.name,
+        role,
+        emailVerified: true,
+      }
     },
   }
 }
@@ -81,7 +90,17 @@ function assertValidTokens(tokens: readonly IdentityToken[]) {
   }
   const names = new Set<string>()
   const values = new Set<string>()
-  for (const { name, token } of tokens) {
+  for (const [index, { name, token }] of tokens.entries()) {
+    if (typeof name !== 'string' || !name.trim()) {
+      throw new Error(`admin-kit: tokenIdentity entry ${index} needs a non-empty name`)
+    }
+    if (typeof token !== 'string') {
+      throw new Error(`admin-kit: tokenIdentity token "${name}" must be a string`)
+    }
+    // A header value arrives trimmed, so such a token could never match.
+    if (token !== token.trim()) {
+      throw new Error(`admin-kit: tokenIdentity token "${name}" has leading or trailing whitespace`)
+    }
     if (token.length < MIN_TOKEN_LENGTH) {
       throw new Error(
         `admin-kit: tokenIdentity token "${name}" must be at least ${MIN_TOKEN_LENGTH} characters`,

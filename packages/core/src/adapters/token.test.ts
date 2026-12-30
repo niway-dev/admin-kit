@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { composeIdentity } from '../identity'
 import type { IdentityPort } from '../ports'
 import { tokenIdentity, type TokenIdentityOptions } from './token'
@@ -117,6 +117,34 @@ describe('tokenIdentity', () => {
     ],
   ])('refuses to start with %s', (_, tokens, message) => {
     expect(() => identity({ tokens })).toThrow(message)
+  })
+
+  it.each([
+    ['an empty name', { name: '', token: OPS }, /entry 0 needs a non-empty name/],
+    ['a blank name', { name: ' \t', token: OPS }, /entry 0 needs a non-empty name/],
+    ['a missing name', { token: OPS }, /entry 0 needs a non-empty name/],
+    ['a name that is not a string', { name: 7, token: OPS }, /entry 0 needs a non-empty name/],
+    ['a missing token', { name: 'a' }, /tokenIdentity token "a" must be a string/],
+    ['a token that is not a string', { name: 'a', token: 7 }, /token "a" must be a string/],
+    ['a trailing newline', { name: 'a', token: `${OPS}\n` }, /leading or trailing whitespace/],
+    ['a leading space', { name: 'a', token: ` ${OPS}` }, /leading or trailing whitespace/],
+    ['only spaces', { name: 'a', token: ' '.repeat(32) }, /leading or trailing whitespace/],
+  ])('refuses to start with %s', (_, entry, message) => {
+    const start = () => identity({ tokens: [entry as { name: string; token: string }] })
+    expect(start).toThrow(message)
+    expect(start).toThrow(/^admin-kit: tokenIdentity /)
+    expect(start).toThrow(expect.objectContaining({ message: expect.not.stringContaining(OPS) }))
+  })
+
+  it('hashes the configured tokens once, not on every request', async () => {
+    const digest = vi.spyOn(crypto.subtle, 'digest')
+    const provider = identity()
+    expect(digest).not.toHaveBeenCalled()
+    await provider.getUser(bearer(OPS))
+    await provider.getUser(bearer(READER))
+    // Two configured tokens, then one presented token per request.
+    expect(digest).toHaveBeenCalledTimes(4)
+    digest.mockRestore()
   })
 
   it('never puts a token in a startup error', () => {
