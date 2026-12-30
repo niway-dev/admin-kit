@@ -9,6 +9,8 @@
   "include": [
     "src/**/*",
     "tsdown.config.ts",
+    "tsdown.up.config.ts",
+    "up/**/*",
     "build/**/*",
     "../core/src/**/*",
     "../waitlist/src/**/*",

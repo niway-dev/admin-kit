@@ -48,7 +48,16 @@ export default defineConfig({
   // StyleX is compiled here, once. The JS keeps hashed class names and the
   // matching rules are written to `dist/admin.css`, so a consumer imports a
   // plain stylesheet and needs no StyleX, Babel or PostCSS setup of its own.
-  plugins: [stylexPlugin({ rootDir: root, fonts: buildFontAssets() })],
+  plugins: [
+    stylexPlugin({ rootDir: root, fonts: buildFontAssets() }),
+    {
+      // `admin-kit up` loads its server from `dist/up/`, built by
+      // `tsdown.up.config.ts`. Bundling it here would put Hono, Drizzle and
+      // `bun:sqlite` into every command of the CLI.
+      name: 'admin-kit:up-server',
+      resolveId: (id) => (id === './up/server.js' ? { id, external: true } : null),
+    },
+  ],
   hooks: {
     'build:done': () => {
       mkdirSync(join(here, 'dist'), { recursive: true })

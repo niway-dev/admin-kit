@@ -5,8 +5,9 @@ import { ADDON_IDS } from './addons'
 import { doctor } from './doctor'
 import { init } from './init'
 import { createIo } from './io'
-import { OPS_GROUPS, OPS_VALUE_OPTIONS, runOps } from './ops/run'
+import { OPS_GROUPS, OPS_VALUE_OPTIONS, redacting, runOps } from './ops/run'
 import type { Io } from './types'
+import { UP_OPTIONS, runUp, signalled } from './up/command'
 
 export type { Io } from './types'
 
@@ -18,6 +19,7 @@ Commands:
   init                Detect the framework, ORM and Better Auth config; write admin-kit.json
   add <addon>         Install an add-on (${ADDON_IDS.join(', ')}): plugins, schema, admin route
   doctor              Check versions, tables and that the admin endpoints require an admin
+  up                  Serve a throwaway admin panel and API on a SQLite file (needs Bun)
 
 Operator commands (they call the admin API of a running app):
   waitlist list [--status <s>] [--search <q>] [--limit <n>] [--offset <n>]
@@ -50,6 +52,20 @@ Operator options:
 Exit codes: 0 ok, 1 API, network or runtime error, 2 usage error.
 A decision whose hook failed exits 0: it was applied, and the output says so.
 
+Up options (run it as \`bunx --bun niway-admin-kit up\`; Ctrl+C stops it):
+  --db <path>         SQLite file, created if missing, or :memory:.
+                      Default: ./admin-kit.sqlite
+  --port <n>          Default: 4000
+  --host <addr>       Default: 127.0.0.1. Any other address also needs --allow-remote
+  --allow-remote      Accept that the token travels over plain HTTP
+  --feature <key>     Repeatable. Also mounts early access and feature flags; each
+                      key is a labs feature, off by default
+  --token <token>     Or ADMIN_KIT_TOKEN. Default: a new random token each run
+  --secret <secret>   Or ADMIN_KIT_SECRET. Signs waitlist status links. The default
+                      is new each run, so old links stop working after a restart
+\`up\` has no user directory: granting a feature to a person answers
+USER_LOOKUP_UNAVAILABLE.
+
 Every file change prints a diff and asks first. Without a terminal and
 without --yes nothing is written.
 `
@@ -61,9 +77,25 @@ export async function run(argv: readonly string[], overrides: Partial<Io> = {}):
     args: [...argv],
     allowPositionals: true,
     strict: false,
-    options: { ...OPS_VALUE_OPTIONS, cwd: { type: 'string' } },
+    options: { ...OPS_VALUE_OPTIONS, ...UP_OPTIONS, cwd: { type: 'string' } },
   })
   const [first] = words
+  if (first === 'up') {
+    const io = createIo(overrides)
+    // An error may quote an argument; the banner on stdout has to show the token.
+    const { writeError } = redacting(argv, io)
+    return runUp(
+      argv,
+      USAGE,
+      { ...io, writeError },
+      {
+        isBun: () => 'Bun' in globalThis,
+        // The built `dist/up/server.js`, kept out of this bundle.
+        load: () => import('./up/server.js'),
+        stopped: signalled,
+      },
+    )
+  }
   if (first !== undefined && Object.hasOwn(OPS_GROUPS, first)) {
     return runOps(argv, first, USAGE, createIo(overrides))
   }

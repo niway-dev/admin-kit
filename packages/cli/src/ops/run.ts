@@ -38,7 +38,7 @@ export const OPS_VALUE_OPTIONS: Record<string, { type: 'string' }> = Object.from
 )
 
 /** Removes the token from everything printed, whatever quoted it. */
-function redacting(argv: readonly string[], io: Io): Io {
+export function redacting(argv: readonly string[], io: Io): Io {
   const passed = argv.flatMap((arg, index) => {
     if (arg === '--token') return argv.slice(index + 1, index + 2)
     return arg.startsWith('--token=') ? [arg.slice('--token='.length)] : []
