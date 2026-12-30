@@ -139,12 +139,27 @@ describe('up: shutdown', () => {
   it('closes the database even when the checkpoint fails', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const close = vi.fn()
-    const exec = () => {
+    const query = () => {
       throw new Error('database is locked')
     }
-    expect(() => closeDatabase({ exec, close }, true)).not.toThrow()
+    expect(() => closeDatabase({ query, close }, true)).not.toThrow()
     expect(close).toHaveBeenCalledOnce()
     expect(log).toHaveBeenCalledWith(expect.stringContaining('database is locked'))
+    log.mockRestore()
+  })
+
+  // A checkpoint that another connection blocks does not throw.
+  it.each([
+    { busy: 1, warnings: 1 },
+    { busy: 0, warnings: 0 },
+  ])('warns $warnings time(s) for a checkpoint with busy = $busy', ({ busy, warnings }) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const close = vi.fn()
+    const query = () => ({ get: () => ({ busy, log: 4, checkpointed: 3 }) })
+    closeDatabase({ query, close }, true)
+    expect(close).toHaveBeenCalledOnce()
+    expect(log).toHaveBeenCalledTimes(warnings)
+    if (warnings) expect(log).toHaveBeenCalledWith(expect.stringContaining('another connection'))
     log.mockRestore()
   })
 

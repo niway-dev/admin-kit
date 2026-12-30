@@ -17,15 +17,24 @@ export function isLoopbackHostHeader(header: string | null): boolean {
   return name !== null && isLoopback(name[1] ?? name[2]!)
 }
 
-/** Closes the database. A checkpoint that fails is reported, and the close still happens. */
-export function closeDatabase(db: { exec(sql: string): void; close(): void }, onFile: boolean) {
+type CheckpointedDatabase = { query(sql: string): { get(): unknown }; close(): void }
+
+const keepWal = (reason: string) =>
+  console.error(
+    `admin-kit: the write-ahead log was not folded back; keep the -wal file with the database: ${reason}`,
+  )
+
+/** Closes the database. A checkpoint that does not complete is reported, and the close still happens. */
+export function closeDatabase(db: CheckpointedDatabase, onFile: boolean) {
   try {
-    // Folds the write-ahead log back in, so the file alone holds the data.
-    if (onFile) db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    if (onFile) {
+      // Folds the write-ahead log back in, so the file alone holds the data.
+      // Another connection can block it, which the row says instead of throwing.
+      const { busy } = db.query('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy: number }
+      if (busy) keepWal('another connection is using it')
+    }
   } catch (error) {
-    console.error(
-      `admin-kit: the write-ahead log was not folded back; keep the -wal file with the database: ${(error as Error).message}`,
-    )
+    keepWal((error as Error).message)
   } finally {
     db.close()
   }
