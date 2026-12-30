@@ -100,7 +100,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && tsdown -c tsdown.up.config.ts",
     "check-types": "tsc --noEmit -p ."
   },
   "dependencies": {
