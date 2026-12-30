@@ -1,3 +1,4 @@
+import { timingSafeEqualBytes } from './bytes'
 import { roleAdminCheck, type HostUser, type Logger } from './host'
 
 /**
@@ -444,12 +445,4 @@ function hexToBytes(hex: string): Uint8Array {
   for (let i = 0; i < bytes.length; i += 1)
     bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
   return bytes
-}
-
-/** Compares two byte arrays in time that depends only on their length. */
-function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i += 1) diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
-  return diff === 0
 }
