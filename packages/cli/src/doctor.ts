@@ -64,6 +64,17 @@ function satisfiesCaret(version: string, range: string): boolean | null {
   return have[1]! > want[1]! || (have[1] === want[1] && have[2]! >= want[2]!)
 }
 
+/**
+ * Why `tokenIdentity` would refuse the variable, if it would. Not trimmed: the
+ * server reads it as it is, although the CLI trims what it sends.
+ */
+function tokenProblem(token: string | undefined): string | null {
+  if (!token) return null
+  if (token !== token.trim()) return 'has leading or trailing whitespace'
+  if (token.length < 32) return 'is shorter than 32 characters'
+  return null
+}
+
 export async function runChecks(io: Io, url: string | undefined): Promise<Check[]> {
   const checks: Check[] = []
   const config = readConfig(io.cwd)
@@ -124,13 +135,12 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
     }
   }
 
-  // `tokenIdentity` refuses to start with a shorter one.
-  const token = io.env.ADMIN_KIT_TOKEN?.trim()
-  if (token && token.length < 32) {
+  const token = tokenProblem(io.env.ADMIN_KIT_TOKEN)
+  if (token) {
     checks.push({
       status: 'warn',
       name: 'ADMIN_KIT_TOKEN',
-      detail: 'shorter than 32 characters, so no server accepts it',
+      detail: `${token}; a server configured with it refuses to start, so requests to it fail`,
     })
   }
 

@@ -28,7 +28,6 @@ import type {
   CaptchaPort,
   EmailPort,
   IdentityPort,
-  IdentityUserRef,
   KitRuntime,
   ModelDefinition,
   RouteDefinition,
@@ -49,19 +48,11 @@ export * from './better-auth-host'
 export const betterAuthIdentity: IdentityPort<BetterAuthCtx> = {
   id: 'better-auth',
   getUser: (ctx, options) => betterAuthHost.getUser(ctx, options),
-  // The host's queries (so the list limit matches), answered in the shape this
-  // port always had: id, email and name.
-  findUserById: async (ctx, id) => plainRef(await betterAuthHost.findUserById!(ctx, id)),
-  findUserByEmail: async (ctx, email) =>
-    plainRef(await betterAuthHost.findUserByEmail!(ctx, email)),
-  findUsersByIds: async (ctx, ids) =>
-    (await betterAuthHost.findUsersByIds!(ctx, ids)).map((ref) => plainRef(ref)!),
-  searchUsers: async (ctx, query, limit) =>
-    (await betterAuthHost.searchUsers!(ctx, query, limit)).map((ref) => plainRef(ref)!),
-}
-
-function plainRef(ref: IdentityUserRef | null): IdentityUserRef | null {
-  return ref ? { id: ref.id, email: ref.email, name: ref.name } : null
+  // The host's queries, so a lookup answers the same with or without an identity.
+  findUserById: (ctx, id) => betterAuthHost.findUserById!(ctx, id),
+  findUserByEmail: (ctx, email) => betterAuthHost.findUserByEmail!(ctx, email),
+  findUsersByIds: (ctx, ids) => betterAuthHost.findUsersByIds!(ctx, ids),
+  searchUsers: (ctx, query, limit) => betterAuthHost.searchUsers!(ctx, query, limit),
 }
 
 /** Better Auth's database adapter as a store port. @experimental */

@@ -76,3 +76,10 @@ describe('waitlist() with a token identity', () => {
     expect(approved.status).toBe(200)
   })
 })
+
+describe('a machine token is not a signed-in person (waitlist)', () => {
+  it('is asked to sign in on /waitlist/status, like a caller with no session', async () => {
+    const { get } = await setup()
+    expect((await get('/waitlist/status', bearerOf(OPS))).status).toBe(401)
+  })
+})

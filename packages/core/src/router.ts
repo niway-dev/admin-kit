@@ -28,7 +28,8 @@ const DEFAULT_CAPTCHA_FIELD = 'captchaToken'
  * 1. Rate limit, when the runtime has a limiter and the route a limit (429).
  * 2. Captcha, when the route asks for it and the runtime has a provider (400 / 403).
  * 3. Auth: `admin` runs the admin check or policy chain (401 / 403), `user`
- *    needs a caller (401), `optional-user` resolves one, `public` skips it.
+ *    needs a person (401), `optional-user` resolves one, `public` skips it.
+ *    A `machine` caller is not a person on either user kind.
  * 4. Input validation with the route's Standard Schema (400).
  * 5. The handler.
  *
@@ -109,11 +110,13 @@ export async function executeRoute<Ctx, Input, Output>(
       ctx,
       runtime.admin,
     )
-  } else if (route.auth === 'user') {
-    user = await runtime.identity.getUser(ctx)
-    if (!user) throw new KitError('UNAUTHORIZED', 'UNAUTHORIZED', 'Sign in to continue')
-  } else if (route.auth === 'optional-user') {
-    user = await runtime.identity.getUser(ctx)
+  } else if (route.auth === 'user' || route.auth === 'optional-user') {
+    const caller = await runtime.identity.getUser(ctx)
+    // A machine token must not create rows or fire hooks as an end user.
+    user = caller?.machine ? null : caller
+    if (!user && route.auth === 'user') {
+      throw new KitError('UNAUTHORIZED', 'UNAUTHORIZED', 'Sign in to continue')
+    }
   }
 
   const parsed =

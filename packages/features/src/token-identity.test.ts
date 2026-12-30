@@ -2,7 +2,7 @@ import { composeIdentity } from '@admin-kit/core'
 import { betterAuthIdentity, type BetterAuthCtx } from '@admin-kit/core/adapters/better-auth'
 import { tokenIdentity } from '@admin-kit/core/adapters/token'
 import { bearer } from 'better-auth/plugins'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { features } from './plugin'
 import { createHarness } from './test-harness'
 
@@ -89,5 +89,42 @@ describe('features() with a token identity', () => {
     const sessionToken = signedUp.get('set-auth-token')!
     expect((await get('/features/list', bearerOf(sessionToken))).status).toBe(200)
     expect((await get('/features/list', bearerOf('x'.repeat(40)))).status).toBe(401)
+  })
+})
+
+describe('a machine token is not a signed-in person (features)', () => {
+  it('is anonymous on /features/me and refused on the user routes', async () => {
+    const onOptIn = vi.fn()
+    const h = await createHarness(
+      features({
+        registry: { 'new-editor': { default: false, labs: true } },
+        identity,
+        hooks: { onOptIn },
+      }),
+    )
+    // As on a database that does not enforce foreign keys, where rows would be written.
+    h.sqlite.exec('PRAGMA foreign_keys = OFF')
+    const get = (path: string) =>
+      h.auth.handler(new Request(`${h.ORIGIN}/api/auth${path}`, { headers: bearerOf(OPS) }))
+    const targeted = { key: 'new-editor', mode: 'targeted', optInAllowed: true }
+    expect((await h.post('/features/set-state', targeted, bearerOf(OPS))).status).toBe(200)
+    // A grant row under the token's id: an anonymous caller does not see it.
+    h.sqlite.exec(
+      'INSERT INTO featureGrant (id, userId, key, source, createdAt) ' +
+        "VALUES ('g1', 'token:ops-agent', 'new-editor', 'granted', 0)",
+    )
+
+    const mine = await get('/features/me')
+    expect(mine.status).toBe(200)
+    expect(await mine.json()).toMatchObject({ flags: { 'new-editor': false } })
+    expect((await get('/features/labs')).status).toBe(401)
+    const optIn = await h.post(
+      '/features/opt-in',
+      { key: 'new-editor', enabled: true },
+      bearerOf(OPS),
+    )
+    expect(optIn.status).toBe(401)
+    expect(h.sqlite.prepare('SELECT COUNT(*) AS n FROM featureGrant').get()).toMatchObject({ n: 1 })
+    expect(onOptIn).not.toHaveBeenCalled()
   })
 })
