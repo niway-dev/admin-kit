@@ -135,14 +135,20 @@
       "name": "@admin-kit/cli",
       "version": "0.0.0",
       "dependencies": {
+        "@admin-kit/core": "workspace:*",
+        "@admin-kit/early-access": "workspace:*",
+        "@admin-kit/features": "workspace:*",
+        "@admin-kit/waitlist": "workspace:*",
         "diff": "^8.0.4",
         "magicast": "^0.6.0",
       },
       "devDependencies": {
-        "@admin-kit/waitlist": "workspace:*",
+        "@libsql/client": "catalog:",
         "@types/node": "^26.6.12",
         "auth": "^1.7.32",
         "better-auth": "catalog:",
+        "drizzle-orm": "catalog:",
+        "hono": "catalog:",
       },
     },
     "packages/config": {

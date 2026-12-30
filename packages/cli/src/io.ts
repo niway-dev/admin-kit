@@ -8,6 +8,9 @@ export function createIo(overrides: Partial<Io> = {}): Io {
     cwd: process.cwd(),
     yes: false,
     write,
+    writeError: (text) => console.error(text),
+    env: process.env,
+    apiFetch: (url, init) => fetch(url, init),
     async confirm(question) {
       if (!process.stdin.isTTY) {
         write(`${question} no (not a terminal; pass --yes to apply)`)

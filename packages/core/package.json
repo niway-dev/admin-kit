@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./in-batches": "./src/in-batches.ts",
     "./adapters/better-auth": "./src/adapters/better-auth.ts",
     "./adapters/cloudflare-access": "./src/adapters/cloudflare-access.ts",
     "./adapters/drizzle": "./src/adapters/drizzle.ts",

@@ -35,6 +35,12 @@ export type Io = {
   /** `--yes`: apply every change without asking. Diffs are still printed. */
   yes: boolean
   write(text: string): void
+  /** Errors of the operator commands and usage errors go here (stderr), so stdout stays parseable. */
+  writeError(text: string): void
+  /** Environment variables the operator commands read (`ADMIN_KIT_*`). */
+  env: Readonly<Record<string, string | undefined>>
+  /** The HTTP transport of the operator commands. */
+  apiFetch(url: string, init?: RequestInit): Promise<Response>
   /** Asks a yes/no question. Without a terminal it answers no. */
   confirm(question: string): Promise<boolean>
   exec(command: string, args: string[], cwd: string): Promise<ExecResult>

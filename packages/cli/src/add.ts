@@ -189,8 +189,8 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
 export async function add(io: Io, addonId: string | undefined): Promise<number> {
   const addon = getAddon(addonId)
   if (!addon) {
-    io.write(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
-    return 1
+    io.writeError(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
+    return 2
   }
   const config = readConfig(io.cwd)
   if (!config) {

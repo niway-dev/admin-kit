@@ -24,7 +24,7 @@ describe('add-on lookup', () => {
     expect(getAddon('__proto__')).toBeUndefined()
     expect(getAddon('toString')).toBeUndefined()
     const io = fakeIo(tanstackDrizzleApp())
-    expect(await run(['add', 'constructor'], io)).toBe(1)
+    expect(await run(['add', 'constructor'], io)).toBe(2)
     expect(text(io)).toContain('Usage: admin-kit add')
   })
 })

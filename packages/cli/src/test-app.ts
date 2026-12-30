@@ -97,6 +97,9 @@ export function fakeIo(root: string, overrides: Partial<Io> = {}): FakeIo {
     output,
     calls,
     write: (text) => void output.push(text),
+    writeError: (text) => void output.push(text),
+    env: {},
+    apiFetch: async () => new Response(null, { status: 404 }),
     confirm: async () => false,
     fetch: async () => ({ status: 401 }),
     async exec(command, args): Promise<ExecResult> {

@@ -5,6 +5,7 @@ import { ADDON_IDS } from './addons'
 import { doctor } from './doctor'
 import { init } from './init'
 import { createIo } from './io'
+import { OPS_GROUPS, OPS_VALUE_OPTIONS, runOps } from './ops/run'
 import type { Io } from './types'
 
 export type { Io } from './types'
@@ -18,11 +19,36 @@ Commands:
   add <addon>         Install an add-on (${ADDON_IDS.join(', ')}): plugins, schema, admin route
   doctor              Check versions, tables and that the admin endpoints require an admin
 
-Options:
+Operator commands (they call the admin API of a running app):
+  waitlist list [--status <s>] [--search <q>] [--limit <n>] [--offset <n>]
+  waitlist stats
+  waitlist approve <id...> | reject <id...>
+  early-access list [--feature <f>] [--status <s>] [--limit <n>] [--offset <n>]
+  early-access stats
+  early-access approve <id...> | reject <id...> | revoke <id...>
+  features list
+  features stats
+  features set <key> --mode <on|off|targeted> [--opt-in | --no-opt-in]
+  features grants <key> [--limit <n>] [--offset <n>]
+  features grant <key> (--user <id> | --email <e>)
+  features revoke <key> <userId>
+
+Setup options:
   -y, --yes           Apply every change without asking (diffs are still printed)
   --cwd <dir>         Run in another directory (default: the current one)
   --url <origin>      doctor: probe a running server, e.g. http://localhost:3000
   -h, --help          Show this message
+
+Operator options:
+  --url <origin>      The app (or ADMIN_KIT_URL). Required
+  --base-path <path>  Where the kit is mounted (or ADMIN_KIT_BASE_PATH). Default:
+                      /api/auth (Better Auth); the Hono adapter uses /api/admin-kit
+  --token <token>     Bearer token (or ADMIN_KIT_TOKEN). Prefer the variable: an
+                      argument shows in \`ps\` and in your shell history
+  --json              Print one JSON document on stdout; errors are JSON on stderr
+
+Exit codes: 0 ok, 1 API, network or runtime error, 2 usage error.
+A decision whose hook failed exits 0: it was applied, and the output says so.
 
 Every file change prints a diff and asks first. Without a terminal and
 without --yes nothing is written.
@@ -30,6 +56,22 @@ without --yes nothing is written.
 
 /** Runs the CLI and returns the process exit code. `overrides` replace the real terminal and process access (tests). */
 export async function run(argv: readonly string[], overrides: Partial<Io> = {}): Promise<number> {
+  // Operator commands have their own flags, so find the command before parsing them.
+  const { positionals: words } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    strict: false,
+    options: { ...OPS_VALUE_OPTIONS, cwd: { type: 'string' } },
+  })
+  const [first] = words
+  if (first !== undefined && Object.hasOwn(OPS_GROUPS, first)) {
+    return runOps(argv, first, USAGE, createIo(overrides))
+  }
+  return runSetup(argv, overrides)
+}
+
+/** `init`, `add` and `doctor`: they read and edit the app in `--cwd`. */
+async function runSetup(argv: readonly string[], overrides: Partial<Io>): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({
@@ -44,8 +86,8 @@ export async function run(argv: readonly string[], overrides: Partial<Io> = {}):
     })
   } catch (error) {
     const io = createIo(overrides)
-    io.write(`${(error as Error).message}\n\n${USAGE}`)
-    return 1
+    io.writeError(`${(error as Error).message}\n\n${USAGE}`)
+    return 2
   }
 
   const { values, positionals } = parsed
@@ -69,12 +111,12 @@ export async function run(argv: readonly string[], overrides: Partial<Io> = {}):
       case 'doctor':
         return await doctor(io, values.url)
       default:
-        io.write(`Unknown command: ${command}\n\n${USAGE}`)
-        return 1
+        io.writeError(`Unknown command: ${command}\n\n${USAGE}`)
+        return 2
     }
   } catch (error) {
     // An unsafe path or an invalid config: say so and exit, with nothing half-written.
-    io.write(`admin-kit: ${(error as Error).message}`)
+    io.writeError(`admin-kit: ${(error as Error).message}`)
     return 1
   }
 }
