@@ -68,6 +68,10 @@
       "types": "./dist/adapters-hono.d.ts",
       "default": "./dist/adapters-hono.js"
     },
+    "./adapters/token": {
+      "types": "./dist/adapters-token.d.ts",
+      "default": "./dist/adapters-token.js"
+    },
     "./providers/captcha": {
       "types": "./dist/providers-captcha.d.ts",
       "default": "./dist/providers-captcha.js"

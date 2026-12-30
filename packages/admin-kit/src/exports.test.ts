@@ -79,6 +79,7 @@ describe('published package exports', () => {
       './adapters/cloudflare-access',
       './adapters/drizzle',
       './adapters/hono',
+      './adapters/token',
       './providers/captcha',
       './providers/email',
       './react',

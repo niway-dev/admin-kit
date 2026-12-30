@@ -22,6 +22,7 @@ export default defineConfig({
     'src/adapters-cloudflare-access.ts',
     'src/adapters-drizzle.ts',
     'src/adapters-hono.ts',
+    'src/adapters-token.ts',
     'src/providers-captcha.ts',
     'src/providers-email.ts',
     'src/react.ts',
