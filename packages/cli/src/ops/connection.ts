@@ -10,8 +10,13 @@ export const TIMEOUT_MS = 15_000
 
 export type ConnectionFlags = { url?: string; 'base-path'?: string; token?: string }
 
-/** The client of one command. Throws `UsageError` for a missing or unusable setting. */
-export function connect(flags: ConnectionFlags, io: Io): HttpClient {
+const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
+
+/**
+ * The client of one command. Throws `UsageError` for a missing or unusable
+ * setting. With `warn`, a token about to travel in clear text is reported.
+ */
+export function connect(flags: ConnectionFlags, io: Io, { warn = false } = {}): HttpClient {
   const url = flags.url || io.env.ADMIN_KIT_URL
   if (!url) throw new UsageError('pass --url <origin> or set ADMIN_KIT_URL')
   const origin = url.replace(/\/+$/, '')
@@ -19,6 +24,11 @@ export function connect(flags: ConnectionFlags, io: Io): HttpClient {
   const parsed = URL.canParse(origin) ? new URL(origin) : null
   if (!parsed || !/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) {
     throw new UsageError('the URL must be http(s), without a user or password')
+  }
+  // Checked on the text: a bare `?` or `#` leaves `search` and `hash` empty, and
+  // would still swallow the route path.
+  if (/[?#]/.test(origin)) {
+    throw new UsageError('the URL takes no query string or fragment')
   }
 
   const path = flags['base-path'] ?? (io.env.ADMIN_KIT_BASE_PATH || DEFAULT_BASE_PATH)
@@ -29,6 +39,11 @@ export function connect(flags: ConnectionFlags, io: Io): HttpClient {
   // A header cannot carry these, and the runtime's error would quote the value.
   if (token && !/^[\x21-\x7e]+$/.test(token)) {
     throw new UsageError('the token has spaces or characters an HTTP header cannot carry')
+  }
+
+  // Not refused: a private network such as Tailscale encrypts below HTTP.
+  if (warn && token && parsed.protocol === 'http:' && !LOOPBACK.test(parsed.hostname)) {
+    io.writeError('admin-kit: warning: the token is sent unencrypted over http')
   }
 
   let status = 0

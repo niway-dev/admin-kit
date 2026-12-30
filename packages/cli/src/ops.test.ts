@@ -176,7 +176,8 @@ describe('waitlist commands', () => {
     ])
 
     const again = await cli(`waitlist approve ${ids[0]} ${ids[1]}`)
-    expect(again.out).toContain('approved')
+    // Only a pending entry can be approved.
+    expect(again.out).toBe(`approved 0, skipped 2 (${ids[0]} is rejected, ${ids[1]} is rejected)`)
   })
 
   it('reports what was applied when a later batch fails', async () => {
@@ -302,6 +303,58 @@ describe('tokens and errors', () => {
     expect(broken.err).not.toContain('two words')
   })
 
+  it('redacts a token that JSON escapes', async () => {
+    const { cli } = await setup()
+    const token = 'quote"and\\backslash\\-0123456789abcdef\\'
+    const echo: Partial<Io> = {
+      apiFetch: async (_, init) => {
+        const { authorization } = init!.headers as Record<string, string>
+        return Response.json({ code: 'ECHO', message: authorization }, { status: 400 })
+      },
+    }
+    for (const line of ['waitlist list', 'waitlist list --json']) {
+      const { err } = await cli(line, token, echo)
+      expect(err).not.toContain('backslash')
+      expect(err).toContain('Bearer [redacted]')
+    }
+    const json = await cli('waitlist list --json', token, echo)
+    expect(json.error()).toMatchObject({ message: 'Bearer [redacted]' })
+    const data = await cli('waitlist stats --json', token, {
+      apiFetch: async () => Response.json({ echoed: token }),
+    })
+    expect(data.data()).toEqual({ echoed: '[redacted]' })
+  })
+
+  it('warns when the token travels unencrypted, except to this machine or with --json', async () => {
+    const { cli } = await setup()
+    const at = (url: string, line = 'waitlist stats', token: string | null = OPS) =>
+      cli(`${line} --url ${url}`, token)
+    const remote = await at('http://kit.test')
+    expect(remote).toMatchObject({
+      code: 0,
+      err: 'admin-kit: warning: the token is sent unencrypted over http',
+    })
+    for (const url of [
+      'http://localhost:3000',
+      'http://app.localhost',
+      'http://127.0.0.1:3000',
+      'http://[::1]:3000',
+      'https://kit.test',
+    ]) {
+      expect((await at(url)).err, url).toBe('')
+    }
+    expect((await at('http://127.0.0.1.example.com')).err).toContain('unencrypted')
+    expect((await at('http://kit.test', 'waitlist stats --json')).err).toBe('')
+    expect((await at('http://kit.test', 'waitlist stats', null)).err).not.toContain('unencrypted')
+  })
+
+  it('reads --json after -- as an argument', async () => {
+    const { cli } = await setup()
+    const result = await cli('waitlist approve -- --json')
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('admin-kit: Entry not found')
+  })
+
   it('takes flags over the environment', async () => {
     const { cli } = await setup()
     const listed = await cli(
@@ -361,7 +414,15 @@ describe('tokens and errors', () => {
       expect((await cli(line)).code, line).toBe(2)
     }
     expect((await cli('waitlist nope --json')).error()).toMatchObject({ code: 'USAGE' })
-    for (const url of ['', 'not a url', 'ftp://kit.test', 'http://user:secret@kit.test']) {
+    for (const url of [
+      '',
+      'not a url',
+      'ftp://kit.test',
+      'http://user:secret@kit.test',
+      'http://kit.test?key=secret',
+      'http://kit.test/?',
+      'http://kit.test#secret',
+    ]) {
       const result = await cli('waitlist list', OPS, { env: { ADMIN_KIT_URL: url } })
       expect(result.code, url).toBe(2)
       expect(result.err).not.toContain('secret')

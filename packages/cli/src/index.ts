@@ -48,6 +48,7 @@ Operator options:
   --json              Print one JSON document on stdout; errors are JSON on stderr
 
 Exit codes: 0 ok, 1 API, network or runtime error, 2 usage error.
+A decision whose hook failed exits 0: it was applied, and the output says so.
 
 Every file change prints a diff and asks first. Without a terminal and
 without --yes nothing is written.
@@ -115,7 +116,7 @@ async function runSetup(argv: readonly string[], overrides: Partial<Io>): Promis
     }
   } catch (error) {
     // An unsafe path or an invalid config: say so and exit, with nothing half-written.
-    io.write(`admin-kit: ${(error as Error).message}`)
+    io.writeError(`admin-kit: ${(error as Error).message}`)
     return 1
   }
 }

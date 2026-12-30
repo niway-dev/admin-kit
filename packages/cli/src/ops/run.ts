@@ -47,6 +47,9 @@ function redacting(argv: readonly string[], io: Io): Io {
     .map((value) => value.trim())
     // Shorter than any accepted token, and short enough to match ordinary words.
     .filter((value) => value.length >= 8)
+    // JSON output escapes `"` and `\`. The escaped form goes first: the raw one
+    // can be part of it.
+    .flatMap((value) => [JSON.stringify(value).slice(1, -1), value])
   const redact = (line: string) =>
     secrets.reduce((out, secret) => out.replaceAll(secret, '[redacted]'), line)
   return {
@@ -65,7 +68,9 @@ export async function runOps(
 ): Promise<number> {
   const io = redacting(argv, rawIo)
   // Known before parsing, so a usage error is already in the asked format.
-  const json = argv.includes('--json')
+  // After `--`, `--json` is an argument, not the flag.
+  const end = argv.indexOf('--')
+  const json = argv.slice(0, end === -1 ? argv.length : end).includes('--json')
   const group = OPS_GROUPS[groupName]!
   const names = Object.keys(group).join(', ')
   try {
@@ -104,7 +109,7 @@ export async function runOps(
     }
 
     const call = command.prepare(args, parsed.values as Flags)
-    const outcome = await call(connect(parsed.values as ConnectionFlags, io))
+    const outcome = await call(connect(parsed.values as ConnectionFlags, io, { warn: !json }))
     if (json) {
       if (outcome.data !== null) io.write(JSON.stringify(outcome.data))
     } else if (outcome.lines.length > 0) {
