@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -74,8 +74,19 @@ describe('admin-kit up on Bun', () => {
 
       child.kill('SIGINT')
       expect(await exited).toBe(0)
-      // The write-ahead log is folded back: the database file alone holds the data.
-      expect(existsSync(`${db}-wal`)).toBe(false)
+      // The write-ahead log is folded back. Bun before 1.5 leaves the emptied
+      // file behind when a prepared statement is still alive at close().
+      expect(existsSync(`${db}-wal`) ? statSync(`${db}-wal`).size : 0).toBe(0)
+      // So the database file alone, copied away from its siblings, holds the data.
+      const copy = join(dir, 'copy.sqlite')
+      copyFileSync(db, copy)
+      const query = `
+        const { Database } = require('bun:sqlite')
+        const db = new Database(process.argv[1])
+        console.log(JSON.stringify(db.query('select email, status from waitlistEntry').all()))`
+      expect(JSON.parse(execFileSync('bun', ['-e', query, copy], { encoding: 'utf8' }))).toEqual([
+        { email: 'ada@example.com', status: 'approved' },
+      ])
     } finally {
       child.kill('SIGKILL')
       rmSync(dir, { recursive: true, force: true })
