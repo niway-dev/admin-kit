@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.0](https://github.com/niway-dev/admin-kit/compare/v1.2.0...v1.3.0) (2026-12-31)
+
+
+### Features
+
+* accept the operator token on Better Auth hosts ([#88](https://github.com/niway-dev/admin-kit/issues/88)) ([34d6e42](https://github.com/niway-dev/admin-kit/commit/34d6e42b6a25fc2840946cf6fa3be0114ca693d0))
+* add tokenIdentity, a named bearer-token identity ([#84](https://github.com/niway-dev/admin-kit/issues/84)) ([25594ef](https://github.com/niway-dev/admin-kit/commit/25594efddaf14f0b8523a9f478a8b0db0456e44b))
+* admin-kit up, a throwaway admin server on SQLite ([#87](https://github.com/niway-dev/admin-kit/issues/87)) ([a8daacb](https://github.com/niway-dev/admin-kit/commit/a8daacb1ba074094c402eddee9129bafe8fd9022))
+* operator commands in the CLI ([#85](https://github.com/niway-dev/admin-kit/issues/85)) ([cd64a6f](https://github.com/niway-dev/admin-kit/commit/cd64a6f71c17068b11732a38fa8c8ba29e77a687))
+
 ## [1.2.0](https://github.com/niway-dev/admin-kit/compare/v1.1.1...v1.2.0) (2026-12-29)
 
 
