@@ -28,26 +28,26 @@ In a separate service, each side keeps its own data and asks the other for the r
 - **The kit owns its own records:** flag modes, grants and waitlist entries.
 - **Your app owns every decision it cannot work without.** Sign-up must not wait for the kit. When an operator approves someone, the kit tells your app, and your app checks its own list.
 
-| Add-on                           | As a separate service                                                                                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`features`](/features/)         | Works. Your app reads the flags and falls back to its defaults when the kit does not answer                                                                        |
-| [`waitlist`](/waitlist/)         | Works, if an approval is pushed to your app. Entries stay `approved`: the kit does not see the sign-up, so nothing marks them `completed`                          |
-| [`early-access`](/early-access/) | Needs more: its request button calls the kit as the signed-in user, so you must write an [identity](/providers/#the-seven-ports) that verifies your app's sessions |
+| Add-on                           | As a separate service                                                                                                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`features`](/features/)         | Works. Your app reads the flags and falls back to its defaults when the kit does not answer. [Labs](/features/#the-labs-flow) flags do not: people turn those on as the signed-in user, which needs the same identity as early access |
+| [`waitlist`](/waitlist/)         | Works, if an approval is pushed to your app. Entries stay `approved`: the kit does not see the sign-up, so nothing marks them `completed`                                                                                             |
+| [`early-access`](/early-access/) | Needs more: its request button calls the kit as the signed-in user, so you must write an [identity](/providers/#the-seven-ports) that verifies your app's sessions                                                                    |
 
 ## Build it
 
-This adds to the [Worker recipe](/providers/#a-cloudflare-worker-with-hono-d1-and-access), which covers the database, Cloudflare Access, captcha and rate limits. Everything here is **experimental** until 1.0, like the ports it uses, and needs `niway-admin-kit` 1.3 or later.
+This adds to the [Worker recipe](/providers/#a-cloudflare-worker-with-hono-d1-and-access), which covers the database, Cloudflare Access, captcha and rate limits. It needs `niway-admin-kit` 1.3 or later, the first version with `adapters/token`. The ports it uses are **experimental**: their shapes may change in a minor release.
 
 ### 1. Routes your app exposes
 
-Four `POST` routes, over HTTPS, that refuse any request without `Authorization: Bearer <KIT_SHARED_SECRET>`. The paths are yours to choose; the kit does not call them, your code in step 2 does.
+Four `POST` routes, over HTTPS, that answer JSON and refuse any request without `Authorization: Bearer <KIT_SHARED_SECRET>`. The paths are yours to choose; the kit does not call them, your code in step 2 does.
 
-| Route                      | Body               | Answer                                             |
-| -------------------------- | ------------------ | -------------------------------------------------- |
-| `/kit/users/find-by-email` | `{ email }`        | `{ user }`, or `{ user: null }`                    |
-| `/kit/users/find-by-ids`   | `{ ids }`          | `{ users }`, leaving out the ids it does not know  |
-| `/kit/users/search`        | `{ query, limit }` | `{ users }` whose email or name contains the query |
-| `/kit/signups/allow`       | `{ email }`        | Any 2xx. Calling it twice must be the same as once |
+| Route                      | Body               | Answer                                                                       |
+| -------------------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `/kit/users/find-by-email` | `{ email }`        | `{ user }`, or `{ user: null }`                                              |
+| `/kit/users/find-by-ids`   | `{ ids }`          | `{ users }`, leaving out the ids it does not know                            |
+| `/kit/users/search`        | `{ query, limit }` | `{ users }` whose email or name contains the query                           |
+| `/kit/signups/allow`       | `{ email }`        | `{}`, once that email may sign up. Calling it twice must be the same as once |
 
 A user is `{ id, email, name }` and nothing else. On Convex these are [HTTP actions](https://docs.convex.dev/functions/http-actions), served from your deployment's `.convex.site` address.
 

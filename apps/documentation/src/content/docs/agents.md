@@ -83,7 +83,7 @@ bunx niway-admin-kit doctor --url http://localhost:3000
 
 It is done when all of these are true:
 
-- `doctor` exits 0. It proves the wiring, the migration files and that the admin endpoints reject visitors. It does not open the database.
+- `doctor` exits 0. It proves the wiring, the migration files and that the admin endpoints reject visitors. It does not open the database. It does not cover [a separate service](/where-data-lives/#before-you-ship), which has its own list.
 - Joining the waitlist with a test email shows a `pending` entry in `/admin`.
 - Approving that entry works, and any `onApprove` hook ran.
 - Someone who is not an admin cannot use `/admin`.

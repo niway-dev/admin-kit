@@ -164,6 +164,12 @@ describe('the kit as a separate service, on its own database', () => {
     expect((await flagsFor('user_2')).body).toEqual({ flags: { 'new-editor': false } })
     expect((await flagsFor()).body).toEqual({ flags: { 'new-editor': false } })
 
+    // The panel grants by the id of the person picked from the search.
+    const byId = await operator.features.grant({ key: 'new-editor', userId: 'user_2' })
+    expect(byId.error).toBeNull()
+    expect((await flagsFor('user_2')).body).toEqual({ flags: { 'new-editor': true } })
+    await operator.features.revoke('new-editor', 'user_2')
+
     // Only the account id is stored here, never the person.
     const rows = await client.execute('select * from "featureGrant"')
     expect(rows.rows).toHaveLength(1)
