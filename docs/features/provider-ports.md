@@ -1,7 +1,7 @@
 ---
 title: Provider ports
 description: The swappable providers (identity, store, schema, transport, email, captcha, rate limit) the add-ons run on, the shared route runner, and how Better Auth plugs in as one adapter.
-lastVerified: 2026-12-20
+lastVerified: 2026-12-31
 paths:
   - packages/core/src/ports.ts
   - packages/core/src/router.ts
@@ -17,6 +17,7 @@ paths:
   - packages/core/src/providers/email/
   - packages/core/src/providers/captcha/
   - packages/ui/src/components/waitlist-form.tsx
+  - packages/admin-kit/src/separate-service.test.ts
 ---
 
 ## What it does
@@ -207,6 +208,18 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   version allows one minor, which would make hosts on 0.44 fail peer resolution even when they
   never import the Drizzle adapter. The range covers exactly what is tested: the lowest-peers job
   pins 0.44.0 and the lockfile runs 0.45. Widen it when a new minor passes the suite.
+
+- **Two places to run, and no adapter per database.** The kit's tables live in the host's database
+  (the default), or the kit runs as a separate service on its own database and talks to the app over
+  HTTP. The app keeps the accounts and whatever it cannot work without (who may sign up); the kit
+  looks people up through the identity port and pushes approvals from `onApprove`. The guide is
+  `apps/documentation/src/content/docs/where-data-lives.md`, tested by
+  `packages/admin-kit/src/separate-service.test.ts`. The lookups, the flags route and the push are
+  host code: the kit ships no helper for them.
+  _Rejected:_ Convex and Firebase store adapters: each needs its own compare-and-set, schema and
+  test suite, while one HTTP contract serves every backend.
+  _Reopen when:_ hosts turn the kit down because of the second deploy, or two hosts repeat the same
+  HTTP code closely enough to ship it.
 
 ## Gotchas
 

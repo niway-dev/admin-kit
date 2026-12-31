@@ -18,6 +18,8 @@ bunx niway-admin-kit add waitlist --yes
 bunx niway-admin-kit doctor
 ```
 
+**On Convex, Firebase or another backend?** Run the kit next to your app as a separate service: https://admin-kit.niway.dev/where-data-lives/.
+
 **Coding agents:** follow https://admin-kit.niway.dev/agents/ before editing. The whole documentation as plain text is at https://admin-kit.niway.dev/llms-full.txt.
 
 ## Operate from the terminal

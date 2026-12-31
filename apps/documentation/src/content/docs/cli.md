@@ -28,7 +28,7 @@ Run it as `niway-admin-kit`, the package name. The installed command is also cal
 | ORM         | Drizzle, Prisma, Kysely                    |
 | Auth config | The file that calls `betterAuth(...)`      |
 
-Hono has no React route, so `add` prints the panel snippet for you to place. Convex and Firebase hosts are not supported.
+Hono has no React route, so `add` prints the panel snippet for you to place. The CLI does not set up an app on Convex or Firebase: run the kit next to it as [a separate service](/where-data-lives/).
 
 ## `init`
 

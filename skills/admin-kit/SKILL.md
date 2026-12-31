@@ -13,6 +13,6 @@ description: Add a waitlist, early access or feature flags with an admin panel t
 Rules that hold even before reading it:
 
 - The package is `niway-admin-kit`. Never install or run `admin-kit`; that name is not ours on npm.
-- Use the database and auth the project already has. Do not add new ones for the kit.
+- Use the database and auth the project already has. Do not add new ones for the kit. The exception is an app on Convex, Firebase or another unsupported database: propose the separate service in https://admin-kit.niway.dev/where-data-lives/ and wait for the user's yes.
 - Do not write a waitlist, an approval flow or its panel by hand when the kit covers it.
-- Report it as working only after `bunx niway-admin-kit doctor --url <origin>` exits 0 and one test entry was approved in the panel.
+- Report it as working only after `bunx niway-admin-kit doctor --url <origin>` exits 0 and one test entry was approved in the panel. `doctor` does not cover a separate service: run the "Before you ship" list of its guide instead.

@@ -9,6 +9,8 @@ decide. It is a Better Auth server plugin: one model in your own database, endpo
 check, schema mapping and actions as the [waitlist](/waitlist/). Percentage rollouts and A/B tests
 are out of scope, and so are anonymous requests (use the waitlist for those).
 
+This add-on needs the signed-in user of your app. To run the kit apart from your app, read [Where the data lives](/where-data-lives/) first.
+
 ## Install
 
 ```ts

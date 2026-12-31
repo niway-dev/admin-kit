@@ -23,14 +23,14 @@ The documentation is also served as plain text: [`/llms.txt`](/llms.txt) is the 
 
 The npm package is **`niway-admin-kit`**. Never install or run a package called `admin-kit`.
 
-Look at the project first, then pick one row. Do not add a second database or a second auth system for the kit.
+Look at the project first, then pick one row. Do not add a second database or a second auth system for the kit, except in the last row, and only after the user agrees.
 
-| The project has                             | Do this                                                         |
-| ------------------------------------------- | --------------------------------------------------------------- |
-| Better Auth, on any database it supports    | The steps on this page                                          |
-| No auth yet, and it needs user accounts     | Set up Better Auth first, then the steps on this page           |
-| A Cloudflare Worker behind Access, no users | [The Hono + D1 recipe](/providers/) (experimental, SQLite only) |
-| Convex or Firebase as the auth database     | Stop and tell the user: not supported                           |
+| The project has                             | Do this                                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Better Auth, on any database it supports    | The steps on this page                                                                                                                                              |
+| No auth yet, and it needs user accounts     | Set up Better Auth first, then the steps on this page                                                                                                               |
+| A Cloudflare Worker behind Access, no users | [The Hono + D1 recipe](/providers/) (experimental, SQLite only)                                                                                                     |
+| Convex, Firebase or another database        | Ask the user first: it means running the kit as [a separate service](/where-data-lives/) with its own database. There is no adapter to store the kit's tables there |
 
 | The user wants                                       | Add-on                                         |
 | ---------------------------------------------------- | ---------------------------------------------- |
@@ -83,7 +83,7 @@ bunx niway-admin-kit doctor --url http://localhost:3000
 
 It is done when all of these are true:
 
-- `doctor` exits 0. It proves the wiring, the migration files and that the admin endpoints reject visitors. It does not open the database.
+- `doctor` exits 0. It proves the wiring, the migration files and that the admin endpoints reject visitors. It does not open the database. It does not cover [a separate service](/where-data-lives/#before-you-ship), which has its own list.
 - Joining the waitlist with a test email shows a `pending` entry in `/admin`.
 - Approving that entry works, and any `onApprove` hook ran.
 - Someone who is not an admin cannot use `/admin`.

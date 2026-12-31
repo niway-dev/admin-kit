@@ -3,7 +3,7 @@ title: Providers
 description: Run the add-ons on your own stack - the seven provider ports, the Better Auth adapter, and a Cloudflare Worker recipe with Hono, D1, Access, Turnstile and Resend.
 ---
 
-Every add-on needs the same few things from the app it runs in: who is calling, where records live, how routes are served, and optionally email, captcha and a rate limiter. Each of those is a **port**, a small interface. Better Auth fills them all through one adapter. Another stack fills them with others, and Better Auth is never installed.
+Every add-on needs the same few things from the app it runs in: who is calling, where records live, how routes are served, and optionally email, captcha and a rate limiter. Each of those is a **port**, a small interface. Better Auth fills them all through one adapter. Another stack fills them with others, and Better Auth is never installed. To choose between your app's database and one of the kit's own, see [Where the data lives](/where-data-lives/).
 
 Everything on this page is **experimental** until 1.0: the shapes may change in a minor release. The Better Auth plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry points.
 
@@ -222,7 +222,7 @@ The routes answer under `/api/admin-kit`, so point the client there: `createAdmi
 - `cloudflareRateLimit` uses the limit and period from the binding's wrangler config, not the route's `max` and `window`. Pass a function to use one binding per route key (`waitlist-join`, `waitlist-status`, `early-access-request`, ...).
 - `memoryRateLimit` counts in one isolate and keeps at most 10,000 windows, dropping the oldest. It is for development and tests.
 - The adapter reads the body before the rate limit runs, because the captcha token can travel in it. A body over 1 MB answers `400 BODY_TOO_LARGE`: refused unread when its `Content-Length` says so, and cut off at 1 MB when it is streamed without one. The platform's request timeout is what bounds a slow body.
-- Behind Access there is no user directory. Early access lists requests with `user: null`, and an operator grant answers `400 USER_LOOKUP_UNAVAILABLE`. Give the identity port `findUserById` / `findUserByEmail` / `findUsersByIds` to enable them, and `searchUsers` to let an admin pick people from a list instead of typing an email.
+- Behind Access there is no user directory. Early access lists requests with `user: null`, and an operator grant answers `400 USER_LOOKUP_UNAVAILABLE`. Give the identity port `findUserById` / `findUserByEmail` / `findUsersByIds` to enable them, and `searchUsers` to let an admin pick people from a list instead of typing an email. [A separate service](/where-data-lives/#2-ask-your-app-about-people) shows them over HTTP.
 - The Drizzle store and schema are tested on libSQL, which is SQLite-compatible like D1; D1 itself is not in the test suite. Postgres is not supported yet.
 - D1 binds at most 100 parameters per query, and an `in` filter binds one per item. The add-ons keep their lists short (statuses, the feature registry), so a features registry past about 90 keys can fail on D1.
 - `drizzle-orm` 0.44 and 0.45 are supported.
