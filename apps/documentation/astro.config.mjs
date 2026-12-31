@@ -14,7 +14,7 @@ export default defineConfig({
         starlightLlmsTxt({
           projectName: 'Admin Kit (niway-admin-kit)',
           description:
-            'Waitlist, early access and feature flags for an existing app: admin panel, migrations and backend logic, in your own database.',
+            'Waitlist, early access and feature flags for an existing app: admin panel, migrations and backend logic, in your own database or as a separate service.',
           details:
             'To install it into an app, read https://admin-kit.niway.dev/agents/ first. The npm package is `niway-admin-kit`, not `admin-kit`.',
           promote: ['index*', 'agents*', 'getting-started*', 'cli*'],
@@ -31,6 +31,7 @@ export default defineConfig({
           items: [
             { slug: 'index' },
             { slug: 'getting-started' },
+            { slug: 'where-data-lives' },
             { slug: 'agents' },
             { slug: 'production-checklist' },
             { slug: 'providers' },

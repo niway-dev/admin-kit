@@ -136,6 +136,8 @@ Keep a typed registry in the client, with a default for each key, and follow the
 - **Cache the last map** and fall back to your defaults while offline. Read the endpoint again on
   launch and on sign-in.
 
+If your app's accounts live in another backend, its server reads the flags for its users instead: see [Let your app read the flags](/where-data-lives/#3-let-your-app-read-the-flags).
+
 ## The Labs flow
 
 1. The host marks a key `labs: true` in the registry and ships the code behind it.

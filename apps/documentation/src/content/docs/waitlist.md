@@ -233,6 +233,8 @@ onApprove: async ({ entry }, ctx) => {
 },
 ```
 
+When the waitlist runs apart from the app people sign up to, use `onApprove` to tell that app: see [Where the data lives](/where-data-lives/).
+
 ### Sending email with `ctx.email` (experimental)
 
 Pass an email provider and hooks get it as `ctx.email`. In a lifecycle hook, a message without an
