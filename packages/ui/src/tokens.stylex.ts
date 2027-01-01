@@ -10,55 +10,57 @@ import * as stylex from '@stylexjs/stylex'
 
 const DARK = '@media (prefers-color-scheme: dark)'
 const REDUCED_MOTION = '@media (prefers-reduced-motion: reduce)'
+const REDUCED_TRANSPARENCY = '@media (prefers-reduced-transparency: reduce)'
 
 const light = {
-  surfacePage: '#ffffff',
+  surfacePage: '#f1f1f0',
   surfaceCard: '#ffffff',
-  surfaceSecondary: '#f5f5f7',
-  surfaceQuiet: '#f2f2f2',
-  surfaceHover: '#f2f2f2',
+  surfaceSecondary: '#f6f6f5',
+  surfaceQuiet: '#e9e9e8',
+  surfaceHover: '#f4f4f3',
   surfaceInverse: '#111111',
-  scrim: 'rgb(17 17 17 / 0.32)',
+  scrim: 'rgb(17 17 17 / 0.34)',
 
   textPrimary: '#111111',
-  textSecondary: '#6e6e73',
+  textSecondary: '#565656',
   // Icons and decoration only: it is below 4.5:1 on white, so never body text.
-  textTertiary: '#8e8e93',
+  textTertiary: '#8a8a8a',
   textInverse: '#ffffff',
-  textAccent: '#6c2bff',
+  textAccent: '#111111',
 
-  borderSubtle: '#e5e5e5',
-  borderStrong: '#d2d2d7',
-  borderAccent: '#6c2bff',
+  borderSubtle: '#dededd',
+  borderStrong: '#bcbcba',
+  borderAccent: '#111111',
 
-  accent: '#6c2bff',
-  accentHover: '#5a1fe0',
-  accentQuiet: '#f4efff',
+  accent: '#111111',
+  accentHover: '#333333',
+  accentQuiet: '#ebebea',
   accentText: '#ffffff',
 
-  positive: '#0bae7b',
-  positiveQuiet: '#e7faf3',
-  positiveText: '#067a55',
-  warning: '#d98a00',
-  warningQuiet: '#fff6e5',
-  warningText: '#8a5a00',
-  danger: '#e5484d',
-  dangerQuiet: '#ffefef',
-  dangerText: '#c62a2f',
-  dangerSolid: '#c62a2f',
-  dangerSolidHover: '#a52226',
-  neutral: '#6e6e73',
-  neutralQuiet: '#f2f2f2',
+  positive: '#1f8f63',
+  positiveQuiet: '#e3f3ec',
+  positiveText: '#12633f',
+  warning: '#b9852a',
+  warningQuiet: '#f7eedc',
+  warningText: '#73500c',
+  danger: '#d6493f',
+  dangerQuiet: '#fcebe9',
+  dangerText: '#a62a21',
+  dangerSolid: '#b3302a',
+  dangerSolidHover: '#962620',
+  dangerSolidText: '#ffffff',
+  neutral: '#565656',
+  neutralQuiet: '#ebebea',
 
-  focusRing: '0 0 0 3px rgb(108 43 255 / 0.2)',
+  focusRing: '0 0 0 3px rgb(17 17 17 / 0.24)',
 
-  shadowXs: '0 1px 2px rgb(17 17 17 / 0.04)',
-  shadowSm: '0 1px 3px rgb(17 17 17 / 0.06), 0 1px 1px rgb(17 17 17 / 0.03)',
-  shadowMd: '0 4px 16px rgb(17 17 17 / 0.07)',
-  shadowLg: '0 12px 32px rgb(17 17 17 / 0.1), 0 2px 6px rgb(17 17 17 / 0.04)',
-  shadowOverlay: '0 24px 64px rgb(17 17 17 / 0.14), 0 2px 8px rgb(17 17 17 / 0.06)',
+  shadowXs: 'inset 0 1px 0 #ffffff, 0 1px 2px rgb(17 17 17 / 0.05)',
+  shadowSm: '0 1px 3px rgb(17 17 17 / 0.1)',
+  shadowMd: '0 8px 24px rgb(17 17 17 / 0.09)',
+  shadowLg: 'inset 0 1px 0 #ffffff, 0 16px 40px rgb(17 17 17 / 0.14)',
+  shadowOverlay: 'inset 0 1px 0 #ffffff, 0 32px 80px rgb(17 17 17 / 0.22)',
   // Switch track while off.
-  track: '#d2d2d7',
+  track: '#b4b4b2',
 
   // Inputs of the accent derivation (see `ThemeRoot`): what the accent is mixed
   // with to make its hover and text colors, and how strong its quiet tint is.
@@ -66,58 +68,87 @@ const light = {
   quietPercent: '10%',
   // 0 in light, 1 in dark. Lets a branding accent pick a dark-scheme variant.
   darkFlag: '0',
+
+  // Translucent surfaces, painted over the backdrop drawing inside AdminPanel.
+  glassCard: 'rgb(255 255 255 / 0.74)',
+  glassOverlay: 'rgb(255 255 255 / 0.88)',
+
+  // The backdrop drawing's gradient stops: three gradients of three stops each.
+  backdropA: '#ffffff',
+  backdropB: '#fbfbfb',
+  backdropC: '#eeeeed',
+  backdropD: '#cccccc',
+  backdropE: '#e6e6e4',
+  backdropF: '#f1f1f0',
+  backdropG: '#dadad8',
+  backdropH: '#ededec',
+  backdropI: '#f1f1f0',
 }
 
 const dark: typeof light = {
-  surfacePage: '#0b0b0d',
-  surfaceCard: '#151518',
-  surfaceSecondary: '#111114',
-  surfaceQuiet: '#1c1c20',
-  surfaceHover: '#1c1c20',
-  surfaceInverse: '#f4f4f6',
-  scrim: 'rgb(0 0 0 / 0.6)',
+  surfacePage: '#000000',
+  surfaceCard: '#131313',
+  surfaceSecondary: '#0c0c0c',
+  surfaceQuiet: '#242424',
+  surfaceHover: '#1d1d1d',
+  surfaceInverse: '#f4f4f4',
+  scrim: 'rgb(0 0 0 / 0.62)',
 
-  textPrimary: '#f4f4f6',
-  textSecondary: '#a1a1aa',
-  textTertiary: '#7c7c86',
-  textInverse: '#0b0b0d',
-  textAccent: '#a98bff',
+  textPrimary: '#f4f4f4',
+  textSecondary: '#c2c2c2',
+  textTertiary: '#858585',
+  textInverse: '#0a0a0a',
+  textAccent: '#f4f4f4',
 
-  borderSubtle: 'rgb(255 255 255 / 0.08)',
-  borderStrong: 'rgb(255 255 255 / 0.14)',
-  borderAccent: '#6c2bff',
+  borderSubtle: 'rgb(255 255 255 / 0.11)',
+  borderStrong: 'rgb(255 255 255 / 0.24)',
+  borderAccent: '#f4f4f4',
 
-  accent: '#6c2bff',
-  accentHover: 'color-mix(in oklch, #6c2bff 86%, white)',
-  accentQuiet: 'rgb(108 43 255 / 0.18)',
-  accentText: '#ffffff',
+  accent: '#f4f4f4',
+  accentHover: '#d9d9d9',
+  accentQuiet: 'rgb(255 255 255 / 0.12)',
+  accentText: '#0a0a0a',
 
-  positive: '#34e0a8',
-  positiveQuiet: 'rgb(22 211 151 / 0.14)',
-  positiveText: '#34e0a8',
-  warning: '#ffc04d',
-  warningQuiet: 'rgb(255 176 32 / 0.14)',
-  warningText: '#ffc04d',
-  danger: '#ff6b70',
-  dangerQuiet: 'rgb(229 72 77 / 0.16)',
-  dangerText: '#ff6b70',
-  dangerSolid: '#c62a2f',
-  dangerSolidHover: '#b3262b',
-  neutral: '#a1a1aa',
-  neutralQuiet: '#1c1c20',
+  positive: '#7fd6ad',
+  positiveQuiet: 'rgb(127 214 173 / 0.14)',
+  positiveText: '#9be3c1',
+  warning: '#e0bd7a',
+  warningQuiet: 'rgb(224 189 122 / 0.14)',
+  warningText: '#ecd09a',
+  danger: '#ff9b90',
+  dangerQuiet: 'rgb(255 155 144 / 0.15)',
+  dangerText: '#ffb3aa',
+  dangerSolid: '#ff9b90',
+  dangerSolidHover: '#ffb3aa',
+  dangerSolidText: '#0a0a0a',
+  neutral: '#c2c2c2',
+  neutralQuiet: '#262626',
 
-  focusRing: '0 0 0 3px rgb(108 43 255 / 0.2)',
+  focusRing: '0 0 0 3px rgb(255 255 255 / 0.32)',
 
-  shadowXs: 'none',
-  shadowSm: '0 1px 2px rgb(0 0 0 / 0.4)',
-  shadowMd: '0 4px 16px rgb(0 0 0 / 0.4)',
-  shadowLg: '0 12px 32px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3)',
-  shadowOverlay: '0 24px 64px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4)',
-  track: '#3a3a40',
+  shadowXs: 'inset 0 1px 0 rgb(255 255 255 / 0.22)',
+  shadowSm: '0 1px 3px rgb(0 0 0 / 0.5)',
+  shadowMd: '0 8px 24px rgb(0 0 0 / 0.5)',
+  shadowLg: 'inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 40px rgb(0 0 0 / 0.6)',
+  shadowOverlay: 'inset 0 1px 0 rgb(255 255 255 / 0.34), 0 32px 80px rgb(0 0 0 / 0.7)',
+  track: '#4d4d4d',
 
   mixTarget: '#ffffff',
   quietPercent: '18%',
   darkFlag: '1',
+
+  glassCard: 'rgb(14 14 14 / 0.72)',
+  glassOverlay: 'rgb(26 26 26 / 0.86)',
+
+  backdropA: '#4d4d4d',
+  backdropB: '#3d3d3d',
+  backdropC: '#1c1c1c',
+  backdropD: '#4a4a4a',
+  backdropE: '#1c1c1c',
+  backdropF: '#0b0b0b',
+  backdropG: '#262626',
+  backdropH: '#0d0d0d',
+  backdropI: '#020202',
 }
 
 export const color = stylex.defineVars({
@@ -156,6 +187,7 @@ export const color = stylex.defineVars({
   dangerText: { default: light.dangerText, [DARK]: dark.dangerText },
   dangerSolid: { default: light.dangerSolid, [DARK]: dark.dangerSolid },
   dangerSolidHover: { default: light.dangerSolidHover, [DARK]: dark.dangerSolidHover },
+  dangerSolidText: { default: light.dangerSolidText, [DARK]: dark.dangerSolidText },
   neutral: { default: light.neutral, [DARK]: dark.neutral },
   neutralQuiet: { default: light.neutralQuiet, [DARK]: dark.neutralQuiet },
 
@@ -171,6 +203,19 @@ export const color = stylex.defineVars({
   mixTarget: { default: light.mixTarget, [DARK]: dark.mixTarget },
   quietPercent: { default: light.quietPercent, [DARK]: dark.quietPercent },
   darkFlag: { default: light.darkFlag, [DARK]: dark.darkFlag },
+
+  glassCard: { default: light.glassCard, [DARK]: dark.glassCard },
+  glassOverlay: { default: light.glassOverlay, [DARK]: dark.glassOverlay },
+
+  backdropA: { default: light.backdropA, [DARK]: dark.backdropA },
+  backdropB: { default: light.backdropB, [DARK]: dark.backdropB },
+  backdropC: { default: light.backdropC, [DARK]: dark.backdropC },
+  backdropD: { default: light.backdropD, [DARK]: dark.backdropD },
+  backdropE: { default: light.backdropE, [DARK]: dark.backdropE },
+  backdropF: { default: light.backdropF, [DARK]: dark.backdropF },
+  backdropG: { default: light.backdropG, [DARK]: dark.backdropG },
+  backdropH: { default: light.backdropH, [DARK]: dark.backdropH },
+  backdropI: { default: light.backdropI, [DARK]: dark.backdropI },
 })
 
 /** Forces the light scheme on the element it is applied to, whatever the system says. */
@@ -179,12 +224,38 @@ export const lightScheme = stylex.createTheme(color, { ...light })
 /** Forces the dark scheme on the element it is applied to, whatever the system says. */
 export const darkScheme = stylex.createTheme(color, { ...dark })
 
+/**
+ * Surfaces switch between opaque and translucent in one step: `AdminPanel`
+ * applies `glassSurface`, everything else keeps `solidSurface`. Both refer to
+ * the scheme's colors, so they are applied on the same element as the scheme.
+ */
+export const surface = stylex.defineVars({
+  card: color.surfaceCard,
+  overlay: color.surfaceCard,
+  cardBlur: 'none',
+  overlayBlur: 'none',
+})
+
+export const solidSurface = stylex.createTheme(surface, {
+  card: color.surfaceCard,
+  overlay: color.surfaceCard,
+  cardBlur: 'none',
+  overlayBlur: 'none',
+})
+
+export const glassSurface = stylex.createTheme(surface, {
+  card: { default: color.glassCard, [REDUCED_TRANSPARENCY]: color.surfaceCard },
+  overlay: { default: color.glassOverlay, [REDUCED_TRANSPARENCY]: color.surfaceCard },
+  cardBlur: { default: 'blur(32px)', [REDUCED_TRANSPARENCY]: 'none' },
+  overlayBlur: { default: 'blur(48px)', [REDUCED_TRANSPARENCY]: 'none' },
+})
+
 export const radius = stylex.defineVars({
-  xs: '4px',
-  sm: '6px',
-  md: '8px',
-  lg: '12px',
-  xl: '16px',
+  xs: '6px',
+  sm: '9px',
+  md: '12px',
+  lg: '18px',
+  xl: '24px',
   pill: '999px',
 })
 
@@ -214,44 +285,43 @@ export const space = stylex.defineVars({
 })
 
 /**
- * The font names are our own: a host that loads its own "Geist" can neither
- * replace nor be replaced by ours. The `@font-face` rules live in
+ * Newsreader for titles, Commissioner for text, Geist Mono for data. The font
+ * names are our own: a host that loads its own "Newsreader" can neither replace
+ * nor be replaced by ours. The `@font-face` rules live in
  * `packages/admin-kit/build/fonts.ts`; keep the two in sync. The system fonts
  * after them cover the moment before the files load and a blocked request.
  */
 export const font = stylex.defineVars({
-  core: "'AdminKit Geist', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
-  display:
-    "'AdminKit Geist', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
-  mono: "'AdminKit Geist Mono', 'SF Mono', ui-monospace, Menlo, monospace",
+  core: "'AdminKit Commissioner', Optima, system-ui, sans-serif",
+  display: "'AdminKit Newsreader', Georgia, serif",
+  mono: "'AdminKit Geist Mono', ui-monospace, Menlo, monospace",
   // Kept for the first version of the panel.
-  family:
-    "'AdminKit Geist', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
+  family: "'AdminKit Commissioner', Optima, system-ui, sans-serif",
 })
 
 /** Type scale. Size, line height and tracking of one step share a name. */
 export const typeScale = stylex.defineVars({
-  title1Size: '26px',
-  title1Line: '1.18',
-  title1Tracking: '-0.016em',
-  title2Size: '20px',
-  title2Line: '1.25',
+  title1Size: '38px',
+  title1Line: '1.12',
+  title1Tracking: '-0.015em',
+  title2Size: '27px',
+  title2Line: '1.18',
   title2Tracking: '-0.012em',
-  title3Size: '17px',
-  title3Line: '1.35',
-  title3Tracking: '-0.008em',
-  bodySize: '15px',
-  bodyLine: '1.55',
-  bodyTracking: '-0.003em',
-  bodySmSize: '14px',
+  title3Size: '22px',
+  title3Line: '1.25',
+  title3Tracking: '-0.01em',
+  bodySize: '16px',
+  bodyLine: '1.5',
+  bodyTracking: '0em',
+  bodySmSize: '16px',
   bodySmLine: '1.5',
   bodySmTracking: '0em',
-  captionSize: '13px',
-  captionLine: '1.45',
+  captionSize: '15px',
+  captionLine: '1.5',
   captionTracking: '0em',
-  microSize: '11px',
-  microLine: '1.3',
-  microTracking: '0.06em',
+  microSize: '14px',
+  microLine: '1.5',
+  microTracking: '0em',
 })
 
 export const weight = stylex.defineVars({

@@ -1,6 +1,15 @@
 import * as stylex from '@stylexjs/stylex'
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { color, darkScheme, font, lightScheme, typeScale, weight } from './tokens.stylex'
+import {
+  color,
+  darkScheme,
+  font,
+  glassSurface,
+  lightScheme,
+  solidSurface,
+  typeScale,
+  weight,
+} from './tokens.stylex'
 
 const styles = stylex.create({
   root: {
@@ -11,6 +20,8 @@ const styles = stylex.create({
     fontWeight: weight.regular,
     lineHeight: typeScale.bodySmLine,
     letterSpacing: typeScale.bodySmTracking,
+    fontOpticalSizing: 'auto',
+    fontVariationSettings: "'FLAR' 100",
     WebkitTextSizeAdjust: '100%',
     WebkitFontSmoothing: 'antialiased',
     MozOsxFontSmoothing: 'grayscale',
@@ -84,7 +95,7 @@ const pick = (inDark: string, inLight: string) =>
 
 /** In the dark scheme an accent this dark would vanish into the page. */
 const DARK_ACCENT_FLOOR = 0.03
-const DARK_ACCENT_FALLBACK = '#f4f4f6'
+const DARK_ACCENT_FALLBACK = '#f4f4f4'
 
 type AccentValues = {
   accent: string
@@ -132,6 +143,9 @@ export function usePortalContainer() {
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
+/** Whether surfaces inside the root are opaque or translucent. */
+export type SurfaceMode = 'solid' | 'glass'
+
 export type ThemeRootProps = {
   /** A CSS color. Anything else is ignored. */
   accent?: string
@@ -140,10 +154,17 @@ export type ThemeRootProps = {
    * force a scheme for this panel only. Nothing outside the root is touched.
    */
   theme?: ThemeMode
+  /** `glass` is for `AdminPanel`; everything else stays opaque. */
+  surface?: SurfaceMode
   children: ReactNode
 }
 
-export function ThemeRoot({ accent, theme = 'system', children }: ThemeRootProps) {
+export function ThemeRoot({
+  accent,
+  theme = 'system',
+  surface = 'solid',
+  children,
+}: ThemeRootProps) {
   const [node, setNode] = useState<HTMLElement | null>(null)
   const valid = isSafeColor(accent) ? accent.trim() : null
   const mode: ThemeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
@@ -158,6 +179,7 @@ export function ThemeRoot({ accent, theme = 'system', children }: ThemeRootProps
           styles[mode],
           mode === 'light' && lightScheme,
           mode === 'dark' && darkScheme,
+          surface === 'glass' ? glassSurface : solidSurface,
           valid ? styles.brand(deriveAccent(valid)) : null,
         )}
       >

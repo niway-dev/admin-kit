@@ -100,8 +100,9 @@
         "@babel/core": "^7.29.0",
         "@babel/plugin-syntax-jsx": "^7.29.0",
         "@babel/plugin-syntax-typescript": "^7.29.0",
-        "@fontsource-variable/geist": "^5.3.0",
+        "@fontsource-variable/commissioner": "^6.0.3",
         "@fontsource-variable/geist-mono": "^5.3.0",
+        "@fontsource-variable/newsreader": "^6.0.3",
         "@libsql/client": "catalog:",
         "@stylexjs/babel-plugin": "^0.19.2",
         "@types/babel__core": "^7.20.5",
@@ -604,8 +605,6 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
     "@fontsource-variable/commissioner": ["@fontsource-variable/commissioner@6.0.3", "", {}, "sha512-WfDgjGfz6cEGKRqx3ibxWsRFfrixc5Fhtac8WXyynlpBqsE/NHIHoptFNAHSESWK9IjbBV+KSvllifuRCclhcw=="],
-
-    "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.0", "", {}, "sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA=="],
 
     "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.0", "", {}, "sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw=="],
 

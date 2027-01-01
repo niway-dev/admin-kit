@@ -32,7 +32,7 @@ function Admin() {
   return (
     <AdminPanel
       client={adminClient}
-      branding={{ appName: 'Playground admin', accent: '#6C2BFF' }}
+      branding={{ appName: 'Playground admin' }}
       locale="en"
       backHref="/"
       signInHref="/sign-in"

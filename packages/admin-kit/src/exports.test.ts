@@ -213,13 +213,16 @@ describe('precompiled stylesheet', () => {
 
   it('self-hosts its fonts: every url() is a relative file that ships, and none is remote', () => {
     const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]!.replace(/["']/g, ''))
-    expect(urls.length).toBeGreaterThanOrEqual(4)
+    expect(urls.length).toBeGreaterThanOrEqual(6)
     for (const url of urls) {
       expect(url, 'remote font').not.toMatch(/^(https?:)?\/\//)
       expect(existsSync(join(pkgDir, 'dist', url)), `${url} is missing from dist`).toBe(true)
     }
-    expect(css).toContain('AdminKit Geist')
-    expect(css).not.toMatch(/font-family:\s*["']?Geist\b/)
+    expect(css).toContain('AdminKit Newsreader')
+    expect(css).toContain('AdminKit Commissioner')
+    expect(css).toContain('AdminKit Geist Mono')
+    for (const family of ['Geist', 'Newsreader', 'Commissioner'])
+      expect(css).not.toMatch(new RegExp(`font-family:\\s*["']?${family}\\b`))
   })
 
   it('bundles the icon set instead of asking the host to install it', () => {
