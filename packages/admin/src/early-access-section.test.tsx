@@ -103,6 +103,20 @@ describe('early access section', () => {
     expect(api.list).toHaveBeenCalledTimes(1)
   })
 
+  it('offers only what the server lets this role run', async () => {
+    const api = fakeApi({
+      config: vi.fn(() =>
+        ok({ ...config, actions: [], operations: ['early-access.read', 'early-access.revoke'] }),
+      ),
+    })
+    panel(api)
+    const pendingRow = (await screen.findByText('Ada Lovelace')).closest('tr')!
+    expect(screen.queryByRole('button', { name: 'Grant access' })).toBeNull()
+    expect(within(pendingRow).queryByRole('button', { name: /Approve|Reject/ })).toBeNull()
+    const approvedRow = screen.getByText('Grace Hopper').closest('tr')!
+    expect(within(approvedRow).getByRole('button', { name: 'Revoke' })).toBeTruthy()
+  })
+
   it('offers approve and reject for pending rows and revoke for approved ones', async () => {
     const api = fakeApi({
       revoke: undefined,

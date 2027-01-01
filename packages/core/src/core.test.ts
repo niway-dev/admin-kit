@@ -28,6 +28,7 @@ import {
   warnUnsafeRateLimitConfig,
 } from './adapters/better-auth-host'
 import { KitError, requireAdmin, roleAdminCheck, type HostAdapter, type HostUser } from './host'
+import { assertValidPermissions, isPermitted, type Permissions } from './permissions'
 import { policies } from './policies'
 import { canTransition } from './lifecycle'
 import { signToken, verifyToken } from './token'
@@ -516,6 +517,54 @@ describe('resolveMaxBatchSize', () => {
     expect(() => resolveMaxBatchSize(0, 'waitlist')).toThrow(/^waitlist: maxBatchSize/)
     for (const value of [-1, 1.5, 501, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => resolveMaxBatchSize(value, 'x'), String(value)).toThrow(/maxBatchSize/)
+    }
+  })
+})
+
+describe('permissions', () => {
+  const map: Permissions = {
+    admin: ['*'],
+    support: ['people.read'],
+    inviter: ['people.invite', 'people.action.gift-credits'],
+  }
+  const caller = (role: string | null, machine?: boolean): HostUser => ({
+    id: 'u',
+    email: 'u@example.com',
+    role,
+    machine,
+  })
+
+  it('joins the grants of every listed role and denies an unmapped one', () => {
+    expect(isPermitted(map, caller('support, inviter'), 'people.read')).toBe(true)
+    expect(isPermitted(map, caller('support, inviter'), 'people.action.gift-credits')).toBe(true)
+    expect(isPermitted(map, caller('support'), 'people.invite')).toBe(false)
+    for (const role of ['intern', 'constructor', '__proto__', '', null]) {
+      expect(isPermitted(map, caller(role), 'people.read'), String(role)).toBe(false)
+    }
+  })
+
+  it('gives the wildcard to people only', () => {
+    expect(isPermitted(map, caller('admin'), 'features.configure')).toBe(true)
+    expect(isPermitted(map, caller('admin', true), 'features.configure')).toBe(false)
+    expect(isPermitted(map, caller('admin,support', true), 'people.read')).toBe(true)
+  })
+
+  it('refuses a map that cannot mean what it says', () => {
+    expect(() => assertValidPermissions(map)).not.toThrow()
+    for (const bad of [
+      null,
+      {},
+      [],
+      { ' support': ['people.read'] },
+      { 'a,b': ['people.read'] },
+      { support: [] },
+      { support: [undefined] },
+      { support: 'people.read' },
+      { support: ['people.delete'] },
+      { support: ['features.action.gift'] },
+      { support: ['people.action.Bad Id'] },
+    ]) {
+      expect(() => assertValidPermissions(bad), JSON.stringify(bad)).toThrow(/permissions/)
     }
   })
 })

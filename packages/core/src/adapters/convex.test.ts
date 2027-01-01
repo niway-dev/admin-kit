@@ -613,6 +613,21 @@ describe('createConvexHttpHandler', () => {
     )
   })
 
+  it('enforces a permissions map and refuses a malformed one', async () => {
+    const mapped = createConvexHttpHandler({
+      addons: [addon],
+      runtime: { ...runtime, permissions: { admin: ['waitlist.read'] } },
+    })
+    const post = { method: 'POST', body: '{}', role: 'admin' }
+    expect(await answer(call('/api/admin-kit/demo/conflict', post, mapped))).toMatchObject({
+      status: 403,
+      body: { code: 'OPERATION_DENIED' },
+    })
+    expect(() =>
+      createConvexHttpHandler({ addons: [addon], runtime: { ...runtime, permissions: {} } }),
+    ).toThrow(/at least one role/)
+  })
+
   it('runs the rate limit and captcha', async () => {
     const guarded = createConvexHttpHandler({
       addons: [addon],

@@ -1,4 +1,4 @@
-import type { DirectoryUser, HostUser, UserDirectoryPort } from '@admin-kit/core'
+import type { DirectoryUser, HostUser, Permissions, UserDirectoryPort } from '@admin-kit/core'
 import { executeRoute } from '@admin-kit/core'
 import { memoryCtx, memoryHost, type MemoryCtx } from '@admin-kit/core/testing'
 import { describe, expect, it, vi } from 'vitest'
@@ -28,7 +28,10 @@ function fakeDirectory(
   }
 }
 
-function setup(options: Partial<PeopleDefinitionOptions<MemoryCtx>> = {}) {
+function setup(
+  options: Partial<PeopleDefinitionOptions<MemoryCtx>> = {},
+  permissions?: Permissions,
+) {
   const errors = vi.fn()
   const host = memoryHost({ users: { boss } })
   const definition = peopleDefinition<MemoryCtx>({
@@ -41,6 +44,7 @@ function setup(options: Partial<PeopleDefinitionOptions<MemoryCtx>> = {}) {
     admin: ({ user }: { user: HostUser }) => user.role === 'admin',
     request: (ctx: MemoryCtx) => ctx.request,
     logger: () => ({ error: errors, warn: vi.fn() }),
+    permissions,
   }
   const call = <T = any>(
     id: keyof typeof definition.route,
@@ -61,6 +65,26 @@ describe('peopleDefinition', () => {
     const { definition, call } = setup()
     expect(definition.routes.map((route) => route.auth)).toEqual(Array(7).fill('admin'))
     await expect(call('peopleList', {}, null)).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
+  })
+
+  it('checks the operation after the input and before the directory is touched', async () => {
+    const directory = fakeDirectory(undefined, {
+      findUsersByIds: vi.fn(async () => []),
+      setUserStatus: vi.fn(async () => {}),
+    })
+    const { call } = setup({ directory }, { admin: ['people.read'] })
+
+    await expect(call('peopleSetStatus', { userId: 'ada' })).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+    })
+    await expect(
+      call('peopleSetStatus', { userId: 'ghost', status: 'blocked' }),
+    ).rejects.toMatchObject({ status: 'FORBIDDEN', code: 'OPERATION_DENIED' })
+    await expect(
+      call('peopleRunAction', { actionId: 'gift', userIds: ['ada'] }),
+    ).rejects.toMatchObject({ code: 'OPERATION_DENIED' })
+    expect(directory.setUserStatus).not.toHaveBeenCalled()
+    expect(directory.findUsersByIds).not.toHaveBeenCalled()
   })
 
   it('declares no model and no invitation route when invitations are off', async () => {

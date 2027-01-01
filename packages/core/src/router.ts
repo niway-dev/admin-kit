@@ -6,6 +6,7 @@
  */
 
 import { KitError, requireAdmin, type HostUser } from './host'
+import { type Can, isPermitted, OPERATION_DENIED } from './permissions'
 import type { KitRuntime, RouteDefinition, StandardSchemaV1 } from './ports'
 
 /** @experimental */
@@ -31,7 +32,9 @@ const DEFAULT_CAPTCHA_FIELD = 'captchaToken'
  *    needs a person (401), `optional-user` resolves one, `public` skips it.
  *    A `machine` caller is not a person on either user kind.
  * 4. Input validation with the route's Standard Schema (400).
- * 5. The handler.
+ * 5. Permissions, when a map is configured and the route names an operation
+ *    (403 `OPERATION_DENIED`).
+ * 6. The handler.
  *
  * A failure is a `KitError`; the transport turns it into its HTTP response.
  *
@@ -122,7 +125,23 @@ export async function executeRoute<Ctx, Input, Output>(
   const parsed =
     route.input && !options.inputValidated ? await validate(route.input, input) : (input as Input)
 
-  return route.handler({ ctx, input: parsed, user, request })
+  // After validation, before the handler: no target is looked up for a denied caller.
+  const { permissions } = runtime
+  let can: Can | undefined
+  if (permissions && route.auth === 'admin') {
+    const caller = user as HostUser
+    can = (operation) => isPermitted(permissions, caller, operation)
+    const needed = typeof route.operation === 'function' ? route.operation(parsed) : route.operation
+    if (!needed || !can(needed)) {
+      throw new KitError(
+        'FORBIDDEN',
+        OPERATION_DENIED,
+        needed ? `Your role does not allow ${needed}` : 'Your role does not allow this',
+      )
+    }
+  }
+
+  return route.handler({ ctx, input: parsed, user, request, ...(can ? { can } : {}) })
 }
 
 /** Validates with a Standard Schema; the first issue becomes the 400 message. */

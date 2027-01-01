@@ -5,6 +5,8 @@ import {
   type RouteDefinition,
   assertValidActions,
   describeActions,
+  describeOperations,
+  permittedActions,
   resolveMaxBatchSize,
 } from '@admin-kit/core'
 import * as z from 'zod'
@@ -78,16 +80,19 @@ export function peopleDefinition<
       method: 'GET',
       path: '/people/config',
       auth: 'admin',
-      handler: async ({ ctx }) => ({
+      operation: 'people.read',
+      handler: async ({ ctx, can }) => ({
         contractVersion: PEOPLE_CONTRACT_VERSION,
         models: invitationOptions.enabled ? { invitation: INVITATION_MODEL } : {},
         invitationsEnabled: invitationOptions.enabled,
         invitationMode: invitationOptions.mode,
         signUpUrl: invitationOptions.signUpUrl,
-        canSetStatus: options.directory.setUserStatus !== undefined,
-        actions: describeActions(actions as never),
+        canSetStatus:
+          options.directory.setUserStatus !== undefined && (!can || can('people.status')),
+        actions: describeActions(permittedActions('people', actions, can)),
         maxBatchSize,
         counts: await service.counts(ctx),
+        ...describeOperations('people', can),
       }),
     }),
 
@@ -96,6 +101,7 @@ export function peopleDefinition<
       method: 'GET',
       path: '/people/list',
       auth: 'admin',
+      operation: 'people.read',
       input: schemas.list,
       handler: ({ ctx, input }) =>
         service.list(ctx, {
@@ -110,6 +116,7 @@ export function peopleDefinition<
       method: 'POST',
       path: '/people/set-status',
       auth: 'admin',
+      operation: 'people.status',
       input: schemas.setStatus,
       handler: ({ ctx, input, user }) => service.setStatus(ctx, input, signedIn(user)),
     }),
@@ -119,6 +126,7 @@ export function peopleDefinition<
       method: 'POST',
       path: '/people/run-action',
       auth: 'admin',
+      operation: ({ actionId }) => `people.action.${actionId}`,
       input: schemas.runAction,
       handler: ({ ctx, input }) => service.runAction(ctx, input.actionId, input.userIds),
     }),
@@ -128,6 +136,7 @@ export function peopleDefinition<
       method: 'GET',
       path: '/people/invitations',
       auth: 'admin',
+      operation: 'people.read',
       input: schemas.invitations,
       handler: ({ ctx, input }) => service.listInvitations(ctx, input),
     }),
@@ -137,6 +146,7 @@ export function peopleDefinition<
       method: 'POST',
       path: '/people/invitations/create',
       auth: 'admin',
+      operation: 'people.invite',
       input: schemas.invite,
       handler: ({ ctx, input, user }) => service.invite(ctx, input.emails, signedIn(user)),
     }),
@@ -146,6 +156,7 @@ export function peopleDefinition<
       method: 'POST',
       path: '/people/invitations/revoke',
       auth: 'admin',
+      operation: 'people.revoke',
       input: schemas.revoke,
       handler: ({ ctx, input, user }) => service.revoke(ctx, input.ids, signedIn(user)),
     }),

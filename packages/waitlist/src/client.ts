@@ -3,6 +3,7 @@ import type {
   FieldDescriptor,
   ActionDescriptor,
   HttpClient,
+  AdminOperation,
 } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { waitlist } from './plugin'
@@ -42,6 +43,8 @@ export type WaitlistConfig = {
   actions: ActionDescriptor[]
   /** The most ids one bulk request may carry; the panel splits larger selections. */
   maxBatchSize: number
+  /** What this admin may run, when the server has `permissions`. */
+  operations?: AdminOperation[]
 }
 
 /** What a join form needs to render its inputs. */

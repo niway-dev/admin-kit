@@ -1,4 +1,9 @@
-import type { ActionDescriptor, ApiResult, HttpClient } from '@admin-kit/core/client'
+import type {
+  ActionDescriptor,
+  ApiResult,
+  HttpClient,
+  AdminOperation,
+} from '@admin-kit/core/client'
 import type { DirectoryUser, UserStatus } from '@admin-kit/core'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { InvitationMode, InvitationRow, InvitationStatus } from './model'
@@ -48,6 +53,8 @@ export type PeopleConfig = {
   actions: ActionDescriptor[]
   maxBatchSize: number
   counts: PeopleCounts
+  /** What this admin may run, when the server has `permissions`. */
+  operations?: AdminOperation[]
 }
 
 export type PeopleList = {

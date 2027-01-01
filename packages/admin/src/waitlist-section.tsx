@@ -36,6 +36,7 @@ import type { WaitlistApi, WaitlistConfig, WaitlistStats } from '@admin-kit/wait
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, formatField, formatShortDate, type CellValue } from './format'
 import {
+  allows,
   STATUS_TONE,
   actionIcon,
   downloadText,
@@ -45,6 +46,7 @@ import {
   mergeDecisions,
   mergeResults,
   unique,
+  type Selecting,
 } from './helpers'
 
 const PAGE_SIZE = 25
@@ -198,6 +200,16 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
   const fields = config.fields
   const rowActions = config.actions
   const bulkActions = rowActions.filter((action) => action.bulk)
+  const canDecide = allows(config, 'waitlist.decide')
+  const canRetry = allows(config, 'waitlist.retry')
+  const selectable = canDecide || bulkActions.length > 0
+  const selecting: Selecting<Row> = selectable
+    ? {
+        selection: selected,
+        onSelectionChange: setSelected,
+        rowLabel: (row: Row) => row.email,
+      }
+    : {}
 
   const statusLabel = (value: string) => {
     const key = `status.${value}`
@@ -580,7 +592,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
 
   const rowButtons = (row: Row) => (
     <>
-      {row.status === 'pending' ? (
+      {canDecide && row.status === 'pending' ? (
         <>
           <IconButton
             icon="check"
@@ -720,11 +732,9 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
             }}
             page={{ offset, limit: PAGE_SIZE, total }}
             onPageChange={setOffset}
-            selection={selected}
-            onSelectionChange={setSelected}
-            rowLabel={(row) => row.email}
+            {...selecting}
             onRowClick={(row) => setDetailId(row.id)}
-            rowActions={rowButtons}
+            rowActions={canDecide || rowActions.length > 0 ? rowButtons : undefined}
             empty={
               <EmptyState
                 compact
@@ -745,22 +755,26 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       {selected.size > 0 ? (
         <Toolbar label={t('common.bulkActions')}>
           <ToolbarCount count={selected.size} label={t('common.selected')} />
-          <Button
-            variant="primary"
-            size="sm"
-            iconLeft="check"
-            onClick={() => setPending({ kind: 'approve', rows: [...selected.values()] })}
-          >
-            {t('waitlist.approve')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            iconLeft="x"
-            onClick={() => setPending({ kind: 'reject', rows: [...selected.values()] })}
-          >
-            {t('waitlist.reject')}
-          </Button>
+          {canDecide ? (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                iconLeft="check"
+                onClick={() => setPending({ kind: 'approve', rows: [...selected.values()] })}
+              >
+                {t('waitlist.approve')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                iconLeft="x"
+                onClick={() => setPending({ kind: 'reject', rows: [...selected.values()] })}
+              >
+                {t('waitlist.reject')}
+              </Button>
+            </>
+          ) : null}
           {bulkActions.map((action) => (
             <Button
               key={action.id}
@@ -851,7 +865,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
               ) : null}
             </div>
             <ButtonRow>
-              {detail.status === 'pending' ? (
+              {canDecide && detail.status === 'pending' ? (
                 <>
                   <Button
                     variant="primary"
@@ -869,7 +883,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                   </Button>
                 </>
               ) : null}
-              {detail.lastHookStatus === 'failed' ? (
+              {canRetry && detail.lastHookStatus === 'failed' ? (
                 <Button
                   variant="secondary"
                   iconLeft="refresh-cw"

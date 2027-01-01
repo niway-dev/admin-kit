@@ -62,6 +62,7 @@ export default defineConfig({
             { slug: 'early-access' },
             { slug: 'features' },
             { slug: 'access-policies' },
+            { slug: 'action-permissions' },
           ],
         },
         {

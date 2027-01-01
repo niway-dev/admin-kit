@@ -9,6 +9,7 @@ import {
   type UserStatus,
   KitError,
   withIdentity,
+  type Permissions,
 } from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
@@ -259,6 +260,11 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
   access?: AccessConfig
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
+  /**
+   * What each role may do once the admin check has passed, e.g.
+   * `{ admin: ['*'], support: ['people.read'] }`. Without it every admin may do everything.
+   */
+  permissions?: Permissions
   /** Who is calling, instead of the Better Auth session, as in `features()`. @experimental */
   identity?: IdentityPort<BetterAuthCtx>
 }
@@ -291,6 +297,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ...(options.identity ? { identity: options.identity } : {}),
       ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
       ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+      ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
     }),
   )
 

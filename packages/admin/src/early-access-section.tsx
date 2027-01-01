@@ -44,7 +44,15 @@ import {
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, formatField, formatShortDate, type CellValue } from './format'
-import { STATUS_TONE, actionIcon, inBatches, mergeDecisions, mergeResults } from './helpers'
+import {
+  STATUS_TONE,
+  actionIcon,
+  allows,
+  inBatches,
+  mergeDecisions,
+  mergeResults,
+  type Selecting,
+} from './helpers'
 
 /** One request page; the backend caps `limit` at 200. */
 const PAGE = 200
@@ -170,6 +178,22 @@ export function EarlyAccessSection({
 
   const rowActions = config.actions
   const bulkActions = rowActions.filter((action) => action.bulk)
+  const canDecide = allows(config, 'early-access.decide')
+  const canGrant = allows(config, 'early-access.grant')
+  const canRevoke = allows(config, 'early-access.revoke')
+  const canRetry = allows(config, 'early-access.retry')
+  const selectable = canDecide || canRevoke || bulkActions.length > 0
+  const selecting: Selecting<Row> = selectable
+    ? {
+        selection: selected,
+        onSelectionChange: setSelected,
+        rowLabel: nameOf,
+        selectionLabels: {
+          all: t('earlyAccess.selectAll'),
+          row: (name: string) => t('earlyAccess.selectRow', { name }),
+        },
+      }
+    : {}
   const dash = t('common.none')
   const labels = { yes: t('common.yes'), no: t('common.no') }
 
@@ -538,7 +562,7 @@ export function EarlyAccessSection({
 
   const rowButtons = (row: Row) => (
     <>
-      {row.status === 'pending' ? (
+      {canDecide && row.status === 'pending' ? (
         <>
           <IconButton
             icon="check"
@@ -554,7 +578,7 @@ export function EarlyAccessSection({
           />
         </>
       ) : null}
-      {row.status === 'approved' ? (
+      {canRevoke && row.status === 'approved' ? (
         <IconButton
           icon="ban"
           label={t('earlyAccess.revoke')}
@@ -582,9 +606,11 @@ export function EarlyAccessSection({
         title={t('earlyAccess.title')}
         meta={meta}
         actions={
-          <Button variant="primary" iconLeft="key-round" onClick={openGrant}>
-            {t('earlyAccess.grant')}
-          </Button>
+          canGrant ? (
+            <Button variant="primary" iconLeft="key-round" onClick={openGrant}>
+              {t('earlyAccess.grant')}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -647,15 +673,9 @@ export function EarlyAccessSection({
             sort={sort}
             // Only the sortable columns call this, and `Sort` lists exactly those.
             onSortChange={(next) => setSort(next as Sort)}
-            selection={selected}
-            onSelectionChange={setSelected}
-            rowLabel={nameOf}
-            selectionLabels={{
-              all: t('earlyAccess.selectAll'),
-              row: (name) => t('earlyAccess.selectRow', { name }),
-            }}
+            {...selecting}
             onRowClick={(row) => setDetailId(row.id)}
-            rowActions={rowButtons}
+            rowActions={canDecide || canRevoke || rowActions.length > 0 ? rowButtons : undefined}
             empty={
               <EmptyState
                 compact
@@ -671,30 +691,36 @@ export function EarlyAccessSection({
       {selected.size > 0 ? (
         <Toolbar label={t('common.bulkActions')}>
           <ToolbarCount count={selected.size} label={t('common.selected')} />
-          <Button
-            variant="primary"
-            size="sm"
-            iconLeft="check"
-            onClick={() => setPending({ kind: 'approve', rows: [...selected.values()] })}
-          >
-            {t('earlyAccess.approve')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            iconLeft="x"
-            onClick={() => setPending({ kind: 'reject', rows: [...selected.values()] })}
-          >
-            {t('earlyAccess.reject')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            iconLeft="ban"
-            onClick={() => setPending({ kind: 'revoke', rows: [...selected.values()] })}
-          >
-            {t('earlyAccess.revoke')}
-          </Button>
+          {canDecide ? (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                iconLeft="check"
+                onClick={() => setPending({ kind: 'approve', rows: [...selected.values()] })}
+              >
+                {t('earlyAccess.approve')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                iconLeft="x"
+                onClick={() => setPending({ kind: 'reject', rows: [...selected.values()] })}
+              >
+                {t('earlyAccess.reject')}
+              </Button>
+            </>
+          ) : null}
+          {canRevoke ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              iconLeft="ban"
+              onClick={() => setPending({ kind: 'revoke', rows: [...selected.values()] })}
+            >
+              {t('earlyAccess.revoke')}
+            </Button>
+          ) : null}
           {bulkActions.map((action) => (
             <Button
               key={action.id}
@@ -785,7 +811,7 @@ export function EarlyAccessSection({
               ) : null}
             </div>
             <ButtonRow>
-              {detail.status === 'pending' ? (
+              {canDecide && detail.status === 'pending' ? (
                 <>
                   <Button
                     variant="primary"
@@ -803,7 +829,7 @@ export function EarlyAccessSection({
                   </Button>
                 </>
               ) : null}
-              {detail.status === 'approved' ? (
+              {canRevoke && detail.status === 'approved' ? (
                 <Button
                   variant="secondary"
                   iconLeft="ban"
@@ -812,7 +838,7 @@ export function EarlyAccessSection({
                   {t('earlyAccess.revokeAccess')}
                 </Button>
               ) : null}
-              {detail.lastHookStatus === 'failed' ? (
+              {canRetry && detail.lastHookStatus === 'failed' ? (
                 <Button
                   variant="secondary"
                   iconLeft="refresh-cw"

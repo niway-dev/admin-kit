@@ -90,12 +90,17 @@ export type AdminResolver<Ctx> = Pick<HostAdapter<Ctx>, 'getUser' | 'request' | 
 
 export type AdminCheck<Ctx> = (input: { user: HostUser; ctx: Ctx }) => boolean | Promise<boolean>
 
+/** The roles of a comma-separated `role`, trimmed. */
+export function rolesOf(user: Pick<HostUser, 'role'>): string[] {
+  return (user.role ?? '')
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean)
+}
+
 /** The default admin check: the user's role list contains one of `adminRoles`. */
 export function roleAdminCheck(adminRoles: readonly string[] = ['admin']): AdminCheck<unknown> {
-  return ({ user }) => {
-    const roles = (user.role ?? '').split(',').map((role) => role.trim())
-    return roles.some((role) => adminRoles.includes(role))
-  }
+  return ({ user }) => rolesOf(user).some((role) => adminRoles.includes(role))
 }
 
 export type KitErrorStatus =

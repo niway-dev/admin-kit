@@ -315,6 +315,12 @@ export function AdminPanel<const Id extends string = never>({
       />
     ) : null
 
+  const backButton = backHref ? (
+    <Button variant="secondary" nativeButton={false} render={linkTo(backHref)}>
+      {t('panel.backToApp')}
+    </Button>
+  ) : null
+
   const screen = (
     icon: IconName,
     title: string,
@@ -357,11 +363,7 @@ export function AdminPanel<const Id extends string = never>({
               action:
                 backHref || onSignOut ? (
                   <ButtonRow>
-                    {backHref ? (
-                      <Button variant="secondary" nativeButton={false} render={linkTo(backHref)}>
-                        {t('panel.backToApp')}
-                      </Button>
-                    ) : null}
+                    {backButton}
                     {signOut('secondary')}
                   </ButtonRow>
                 ) : null,
@@ -380,6 +382,16 @@ export function AdminPanel<const Id extends string = never>({
         ),
       },
     )
+  } else if (activeId === undefined && state.hidden > 0) {
+    content = screen('shield-off', t('panel.noAccess.title'), t('panel.noAccess.body'), {
+      action:
+        backHref || onSignOut ? (
+          <ButtonRow>
+            {backButton}
+            {signOut('secondary')}
+          </ButtonRow>
+        ) : null,
+    })
   } else if (activeId === undefined) {
     content = screen('package', t('panel.noAddons.title'), t('panel.noAddons.body'), {
       code: true,

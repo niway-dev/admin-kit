@@ -4,6 +4,7 @@ import {
   type AdminCheck,
   type IdentityPort,
   withIdentity,
+  type Permissions,
 } from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
@@ -45,6 +46,11 @@ export type EarlyAccessOptions<
   access?: AccessConfig
   /** Roles that count as admin by default. Default: `['admin']`. */
   adminRoles?: string[]
+  /**
+   * What each role may do once the admin check has passed, e.g.
+   * `{ admin: ['*'], support: ['early-access.read'] }`. Without it every admin may do everything.
+   */
+  permissions?: Permissions
   /**
    * Who is calling, instead of the Better Auth session, e.g.
    * `composeIdentity([cloudflareAccessIdentity(...), betterAuthIdentity])` so
@@ -89,6 +95,7 @@ export const earlyAccess = <
       ...(options.identity ? { identity: options.identity } : {}),
       ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
       ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+      ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
     }),
   )
 

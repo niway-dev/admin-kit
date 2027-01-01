@@ -20,13 +20,19 @@ export type FailedAddon = { id: AddonId; error: ApiError }
 
 export type AddonsState =
   | { status: 'loading' }
-  | { status: 'ready'; addons: (Addon | FailedAddon)[] }
+  | {
+      status: 'ready'
+      addons: (Addon | FailedAddon)[]
+      /** Installed add-ons this admin's role may not open. */
+      hidden: number
+    }
   | { status: 'blocked'; reason: 'unauthorized' }
   | { status: 'blocked'; reason: 'forbidden'; policy?: string }
 
 type Probe =
   | { kind: 'found'; addon: Addon }
   | { kind: 'absent' }
+  | { kind: 'hidden' }
   | { kind: 'blocked'; reason: 'unauthorized' }
   | { kind: 'blocked'; reason: 'forbidden'; policy?: string }
   | { kind: 'error'; addon: FailedAddon }
@@ -50,6 +56,10 @@ async function probe<C>(
   if (!result.error)
     return { kind: 'found', addon: build(result.data, await pending().catch(() => null)) }
   if (result.error.status === 401) return { kind: 'blocked', reason: 'unauthorized' }
+  // A caller who passed the admin check but not this module's: only it is hidden.
+  // Any other 403 still puts the whole panel off limits.
+  if (result.error.status === 403 && result.error.code === 'OPERATION_DENIED')
+    return { kind: 'hidden' }
   if (result.error.status === 403)
     return { kind: 'blocked', reason: 'forbidden', policy: result.error.policy }
   if (result.error.status === 404) return { kind: 'absent' }
@@ -111,10 +121,11 @@ const blockedState = (blocked: Extract<Probe, { kind: 'blocked' }>): AddonsState
 
 /**
  * Asks the backend which add-ons are installed. A 404 means "not installed"
- * and hides the section; 401 and 403 mean the whole panel is off limits; any
- * other failure is reported for that add-on, so the panel can show it with a
- * retry, never silently as an empty panel. The pending count next to each
- * add-on comes from its `stats` call; a failure there only hides the count.
+ * and a 403 `OPERATION_DENIED` "not for this role": both hide the section.
+ * A 401 or any other 403 means the whole panel is off limits; any other
+ * failure is reported for that add-on, so the panel can show it with a retry,
+ * never silently as an empty panel. The pending count next to each add-on comes
+ * from its `stats` call; a failure there only hides the count.
  *
  * `retry` starts over, through the loading state. `retryAddon` asks one add-on
  * again while everything else stays as it is; `retrying` holds the ones in
@@ -140,7 +151,8 @@ export function useAddons(client: AdminKitClient) {
       const addons: (Addon | FailedAddon)[] = []
       for (const item of probes)
         if (item?.kind === 'found' || item?.kind === 'error') addons.push(item.addon)
-      setState({ status: 'ready', addons })
+      const hidden = probes.filter((item) => item?.kind === 'hidden').length
+      setState({ status: 'ready', addons, hidden })
     }
     void run()
     return () => {
@@ -158,12 +170,13 @@ export function useAddons(client: AdminKitClient) {
       if (current.current !== token) return
       setRetrying((ids) => new Set([...ids].filter((other) => other !== id)))
       if (result?.kind === 'blocked') return setState(blockedState(result))
-      const addon = result && result.kind !== 'absent' ? [result.addon] : []
+      const addon = result?.kind === 'found' || result?.kind === 'error' ? [result.addon] : []
       setState((previous) =>
         // Another add-on's retry may have blocked the panel in the meantime.
         previous.status === 'ready'
           ? {
-              status: 'ready',
+              ...previous,
+              hidden: previous.hidden + (result?.kind === 'hidden' ? 1 : 0),
               addons: previous.addons.flatMap((other) => (other.id === id ? addon : [other])),
             }
           : previous,

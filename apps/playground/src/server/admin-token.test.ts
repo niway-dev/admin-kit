@@ -29,6 +29,11 @@ describe('playground admin token', () => {
     for (const path of ADMIN_ROUTES) expect((await get(path)).status).toBe(200)
   })
 
+  it('gives the token no operation its role does not list', async () => {
+    const get = await setup(TOKEN)
+    expect((await get('/people/list')).status).toBe(403)
+  })
+
   it('accepts no token when it is unset', async () => {
     const get = await setup()
     for (const path of ADMIN_ROUTES) expect((await get(path)).status).toBe(401)

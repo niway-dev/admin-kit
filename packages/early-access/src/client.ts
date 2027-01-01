@@ -3,6 +3,7 @@ import type {
   ApiResult,
   FieldDescriptor,
   HttpClient,
+  AdminOperation,
 } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { EarlyAccessEntry, EarlyAccessStatus } from './model'
@@ -35,6 +36,8 @@ export type EarlyAccessConfig = {
   actions: ActionDescriptor[]
   /** The most ids one bulk request may carry; the panel splits larger selections. */
   maxBatchSize: number
+  /** What this admin may run, when the server has `permissions`. */
+  operations?: AdminOperation[]
 }
 
 export type EarlyAccessStats = { total: number } & Record<EarlyAccessStatus, number>

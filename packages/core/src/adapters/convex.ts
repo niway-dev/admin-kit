@@ -29,6 +29,7 @@ import {
   type RecordQuery,
   type RecordStore,
 } from '../host'
+import { assertValidPermissions } from '../permissions'
 import { assertValidAccess, isAccessConfig } from '../policies'
 import type {
   AddonDefinition,
@@ -42,7 +43,7 @@ import type {
   StorePort,
 } from '../ports'
 import { executeRoute } from '../router'
-import { inputOf, STATUS } from './http'
+import { inputOf, rejectingInput, STATUS } from './http'
 
 // --- Structural Convex types ------------------------------------------------
 // `any` is deliberate where Convex's own types are generic over the host's data
@@ -727,6 +728,7 @@ function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>
         'without a trusted address every client would share one bucket',
     )
   }
+  if (runtime.permissions !== undefined) assertValidPermissions(runtime.permissions)
   if (isAccessConfig(runtime.admin)) assertValidAccess(runtime.admin)
   else if (typeof (runtime.admin as AdminCheck<Ctx> | undefined) !== 'function') {
     throw new Error('admin-kit: the Convex adapter needs runtime.admin, e.g. roleAdminCheck()')
@@ -763,16 +765,7 @@ function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>
       // The first value of a repeated parameter wins, as on the Hono transport.
       for (const [key, value] of url.searchParams) query[key] ??= value
       const input = await inputOf(request, route, query)
-      // A bad body still goes through the earlier checks, then fails in place of the handler.
-      const target = input.ok
-        ? route
-        : {
-            ...route,
-            input: undefined,
-            handler: async () => {
-              throw input.error
-            },
-          }
+      const target = input.ok ? route : rejectingInput(route, input.error)
       const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
       return json(output ?? null)
     } catch (error) {

@@ -11,6 +11,7 @@
 
 import { Hono } from 'hono'
 import { type AdminCheck, type HostAdapter, KitError, type Logger, roleAdminCheck } from '../host'
+import { assertValidPermissions, type Permissions } from '../permissions'
 import { assertValidAccess, isAccessConfig, type AccessConfig } from '../policies'
 import type {
   AddonDefinition,
@@ -22,7 +23,7 @@ import type {
   StorePort,
 } from '../ports'
 import { executeRoute } from '../router'
-import { inputOf, STATUS } from './http'
+import { inputOf, rejectingInput, STATUS } from './http'
 
 export {
   cloudflareRateLimit,
@@ -101,6 +102,11 @@ export type HonoAdapterOptions<Env extends object> = {
    * (`{ policies: [...] }`). Default: the user's `role` contains `admin`.
    */
   admin?: AdminCheck<HonoKitCtx<Env>> | AccessConfig
+  /**
+   * What each role may do once the admin check has passed. Without it every
+   * admin may do everything; with it, whatever is not listed is denied.
+   */
+  permissions?: Permissions
   captcha?: CaptchaPort
   /** Enforces the routes' limits. Needs `clientIp`. */
   rateLimit?: RateLimitPort
@@ -130,6 +136,7 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
     )
   }
   if (options.admin && isAccessConfig(options.admin)) assertValidAccess(options.admin)
+  if (options.permissions !== undefined) assertValidPermissions(options.permissions)
 
   const { host } = options
   const siblings = new Map<string, AddonDefinition<Ctx>>()
@@ -144,6 +151,7 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
     admin: options.admin ?? (roleAdminCheck() as AdminCheck<Ctx>),
     request: (ctx) => ctx.request,
     logger: (ctx) => host.logger(ctx),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
     ...(options.captcha ? { captcha: options.captcha } : {}),
     ...(options.rateLimit ? { rateLimit: options.rateLimit } : {}),
     ...(options.clientIp ? { clientIp: options.clientIp } : {}),
@@ -166,16 +174,7 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
         }
         const ctx: Ctx = { request: c.req.raw, env: c.env as Env, executionCtx }
         const input = await inputOf(c.req.raw, route, c.req.query())
-        // A bad body still goes through the earlier checks, then fails in place of the handler.
-        const target = input.ok
-          ? route
-          : {
-              ...route,
-              input: undefined,
-              handler: async () => {
-                throw input.error
-              },
-            }
+        const target = input.ok ? route : rejectingInput(route, input.error)
         const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
         return c.json((output ?? null) as never)
       })

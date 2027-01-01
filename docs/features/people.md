@@ -21,6 +21,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
 3. Invitations live in the kit's `peopleInvitation` model. A new account with an invited address marks
    its invitation accepted.
 4. `PeopleSection` renders the list; `AdminPanel`'s `people` prop fills the host slots.
+5. A `permissions` map limits who may read, invite, revoke, change a status or run an action
+   ([action permissions](action-permissions.md)).
 
 ## Decisions
 
@@ -51,3 +53,4 @@ The host adds its own plan, subscription or usage data to each row. Experimental
   an expired ban counts as active. A very large ban list (tens of thousands) would pass the
   database's parameter limit.
 - `createAdminKitClient()` always includes `people`.
+- The kit deletes no account; deletion stays in the host.

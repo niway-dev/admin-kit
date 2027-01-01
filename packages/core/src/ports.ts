@@ -8,6 +8,7 @@
  * entry points.
  */
 
+import type { Can, PermissionId, Permissions } from './permissions'
 import type { AccessConfig } from './policies'
 import type { AdminCheck, HostUser, Logger, RecordStore } from './host'
 
@@ -246,11 +247,18 @@ export type RouteDefinition<Ctx, Input = unknown, Output = unknown> = {
   /** When true and a captcha provider is configured, the token is verified before the handler. */
   captcha?: boolean
   rateLimit?: RateLimitSpec | null
+  /**
+   * What an `admin` route needs when the runtime has `permissions`, checked on
+   * the validated input. With a map, an `admin` route without one is denied.
+   */
+  operation?: PermissionId | ((input: Input) => PermissionId)
   handler(args: {
     ctx: Ctx
     input: Input
     user: HostUser | null
     request: Request | null
+    /** What this caller may run. Absent when no `permissions` are configured. */
+    can?: Can
   }): Promise<Output>
 }
 
@@ -350,6 +358,8 @@ export type KitRuntime<Ctx> = {
   identity: IdentityPort<Ctx>
   /** Who is an admin on `auth: 'admin'` routes: a check or an access policy chain. */
   admin: AdminCheck<Ctx> | AccessConfig
+  /** What each role may do on `admin` routes. Without it every admin may do everything. */
+  permissions?: Permissions
   /** The request of this operation, for captcha, policies and client-IP keys. */
   request(ctx: Ctx): Request | null
   logger(ctx: Ctx): Logger
