@@ -33,7 +33,7 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 36,
+    minHeight: { default: 36, '@media (pointer: coarse)': 44 },
     paddingInline: 10,
     borderRadius: radius.sm,
     fontFamily: font.core,

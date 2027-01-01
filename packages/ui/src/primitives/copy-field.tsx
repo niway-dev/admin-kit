@@ -26,7 +26,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: space.sm,
     minWidth: 0,
-    height: 42,
+    minHeight: 42,
     paddingInlineStart: 14,
     paddingInlineEnd: space.s2,
     borderWidth: 1,
