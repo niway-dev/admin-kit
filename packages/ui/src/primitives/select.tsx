@@ -17,11 +17,10 @@ const styles = stylex.create({
     minWidth: 120,
     margin: 0,
     paddingBlock: 0,
-    paddingInline: 12,
+    paddingInline: 14,
     borderWidth: 1,
     borderStyle: 'solid',
     borderRadius: radius.md,
-    backgroundColor: color.surfaceCard,
     color: color.textPrimary,
     fontFamily: font.core,
     lineHeight: 1.2,
@@ -29,12 +28,12 @@ const styles = stylex.create({
     cursor: { default: 'pointer', ':disabled': 'not-allowed' },
     opacity: { default: 1, ':disabled': 0.4 },
   },
-  md: { height: 36, fontSize: typeScale.bodySmSize },
-  sm: { height: 30, fontSize: typeScale.captionSize },
+  md: { height: 42, fontSize: typeScale.bodySmSize },
+  sm: { height: 36, paddingInline: 12, fontSize: typeScale.captionSize },
   focus: {
     outline: { default: 'none', ':focus-visible': '2px solid transparent' },
     borderColor: {
-      default: color.borderSubtle,
+      default: color.borderStrong,
       ':hover:not(:disabled)': color.borderStrong,
       ':focus-visible': color.borderAccent,
     },
@@ -48,14 +47,13 @@ const styles = stylex.create({
   popup: {
     boxSizing: 'border-box',
     minWidth: 'var(--anchor-width)',
-    maxHeight: 'var(--available-height)',
+    maxHeight: 'min(260px, var(--available-height))',
     overflowY: 'auto',
-    padding: space.xs,
+    padding: 5,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
-    borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
+    borderRadius: 14,
     color: color.textPrimary,
     boxShadow: color.shadowLg,
     outline: 'none',
@@ -67,11 +65,11 @@ const styles = stylex.create({
   item: {
     display: 'flex',
     alignItems: 'center',
-    gap: space.sm,
-    minHeight: 32,
+    gap: 12,
+    minHeight: 36,
     boxSizing: 'border-box',
     paddingInline: 10,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     fontFamily: font.core,
     fontSize: typeScale.bodySmSize,
     cursor: 'pointer',
@@ -123,6 +121,7 @@ export function Select<Value extends string>({
         {...stylex.props(
           styles.trigger,
           shared.transition,
+          shared.glassCard,
           styles[size],
           styles.focus,
           invalid && styles.invalid,
@@ -137,7 +136,7 @@ export function Select<Value extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal container={container}>
         <BaseSelect.Positioner sideOffset={4} {...stylex.props(styles.positioner)}>
-          <BaseSelect.Popup {...stylex.props(styles.popup)}>
+          <BaseSelect.Popup {...stylex.props(styles.popup, shared.glassOverlay)}>
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item

@@ -18,13 +18,16 @@ const styles = stylex.create({
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: 'transparent',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     cursor: { default: 'pointer', ':disabled': 'not-allowed' },
     opacity: { default: 1, ':disabled': 0.4 },
     transform: { default: null, ':active:not(:disabled)': 'scale(0.98)' },
   },
-  sm: { width: 28, height: 28 },
-  md: { width: 34, height: 34 },
+  sm: {
+    width: { default: 34, '@media (pointer: coarse)': 44 },
+    height: { default: 34, '@media (pointer: coarse)': 44 },
+  },
+  md: { width: 40, height: 40 },
   ghost: {
     backgroundColor: {
       default: 'transparent',
@@ -34,16 +37,16 @@ const styles = stylex.create({
   },
   secondary: {
     backgroundColor: {
-      default: color.surfaceCard,
+      default: 'transparent',
       ':hover:not(:disabled)': color.surfaceQuiet,
     },
-    borderColor: color.borderSubtle,
+    borderColor: color.borderStrong,
     color: { default: color.textSecondary, ':hover:not(:disabled)': color.textPrimary },
   },
   active: { backgroundColor: color.surfaceQuiet, color: color.textPrimary },
 })
 
-const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 14, md: 16 }
+const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 16, md: 18 }
 
 /** @experimental */
 export type IconButtonProps = Omit<

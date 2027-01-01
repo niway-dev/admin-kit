@@ -13,14 +13,14 @@ const styles = stylex.create({
     justifyContent: 'center',
     verticalAlign: 'middle',
     flexShrink: 0,
-    width: 16,
-    height: 16,
+    width: 20,
+    height: 20,
     margin: 0,
     padding: 0,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderStyle: 'solid',
     borderColor: {
-      default: color.borderStrong,
+      default: color.textTertiary,
       '[data-checked]': color.accent,
       '[data-indeterminate]': color.accent,
     },
@@ -75,7 +75,7 @@ export function Checkbox({ label, description, ...props }: CheckboxProps) {
       )}
     >
       <BaseCheckbox.Indicator {...stylex.props(styles.indicator)}>
-        <Icon name={props.indeterminate ? 'minus' : 'check'} size={12} strokeWidth={3} />
+        <Icon name={props.indeterminate ? 'minus' : 'check'} size={14} strokeWidth={3} />
       </BaseCheckbox.Indicator>
     </BaseCheckbox.Root>
   )

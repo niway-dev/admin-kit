@@ -7,6 +7,7 @@ import { color, font, layer, motion, radius, space, typeScale, weight } from '..
 import { Button } from './button'
 import { Icon, type IconSource } from './icon'
 import { IconButton } from './icon-button'
+import { shared } from './shared'
 
 const transitionIn = {
   transitionDuration: motion.slow,
@@ -31,7 +32,6 @@ const styles = stylex.create({
     zIndex: layer.dialog,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: color.surfaceCard,
     color: color.textPrimary,
     boxShadow: color.shadowOverlay,
     outline: 'none',
@@ -43,10 +43,14 @@ const styles = stylex.create({
   modal: {
     top: '50%',
     insetInlineStart: '50%',
+    width: 'min(460px, calc(100vw - 32px))',
     maxWidth: 'calc(100vw - 32px)',
     maxHeight: 'calc(100vh - 32px)',
     overflowY: 'auto',
-    padding: space.xl,
+    padding: 26,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: color.borderSubtle,
     borderRadius: radius.xl,
     transform: {
       default: 'translate(-50%, -50%) scale(1)',
@@ -60,6 +64,7 @@ const styles = stylex.create({
     bottom: 0,
     insetInlineEnd: 0,
     maxWidth: '100vw',
+    padding: space.xl,
     // Rounded on the edge that faces the page, flush with the screen edge.
     borderStartStartRadius: radius.xl,
     borderEndStartRadius: radius.xl,
@@ -71,36 +76,31 @@ const styles = stylex.create({
       '[data-starting-style]': 'translateX(100%)',
       '[data-ending-style]': 'translateX(100%)',
     },
-    '@media (max-width: 480px)': { borderRadius: 0 },
   },
   drawerWidth: (width: number) => ({ width }),
   mark: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 36,
-    height: 36,
+    width: 42,
+    height: 42,
     marginBlockEnd: space.lg,
-    borderRadius: radius.md,
+    borderRadius: 13,
   },
   markNeutral: { backgroundColor: color.surfaceSecondary, color: color.textPrimary },
   markAccent: { backgroundColor: color.accentQuiet, color: color.textAccent },
   markDanger: { backgroundColor: color.dangerQuiet, color: color.dangerText },
   header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  drawerHeader: {
-    padding: '20px 24px 16px',
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: color.borderSubtle,
-  },
+  drawerHeader: { padding: 0, marginBlockEnd: 20 },
   titles: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
   title: {
     margin: 0,
     fontFamily: font.display,
     fontSize: typeScale.title2Size,
-    fontWeight: weight.semibold,
+    fontWeight: weight.regular,
     lineHeight: typeScale.title2Line,
     letterSpacing: typeScale.title2Tracking,
+    overflowWrap: 'anywhere',
   },
   description: {
     margin: 0,
@@ -109,17 +109,18 @@ const styles = stylex.create({
     color: color.textSecondary,
   },
   body: { marginBlockStart: space.lg },
-  drawerBody: { flexGrow: 1, overflowY: 'auto', padding: space.xl },
+  drawerBody: { flexGrow: 1, overflowY: 'auto', padding: 0 },
   footer: {
     display: 'flex',
     justifyContent: 'flex-end',
     flexWrap: 'wrap',
     gap: space.sm,
-    marginBlockStart: space.xl,
+    marginBlockStart: space.lg,
   },
   drawerFooter: {
     marginBlockStart: 0,
-    padding: '16px 24px',
+    paddingBlock: space.lg,
+    paddingInline: 0,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
@@ -184,9 +185,10 @@ function Surface({
         <BaseDialog.Popup
           {...stylex.props(
             styles.popup,
+            shared.glassOverlay,
             drawer
-              ? [styles.drawer, styles.drawerWidth(width ?? 400)]
-              : [styles.modal, styles.modalWidth(width ?? 440)],
+              ? [styles.drawer, styles.drawerWidth(width ?? 460)]
+              : [styles.modal, styles.modalWidth(width ?? 460)],
           )}
         >
           {!drawer && icon ? (

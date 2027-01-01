@@ -15,6 +15,7 @@ import { Icon, ICON_NAMES } from './icon'
 import { IconButton } from './icon-button'
 import { FormField, Input } from './input'
 import { Grid, SidebarItem, SidebarNav, StatTile, Toolbar } from './layout'
+import { Select } from './select'
 import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from './table'
 import { Tabs } from './tabs'
@@ -328,6 +329,19 @@ describe('navigation and toolbar', () => {
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy()
   })
 
+  it('portals a toolbar inside a Card out to the themed root', () => {
+    const { container } = render(
+      <ThemeRoot>
+        <Card data-testid="card">
+          <Toolbar label="Bulk actions">3 selected</Toolbar>
+        </Card>
+      </ThemeRoot>,
+    )
+    const toolbar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+    expect(screen.getByTestId('card').contains(toolbar)).toBe(false)
+    expect(container.querySelector('[data-admin-kit]')!.contains(toolbar)).toBe(true)
+  })
+
   it('lets Grid change its minimum column width, 150 by default', () => {
     const { container, rerender } = render(
       <Grid>
@@ -468,6 +482,39 @@ describe('Dialog, ConfirmDialog and Drawer', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
     await act(async () => resolve())
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('picks an option from a Select inside a Drawer', async () => {
+    const onValueChange = vi.fn()
+    function Harness() {
+      const [value, setValue] = useState('one')
+      return (
+        <Drawer open onOpenChange={() => {}} title="Pick one">
+          <Select
+            aria-label="Choice"
+            value={value}
+            options={[
+              { value: 'one', label: 'One' },
+              { value: 'two', label: 'Two' },
+            ]}
+            onValueChange={(next) => {
+              setValue(next)
+              onValueChange(next)
+            }}
+          />
+        </Drawer>
+      )
+    }
+    render(
+      <ThemeRoot>
+        <Harness />
+      </ThemeRoot>,
+    )
+    const drawer = await screen.findByRole('dialog', { name: 'Pick one' })
+    await userEvent.click(within(drawer).getByRole('combobox', { name: 'Choice' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Two' }))
+    expect(onValueChange).toHaveBeenCalledWith('two')
+    expect(within(drawer).getByRole('combobox', { name: 'Choice' }).textContent).toContain('Two')
   })
 
   it('opens a drawer with its title and body, and closes it with the button', async () => {

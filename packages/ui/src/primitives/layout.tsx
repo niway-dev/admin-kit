@@ -1,7 +1,16 @@
 import * as stylex from '@stylexjs/stylex'
-import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { color, font, layer, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
+import { usePortalContainer } from '../theme'
 import { isSafeUrl, safeUrl } from '../url'
 import { shared } from './shared'
 
@@ -44,15 +53,14 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'flex-start',
-    gap: 6,
+    gap: 0,
     paddingBlock: 14,
-    paddingInline: space.lg,
+    paddingInline: 18,
     margin: 0,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
     boxShadow: color.shadowXs,
     color: color.textPrimary,
     fontFamily: font.core,
@@ -71,23 +79,24 @@ const styles = stylex.create({
   tileLabel: {
     display: 'flex',
     alignItems: 'center',
-    gap: 6,
-    fontSize: 12,
-    fontWeight: weight.medium,
+    gap: 8,
+    fontSize: typeScale.captionSize,
+    fontWeight: weight.regular,
     lineHeight: 1.3,
     color: color.textSecondary,
   },
-  tileDot: { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: 'currentColor' },
+  tileDot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: 'currentColor' },
   dotNeutral: { color: color.neutral },
   dotAccent: { color: color.accent },
   dotPositive: { color: color.positive },
   dotWarning: { color: color.warning },
   dotDanger: { color: color.danger },
   tileValue: {
-    fontFamily: font.mono,
-    fontSize: 24,
-    fontVariantNumeric: 'tabular-nums',
-    letterSpacing: '-0.02em',
+    marginBlockStart: 4,
+    fontFamily: font.display,
+    fontSize: 34,
+    fontWeight: weight.regular,
+    fontVariantNumeric: 'tabular-nums lining-nums',
     lineHeight: 1.1,
     color: color.textPrimary,
   },
@@ -101,16 +110,17 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     display: 'flex',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: space.sm,
-    maxWidth: 'calc(100vw - 32px)',
-    paddingBlock: space.sm,
-    paddingInlineStart: space.lg,
-    paddingInlineEnd: space.sm,
+    width: 'max-content',
+    maxWidth: 'calc(100% - 24px)',
+    paddingBlock: 9,
+    paddingInlineStart: 18,
+    paddingInlineEnd: 10,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderStrong,
-    borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
+    borderRadius: 22,
     color: color.textPrimary,
     boxShadow: color.shadowLg,
     fontFamily: font.core,
@@ -127,16 +137,21 @@ const styles = stylex.create({
     backgroundColor: color.borderSubtle,
   },
 
-  nav: { display: 'flex', flexDirection: 'column', gap: space.xs, minWidth: 0 },
+  nav: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    minWidth: 0,
+    gridArea: { '@media (max-width: 899px)': 'nav' },
+  },
   navTitle: {
     margin: 0,
     paddingInline: 10,
-    marginBlockEnd: space.xs,
+    paddingBlockEnd: 6,
     fontSize: typeScale.microSize,
     lineHeight: typeScale.microLine,
     letterSpacing: typeScale.microTracking,
-    textTransform: 'uppercase',
-    fontWeight: weight.medium,
+    fontWeight: weight.regular,
     color: color.textSecondary,
   },
   item: {
@@ -145,7 +160,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 10,
     width: '100%',
-    height: 32,
+    minHeight: { default: 38, '@media (pointer: coarse)': 44 },
     margin: 0,
     paddingBlock: 0,
     paddingInline: 10,
@@ -159,14 +174,21 @@ const styles = stylex.create({
     backgroundColor: { default: 'transparent', ':hover': color.surfaceSecondary },
     color: { default: color.textSecondary, ':hover': color.textPrimary },
     fontWeight: weight.regular,
+    '@media (max-width: 899px)': { width: 'auto', flexShrink: 0 },
   },
   // The current page is a quiet fill and the primary text color, not the accent.
   itemActive: {
     backgroundColor: { default: color.surfaceQuiet, ':hover': color.surfaceQuiet },
     color: color.textPrimary,
-    fontWeight: weight.medium,
+    fontWeight: weight.semibold,
   },
-  itemLabel: { flexGrow: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  itemLabel: {
+    flexGrow: 1,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    '@media (max-width: 899px)': { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  },
   itemBadge: {
     fontSize: typeScale.captionSize,
     fontVariantNumeric: 'tabular-nums',
@@ -297,7 +319,7 @@ export function StatTile({ label, value, tone, onClick, selected }: StatTileProp
       <span {...stylex.props(styles.tileValue)}>{value}</span>
     </>
   )
-  if (!onClick) return <div {...stylex.props(styles.tile)}>{content}</div>
+  if (!onClick) return <div {...stylex.props(styles.tile, shared.glassCard)}>{content}</div>
   return (
     <button
       type="button"
@@ -305,6 +327,7 @@ export function StatTile({ label, value, tone, onClick, selected }: StatTileProp
       aria-pressed={selected ?? false}
       {...stylex.props(
         styles.tile,
+        shared.glassCard,
         styles.tileButton,
         shared.transition,
         shared.focusRing,
@@ -340,16 +363,24 @@ export type ToolbarProps = {
  */
 export function Toolbar({ label, offset, children }: ToolbarProps) {
   const inherited = useContext(ToolbarOffsetContext)
+  const container = usePortalContainer()
   const shift = offset ?? inherited
-  return (
+  const toolbar = (
     <div
       role="toolbar"
       aria-label={label}
-      {...stylex.props(styles.toolbar, shift !== undefined && styles.toolbarShift(shift))}
+      {...stylex.props(
+        styles.toolbar,
+        shared.glassOverlay,
+        shift !== undefined && styles.toolbarShift(shift),
+      )}
     >
       {children}
     </div>
   )
+  // A glass surface is the containing block of its fixed descendants, so a
+  // toolbar inside a Card must leave it through the themed portal.
+  return container ? createPortal(toolbar, container) : toolbar
 }
 
 /**
@@ -392,6 +423,16 @@ export type SidebarItemProps = {
 }
 
 export function SidebarItem({ label, icon, badge, active, href, onClick }: SidebarItemProps) {
+  const ref = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null)
+  const setRef = (node: HTMLButtonElement | HTMLAnchorElement | null) => {
+    ref.current = node
+  }
+  const reveal = (node: HTMLElement | null) => {
+    node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }
+  useEffect(() => {
+    if (active) reveal(ref.current)
+  }, [active])
   const props = stylex.props(
     styles.item,
     shared.transition,
@@ -409,13 +450,27 @@ export function SidebarItem({ label, icon, badge, active, href, onClick }: Sideb
   )
   if (href !== undefined && isSafeUrl(href)) {
     return (
-      <a href={href} onClick={onClick} aria-current={active ? 'page' : undefined} {...props}>
+      <a
+        ref={setRef}
+        href={href}
+        onClick={onClick}
+        onFocus={(event) => reveal(event.currentTarget)}
+        aria-current={active ? 'page' : undefined}
+        {...props}
+      >
         {content}
       </a>
     )
   }
   return (
-    <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined} {...props}>
+    <button
+      ref={setRef}
+      type="button"
+      onClick={onClick}
+      onFocus={(event) => reveal(event.currentTarget)}
+      aria-current={active ? 'page' : undefined}
+      {...props}
+    >
       {content}
     </button>
   )

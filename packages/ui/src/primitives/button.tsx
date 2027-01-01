@@ -1,7 +1,7 @@
 import { Button as BaseButton } from '@base-ui/react/button'
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps } from 'react'
-import { color, font, radius, space, typeScale, weight } from '../tokens.stylex'
+import { color, font, radius, surface, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSize, type IconSource } from './icon'
 import { shared } from './shared'
 
@@ -16,28 +16,26 @@ const styles = stylex.create({
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: 'transparent',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     fontFamily: font.core,
-    fontWeight: weight.medium,
-    letterSpacing: '-0.004em',
+    fontWeight: weight.semibold,
     lineHeight: 1,
     whiteSpace: 'nowrap',
     textDecoration: 'none',
     userSelect: 'none',
     cursor: { default: 'pointer', ':disabled': 'not-allowed' },
-    opacity: { default: 1, ':disabled': 0.4 },
     transform: { default: null, ':active:not(:disabled)': 'scale(0.98)' },
   },
   md: {
-    height: 34,
-    paddingInline: 14,
-    gap: 7,
+    height: 40,
+    paddingInline: 20,
+    gap: 8,
     fontSize: typeScale.bodySmSize,
   },
   sm: {
-    height: 28,
-    paddingInline: 10,
-    gap: space.s3,
+    height: { default: 34, '@media (pointer: coarse)': 44 },
+    paddingInline: 15,
+    gap: 8,
     fontSize: typeScale.captionSize,
   },
   fullWidth: { width: '100%' },
@@ -50,13 +48,15 @@ const styles = stylex.create({
   },
   secondary: {
     backgroundColor: {
-      default: color.surfaceCard,
-      ':hover:not(:disabled)': color.surfaceQuiet,
+      default: surface.card,
+      ':hover:not(:disabled)': color.surfaceHover,
     },
-    borderColor: color.borderSubtle,
+    backdropFilter: surface.cardBlur,
+    borderColor: color.borderStrong,
     color: color.textPrimary,
   },
   ghost: {
+    paddingInline: 12,
     backgroundColor: {
       default: 'transparent',
       ':hover:not(:disabled)': color.surfaceQuiet,
@@ -70,9 +70,14 @@ const styles = stylex.create({
     },
     color: color.dangerSolidText,
   },
+  disabled: {
+    backgroundColor: color.surfaceQuiet,
+    borderColor: 'transparent',
+    color: color.textSecondary,
+  },
 })
 
-const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 14, md: 16 }
+const ICON_SIZE: Record<'sm' | 'md', IconSize> = { sm: 16, md: 16 }
 
 /** @experimental */
 export type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className' | 'style'> & {
@@ -112,6 +117,7 @@ export function Button({
         shared.focusRing,
         styles[size],
         styles[variant],
+        (disabled || loading) && styles.disabled,
         fullWidth && styles.fullWidth,
       )}
     >
