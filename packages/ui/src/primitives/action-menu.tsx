@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import * as stylex from '@stylexjs/stylex'
-import type { SyntheticEvent } from 'react'
+import type { KeyboardEvent, SyntheticEvent } from 'react'
 import { usePortalContainer } from '../theme'
 import { color, font, layer, motion, radius, space, typeScale } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
@@ -69,12 +69,17 @@ export type ActionMenuProps = {
 }
 
 // A menu usually sits inside something clickable. React bubbles events by its
-// own tree, portal included, so nothing from the menu may reach that parent.
-const stop = (event: SyntheticEvent) => event.stopPropagation()
+// own tree, portal included, so clicks and activation keys (`Enter`, Space)
+// from the menu must not reach that parent. `Escape` is left alone so dismissal
+// still works.
+const stopClick = (event: SyntheticEvent) => event.stopPropagation()
+const stopActivateKey = (event: KeyboardEvent) => {
+  if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+}
 
 /**
  * An icon button that opens a menu of actions, e.g. for one row or a header.
- * Safe inside a clickable row: its clicks do not reach the row.
+ * Safe inside a clickable row: its clicks and activation keys do not reach the row.
  *
  * @experimental
  */
@@ -90,10 +95,11 @@ export function ActionMenu({
     <BaseMenu.Root disabled={disabled}>
       <BaseMenu.Trigger
         disabled={disabled}
-        onClick={stop}
+        onClick={stopClick}
+        onKeyDown={stopActivateKey}
         render={<IconButton icon={icon} label={label} size="sm" tooltip={false} />}
       />
-      <BaseMenu.Portal container={container} onClick={stop}>
+      <BaseMenu.Portal container={container} onClick={stopClick} onKeyDown={stopActivateKey}>
         <BaseMenu.Positioner align={align} sideOffset={4} {...stylex.props(styles.positioner)}>
           <BaseMenu.Popup {...stylex.props(styles.popup, shared.glassOverlay)}>
             {items.map((item) => (
@@ -101,7 +107,7 @@ export function ActionMenu({
                 key={item.id}
                 disabled={item.disabled}
                 label={item.label}
-                onClick={item.onSelect}
+                onClick={() => item.onSelect()}
                 {...stylex.props(styles.item, item.tone === 'danger' && styles.danger)}
               >
                 {item.icon ? <Icon name={item.icon} size={16} /> : null}

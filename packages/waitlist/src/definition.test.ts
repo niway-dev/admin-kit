@@ -95,4 +95,94 @@ describe('waitlistDefinition without Better Auth', () => {
       status: 'pending',
     })
   })
+
+  it('retries onComplete through host.findUserById without reading a user store table', async () => {
+    const base = memoryHost({ users: USERS })
+    const host = {
+      ...base,
+      store<Row>(ctx: Ctx, model: string) {
+        if (model === 'user') throw new Error('no table for model "user"')
+        return base.store<Row>(ctx, model)
+      },
+    }
+    const seen: HostUser[] = []
+    let fail = true
+    const definition = waitlistDefinition({
+      host,
+      hooks: {
+        onComplete: async ({ user }) => {
+          seen.push(user)
+          if (fail) throw new Error('welcome mail down')
+        },
+      },
+    })
+    const runtime: KitRuntime<Ctx> = {
+      identity: host,
+      admin: roleAdminCheck(),
+      request: (ctx) => ctx.request,
+      logger: host.logger,
+      captcha: testCaptcha(true),
+    }
+    const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
+      executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
+
+    await call('waitlistJoin', { email: 'member@example.com' }, { 'x-captcha-response': 't' })
+    const listed = (await call('waitlistList', {}, { 'x-user': 'admin' })) as {
+      entries: { id: string }[]
+    }
+    const id = listed.entries[0]!.id
+    await call('waitlistApprove', { id }, { 'x-user': 'admin' })
+    await definition.service.userSignedUp(memoryCtx(), USERS.member!)
+
+    fail = false
+    const retry = (await call('waitlistRetryHook', { ids: [id] }, { 'x-user': 'admin' })) as {
+      results: { id: string; hook?: string; ok: boolean; error?: string }[]
+    }
+    expect(retry.results).toEqual([{ id, hook: 'onComplete', ok: true }])
+    expect(seen).toHaveLength(2)
+    expect(seen[1]).toMatchObject({ id: 'u-member', email: 'member@example.com' })
+  })
+
+  it('reports when a host cannot look up the linked user on onComplete retry', async () => {
+    const base = memoryHost({ users: USERS, directory: false })
+    const host = {
+      ...base,
+      store<Row>(ctx: Ctx, model: string) {
+        if (model === 'user') throw new Error('no table for model "user"')
+        return base.store<Row>(ctx, model)
+      },
+    }
+    const definition = waitlistDefinition({
+      host,
+      hooks: {
+        onComplete: async () => {
+          throw new Error('welcome mail down')
+        },
+      },
+    })
+    const runtime: KitRuntime<Ctx> = {
+      identity: host,
+      admin: roleAdminCheck(),
+      request: (ctx) => ctx.request,
+      logger: host.logger,
+      captcha: testCaptcha(true),
+    }
+    const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
+      executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
+
+    await call('waitlistJoin', { email: 'member@example.com' }, { 'x-captcha-response': 't' })
+    const listed = (await call('waitlistList', {}, { 'x-user': 'admin' })) as {
+      entries: { id: string }[]
+    }
+    const id = listed.entries[0]!.id
+    await call('waitlistApprove', { id }, { 'x-user': 'admin' })
+    await definition.service.userSignedUp(memoryCtx(), USERS.member!)
+
+    const retry = (await call('waitlistRetryHook', { ids: [id] }, { 'x-user': 'admin' })) as {
+      results: { id: string; hook?: string; ok: boolean; error?: string }[]
+    }
+    expect(retry.results).toEqual([
+      { id, hook: 'onComplete', ok: false, error: 'This host cannot look up the linked user' },
+    ])
+  })
 })

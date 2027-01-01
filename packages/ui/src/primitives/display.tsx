@@ -16,6 +16,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 7,
     boxSizing: 'border-box',
+    width: 'fit-content',
     minHeight: 26,
     paddingInline: 10,
     borderRadius: radius.pill,

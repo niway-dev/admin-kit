@@ -73,12 +73,13 @@ export function Meter({ value, max, label, detail, tone = 'neutral', compact }: 
   const limit = Number.isFinite(max) && max > 0 ? max : 0
   const now = Number.isFinite(value) ? Math.min(Math.max(value, 0), limit) : 0
   const percent = limit > 0 ? (now / limit) * 100 : 0
+  const hasDetail = detail !== null && detail !== undefined && detail !== false && detail !== ''
   return (
     <div {...stylex.props(styles.root, compact && styles.compact)}>
-      {label || detail ? (
+      {label || hasDetail ? (
         <span {...stylex.props(styles.text)}>
           {label ? <span {...stylex.props(styles.label)}>{label}</span> : null}
-          {detail ? <span {...stylex.props(styles.detail)}>{detail}</span> : null}
+          {hasDetail ? <span {...stylex.props(styles.detail)}>{detail}</span> : null}
         </span>
       ) : null}
       <span

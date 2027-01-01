@@ -199,7 +199,8 @@ export function createWaitlistService<Ctx>({
 
   /** The account linked to an entry, for an `onComplete` retry. */
   const userOf = async (ctx: Ctx, userId: string): Promise<HostUser | null> => {
-    const row = await host.store<HostUser>(ctx, 'user').findOne([{ field: 'id', value: userId }])
+    if (!host.findUserById) return null
+    const row = await host.findUserById(ctx, userId)
     return row
       ? { id: row.id, email: row.email, name: row.name ?? null, emailVerified: row.emailVerified }
       : null
@@ -438,10 +439,26 @@ export function createWaitlistService<Ctx>({
         results.push({ id, hook: name, ok: false, error: `Entry is ${entry.status} now` })
         continue
       }
-      const user = name === 'onComplete' && entry.userId ? await userOf(ctx, entry.userId) : null
-      if (name === 'onComplete' && !user) {
-        results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
-        continue
+      let user: HostUser | null = null
+      if (name === 'onComplete') {
+        if (!entry.userId) {
+          results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
+          continue
+        }
+        if (!host.findUserById) {
+          results.push({
+            id,
+            hook: name,
+            ok: false,
+            error: 'This host cannot look up the linked user',
+          })
+          continue
+        }
+        user = await userOf(ctx, entry.userId)
+        if (!user) {
+          results.push({ id, hook: name, ok: false, error: 'The linked user no longer exists' })
+          continue
+        }
       }
       const attempt = await claimHookRetry(entries, id, entry)
       if (attempt === null) {

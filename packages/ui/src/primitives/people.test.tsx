@@ -65,16 +65,27 @@ describe('Meter', () => {
     const meter = screen.getByRole('meter', { name: 'Usage' })
     expect(meter.getAttribute('aria-valuetext')).toBe('0 B of 250 MB')
   })
+
+  it('renders a numeric zero detail instead of dropping it', () => {
+    render(<Meter value={0} max={100} detail={0} />)
+    expect(screen.getByText('0')).toBeTruthy()
+  })
 })
 
 describe('ActionMenu', () => {
-  it('opens in the theme root and runs an item without its clicks reaching the row', async () => {
+  it('opens in the theme root and runs an item without its clicks or activation keys reaching the row', async () => {
     const row = vi.fn()
+    const rowKey = vi.fn()
     const edit = vi.fn()
     const remove = vi.fn()
     const { container } = render(
       <ThemeRoot>
-        <div onClick={row}>
+        <div
+          onClick={row}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') rowKey(event.key)
+          }}
+        >
           <ActionMenu
             label="Actions for Ada"
             items={[
@@ -92,12 +103,25 @@ describe('ActionMenu', () => {
     expect(remove).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
     expect(edit).toHaveBeenCalledOnce()
+    expect(edit).toHaveBeenCalledWith()
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    // Neither does opening it again and closing it from the keyboard.
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for Ada' }))
+    // Opening and activating from the keyboard keeps Enter/Space inside the menu,
+    // while Escape still closes it.
+    const trigger = screen.getByRole('button', { name: 'Actions for Ada' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    await userEvent.keyboard('{Enter}')
+    expect(edit).toHaveBeenCalledTimes(2)
+    expect(edit).toHaveBeenLastCalledWith()
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    trigger.focus()
+    await userEvent.keyboard(' ')
     await screen.findByRole('menu')
     await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(row).not.toHaveBeenCalled()
+    expect(rowKey).not.toHaveBeenCalled()
   })
 
   it('does not open while disabled', async () => {
@@ -121,12 +145,19 @@ describe('CopyField', () => {
     expect(screen.getByRole('status').textContent).toBe('')
   })
 
-  it('does not claim a copy the clipboard refused', async () => {
+  it('shows a visible error when the clipboard refuses, and keeps the value keyboard-selectable', async () => {
     const user = userEvent.setup()
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
     render(<CopyField value="abc" copyLabel="Copy ID" copiedLabel="ID copied" />)
     await user.click(screen.getByRole('button', { name: 'Copy ID' }))
     expect(screen.getByRole('status').textContent).toBe('Couldn’t copy')
+    // Visible error beside the screen-reader status.
+    expect(screen.getAllByText('Couldn’t copy')).toHaveLength(2)
+    const field = screen.getByRole('textbox', { name: 'Copy ID' }) as HTMLInputElement
+    expect(field.readOnly).toBe(true)
+    field.focus()
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe(3)
   })
 })
 
@@ -196,8 +227,23 @@ describe('EntityList', () => {
 
     await userEvent.click(screen.getByText('Active'))
     expect(open).toHaveBeenCalledTimes(1)
-    screen.getByRole('button', { name: 'Ada' }).focus()
-    await userEvent.keyboard('{Enter}')
+    expect(open).toHaveBeenLastCalledWith()
+    const titleButton = screen.getByRole('button', { name: 'Ada' })
+    await userEvent.click(titleButton)
     expect(open).toHaveBeenCalledTimes(2)
+    expect(open).toHaveBeenLastCalledWith()
+    titleButton.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(open).toHaveBeenCalledTimes(3)
+    expect(open).toHaveBeenLastCalledWith()
+  })
+
+  it('renders numeric zero in subtitle and meta', () => {
+    render(
+      <EntityList>
+        <EntityRow title="Ada" subtitle={0} meta={0} />
+      </EntityList>,
+    )
+    expect(screen.getAllByText('0')).toHaveLength(2)
   })
 })
