@@ -72,7 +72,14 @@ function satisfiesCaret(version: string, range: string): boolean | null {
 }
 
 /** Whether an admin endpoint of a running server refuses a request without a session. */
-async function probeAdmin(io: Io, label: string, url: string, path: string): Promise<Check> {
+async function probeAdmin(
+  io: Io,
+  label: string,
+  url: string,
+  path: string,
+  /** What a 404 means is missing there. */
+  unit: 'plugin' | 'add-on',
+): Promise<Check> {
   const name = `${label}: admin endpoint protected`
   if (!/^https?:\/\//i.test(url)) return fail(name, `--url must be http(s)://..., got ${url}`)
   const target = `${url.replace(/\/$/, '')}${path}`
@@ -85,7 +92,7 @@ async function probeAdmin(io: Io, label: string, url: string, path: string): Pro
       name,
       `${target} answered ${status} without a session`,
       status === 404
-        ? 'The add-on is not mounted on that server.'
+        ? `The ${unit} is not mounted on that server.`
         : 'Admin endpoints must require the admin role.',
     )
   } catch (error) {
@@ -173,7 +180,13 @@ async function convexChecks(
     )
     if (url) {
       checks.push(
-        await probeAdmin(io, addon.label, url, `${CONVEX_BASE_PATH}${addon.adminEndpoint}`),
+        await probeAdmin(
+          io,
+          addon.label,
+          url,
+          `${CONVEX_BASE_PATH}${addon.adminEndpoint}`,
+          'add-on',
+        ),
       )
     }
   }
@@ -353,7 +366,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
           ),
     )
     if (url) {
-      checks.push(await probeAdmin(io, label, url, `/api/auth${addon.adminEndpoint}`))
+      checks.push(await probeAdmin(io, label, url, `/api/auth${addon.adminEndpoint}`, 'plugin'))
     }
   }
 
