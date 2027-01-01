@@ -213,7 +213,7 @@ describe('precompiled stylesheet', () => {
 
   it('self-hosts its fonts: every url() is a relative file that ships, and none is remote', () => {
     const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]!.replace(/["']/g, ''))
-    expect(urls.length).toBeGreaterThanOrEqual(4)
+    expect(urls.length).toBeGreaterThanOrEqual(6)
     for (const url of urls) {
       expect(url, 'remote font').not.toMatch(/^(https?:)?\/\//)
       expect(existsSync(join(pkgDir, 'dist', url)), `${url} is missing from dist`).toBe(true)

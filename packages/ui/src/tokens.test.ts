@@ -61,7 +61,7 @@ function contrast(
   return ratio(rgba(colors[foreground]!, base), rgba(colors[background]!, base))
 }
 
-/** The backdrop stops, lightest and darkest first, for the scheme. */
+/** The darkest and the lightest backdrop stop of the scheme. */
 function backdropExtremes(colors: Record<string, string>) {
   const keys = Object.keys(colors).filter((key) => key.startsWith('backdrop'))
   const sorted = keys.toSorted((a, b) => luminance(rgba(colors[a]!)) - luminance(rgba(colors[b]!)))

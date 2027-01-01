@@ -117,21 +117,25 @@ describe('ThemeRoot', () => {
     expect(solid.className).not.toBe(glass.className)
   })
 
-  it.each(['light', 'dark'] as const)(
-    'applies the %s scheme and the surface theme on the same element',
-    (theme) => {
-      const solid = render(<ThemeRoot theme={theme}>x</ThemeRoot>).container.querySelector(
-        '[data-admin-kit]',
-      )!
-      const glass = render(
-        <ThemeRoot theme={theme} surface="glass">
+  it.each([
+    ['light', 'dark'],
+    ['dark', 'light'],
+  ] as const)('applies the %s scheme and the surface theme on the same element', (theme, other) => {
+    const classes = (scheme: 'light' | 'dark', surface?: 'glass') =>
+      render(
+        <ThemeRoot theme={scheme} surface={surface}>
           x
         </ThemeRoot>,
-      ).container.querySelector('[data-admin-kit]')!
-      expect(glass.className).not.toBe(solid.className)
-      expect(glass.className.split(' ').length).toBe(solid.className.split(' ').length)
-    },
-  )
+      )
+        .container.querySelector('[data-admin-kit]')!
+        .className.split(' ')
+    const solid = classes(theme)
+    const schemeClasses = solid.filter((name) => !classes(other).includes(name))
+    const glass = classes(theme, 'glass')
+    expect(schemeClasses).not.toHaveLength(0)
+    expect(glass).toEqual(expect.arrayContaining(schemeClasses))
+    expect(glass).not.toEqual(solid)
+  })
 
   it('gives popups the root to render into', () => {
     render(

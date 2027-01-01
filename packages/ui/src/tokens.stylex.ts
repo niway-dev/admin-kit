@@ -285,8 +285,9 @@ export const space = stylex.defineVars({
 })
 
 /**
- * The font names are our own: a host that loads its own "Geist" can neither
- * replace nor be replaced by ours. The `@font-face` rules live in
+ * Newsreader for titles, Commissioner for text, Geist Mono for data. The font
+ * names are our own: a host that loads its own "Newsreader" can neither replace
+ * nor be replaced by ours. The `@font-face` rules live in
  * `packages/admin-kit/build/fonts.ts`; keep the two in sync. The system fonts
  * after them cover the moment before the files load and a blocked request.
  */
