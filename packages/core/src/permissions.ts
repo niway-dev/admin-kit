@@ -73,7 +73,9 @@ export function assertValidPermissions(permissions: unknown): asserts permission
     // By index: an `undefined` entry or a hole is a bad grant too.
     const unknown = grants.findIndex((grant) => !isGrant(grant))
     if (unknown >= 0) {
-      throw new Error(`admin-kit: permissions.${role} has an unknown operation "${grants[unknown]}"`)
+      throw new Error(
+        `admin-kit: permissions.${role} has an unknown operation "${grants[unknown]}"`,
+      )
     }
   }
 }
