@@ -1,6 +1,16 @@
 export type Framework = 'tanstack-start' | 'next' | 'hono' | 'unknown'
 export type Orm = 'drizzle' | 'prisma' | 'kysely' | 'unknown'
 
+/** Where a Convex app keeps what the CLI reads and edits. Paths are relative to the app root. */
+export type ConvexProject = {
+  /** The functions directory: `convex`, or `functions` in `convex.json`. */
+  dir: string
+  /** `<dir>/convex.config.ts` (or `.js`), where components are registered. */
+  configFile: string | null
+  /** `<dir>/http.ts` (or `.js`), where the routes are mounted. */
+  httpFile: string | null
+}
+
 /** What `init` finds out about the app. Paths are relative to the app root. */
 export type Detection = {
   framework: Framework
@@ -11,6 +21,11 @@ export type Detection = {
   authClientFile: string | null
   /** Where the app's source lives: `src`, `app` or `` (the root). */
   srcDir: string
+  /**
+   * Set when the kit installs as the Convex component. Absent otherwise, and in
+   * `admin-kit.json` files written before it existed.
+   */
+  convex?: ConvexProject
 }
 
 /** `admin-kit.json`, written by `init` and read by `add` and `doctor`. */
