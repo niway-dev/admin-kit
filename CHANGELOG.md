@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/niway-dev/admin-kit/compare/v1.3.0...v1.4.0) (2027-01-01)
+
+
+### Features
+
+* add experimental Convex host adapter and people-and-host-adapters feature doc ([#97](https://github.com/niway-dev/admin-kit/issues/97)) ([f220cf4](https://github.com/niway-dev/admin-kit/commit/f220cf4dbcb9d86eda278590f9baa239674275d5))
+* add people add-on with UserDirectoryPort, invitations, and open host slots ([#99](https://github.com/niway-dev/admin-kit/issues/99)) ([79604f1](https://github.com/niway-dev/admin-kit/commit/79604f1ef3701340894d5f7afa55b1378221a59f))
+* **admin:** panel sections in the black glass design ([#108](https://github.com/niway-dev/admin-kit/issues/108)) ([6494754](https://github.com/niway-dev/admin-kit/commit/64947543bdd2d778a18e733497315d0d21eeeecd))
+* export KPI tiles and add people-list UI primitives to niway-admin-kit/ui ([#96](https://github.com/niway-dev/admin-kit/issues/96)) ([27e0a28](https://github.com/niway-dev/admin-kit/commit/27e0a2806eb986e75879f41f1dd4752b7ca13790))
+* **site:** add a landing page and redesign the docs ([#98](https://github.com/niway-dev/admin-kit/issues/98)) ([e55a824](https://github.com/niway-dev/admin-kit/commit/e55a82434cbe6aa5fd109b26f7a4ee809c93afa8))
+* **ui:** black glass palette, type and fonts ([#101](https://github.com/niway-dev/admin-kit/issues/101)) ([c8d1447](https://github.com/niway-dev/admin-kit/commit/c8d144799aca8bd511014faba66e39aa890038b5))
+* **ui:** glass surfaces, panel shell and controls ([#104](https://github.com/niway-dev/admin-kit/issues/104)) ([f3cca08](https://github.com/niway-dev/admin-kit/commit/f3cca08aacd5b85131920b702531bbd7683ce361))
+
 ## [1.3.0](https://github.com/niway-dev/admin-kit/compare/v1.2.0...v1.3.0) (2026-12-31)
 
 
