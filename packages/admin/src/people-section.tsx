@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   ButtonRow,
+  Card,
   Cluster,
   ConfirmDialog,
   CopyField,
@@ -34,6 +35,7 @@ import {
   Stack,
   StatTile,
   TablePagination,
+  TableSkeleton,
   Text,
   Textarea,
   TileRow,
@@ -359,10 +361,17 @@ export function PeopleSection({
   const byOffset = total !== null && !cursor && list?.nextCursor === null
   const filtered = search !== '' || status !== 'all'
   const pendingCount = counts.pendingInvitations ?? 0
+  const metaLine =
+    counts.totalUsers === null || counts.activeUsers === null
+      ? undefined
+      : t(counts.totalUsers === 1 ? 'people.metaOne' : 'people.meta', {
+          total: counts.totalUsers,
+          active: counts.activeUsers,
+        })
 
   return (
     <PanelContent>
-      <SectionHeader title={t('people.title')} />
+      <SectionHeader title={t('people.title')} meta={metaLine} />
       <Stack gap="lg">
         {config.invitationsEnabled || userTiles.length > 0 ? (
           <TileRow>
@@ -404,7 +413,7 @@ export function PeopleSection({
             actions={
               <>
                 {config.signUpUrl ? (
-                  <CopyField value={config.signUpUrl} copyLabel={t('people.copySignUp')} />
+                  <CopyField value={config.signUpUrl} copyLabel={t('people.copySignUp')} mono />
                 ) : null}
                 <Button variant="ghost" onClick={() => setPendingOpen(true)}>
                   {t('people.pendingButton', { count: pendingCount })}
@@ -418,17 +427,20 @@ export function PeopleSection({
         ) : null}
 
         <FilterBar>
-          <FilterField width={260}>
+          <FilterField width={270}>
             <Input
+              size="sm"
               type="search"
+              iconLeft="search"
               aria-label={t('people.search')}
               placeholder={t('people.search')}
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
           </FilterField>
-          <FilterField width={160}>
+          <FilterField width={164}>
             <Select
+              size="sm"
               aria-label={t('people.filterByStatus')}
               value={status}
               options={statuses.map((value) => ({ value, label: statusLabel(value) }))}
@@ -452,16 +464,19 @@ export function PeopleSection({
         ) : null}
 
         {error ? (
-          <EmptyState
-            icon="cloud-off"
-            title={t('panel.error.title')}
-            description={error.message || t('panel.error.body')}
-            action={<Button onClick={() => void loadList()}>{t('common.retry')}</Button>}
-          />
+          <Card>
+            <EmptyState
+              icon="cloud-off"
+              title={t('panel.error.title')}
+              description={error.message || t('panel.error.body')}
+              action={<Button onClick={() => void loadList()}>{t('common.retry')}</Button>}
+            />
+          </Card>
+        ) : list === null ? (
+          <TableSkeleton label={t('common.loading')} />
         ) : (
           <EntityList
             aria-label={t('people.title')}
-            loading={list === null}
             empty={
               <EmptyState
                 icon={filtered ? 'search-x' : 'users'}
@@ -637,12 +652,14 @@ export function PeopleSection({
               title={invitationsError}
               action={<Button onClick={() => void loadInvitations()}>{t('common.retry')}</Button>}
             />
-          ) : invitations !== null && invitations.length === 0 ? (
+          ) : invitations === null ? (
+            <TableSkeleton label={t('common.loading')} />
+          ) : invitations.length === 0 ? (
             <EmptyState icon="mail" title={t('people.pending.empty')} />
           ) : (
             <>
-              <EntityList aria-label={t('people.pending.title')} loading={invitations === null}>
-                {invitations?.map((invitation) => (
+              <EntityList aria-label={t('people.pending.title')}>
+                {invitations.map((invitation) => (
                   <EntityRow
                     key={invitation.id}
                     title={invitation.email}
@@ -662,7 +679,7 @@ export function PeopleSection({
                   />
                 ))}
               </EntityList>
-              {invitations && pendingCount > invitations.length ? (
+              {pendingCount > invitations.length ? (
                 <Text muted small>
                   {t('people.pending.more', { shown: invitations.length, total: pendingCount })}
                 </Text>
@@ -736,7 +753,7 @@ function InviteDialog({
         title: t('people.toast.skipped', { count: skipped.length }),
         description: skipped
           .map(({ email, reason }) => `${email}: ${t(`people.skip.${reason}`)}`)
-          .join(' · '),
+          .join(', '),
       })
     }
     if (hookFailures.length > 0) {
