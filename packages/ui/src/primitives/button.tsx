@@ -68,7 +68,7 @@ const styles = stylex.create({
       default: color.dangerSolid,
       ':hover:not(:disabled)': color.dangerSolidHover,
     },
-    color: color.accentText,
+    color: color.dangerSolidText,
   },
 })
 

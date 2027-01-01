@@ -472,7 +472,7 @@ export function AdminPanel<const Id extends string = never>({
 
   return (
     <AdminKitProvider client={client} locale={locale} accent={branding.accent} theme={theme}>
-      <ThemeRoot accent={branding.accent} theme={theme}>
+      <ThemeRoot accent={branding.accent} theme={theme} surface="glass">
         <ToastProvider closeLabel={t('common.close')}>{content}</ToastProvider>
       </ThemeRoot>
     </AdminKitProvider>

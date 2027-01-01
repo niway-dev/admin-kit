@@ -218,8 +218,11 @@ describe('precompiled stylesheet', () => {
       expect(url, 'remote font').not.toMatch(/^(https?:)?\/\//)
       expect(existsSync(join(pkgDir, 'dist', url)), `${url} is missing from dist`).toBe(true)
     }
-    expect(css).toContain('AdminKit Geist')
-    expect(css).not.toMatch(/font-family:\s*["']?Geist\b/)
+    expect(css).toContain('AdminKit Newsreader')
+    expect(css).toContain('AdminKit Commissioner')
+    expect(css).toContain('AdminKit Geist Mono')
+    for (const family of ['Geist', 'Newsreader', 'Commissioner'])
+      expect(css).not.toMatch(new RegExp(`font-family:\\s*["']?${family}\\b`))
   })
 
   it('bundles the icon set instead of asking the host to install it', () => {

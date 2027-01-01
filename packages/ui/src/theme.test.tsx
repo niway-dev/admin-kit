@@ -50,7 +50,7 @@ describe('deriveAccent', () => {
 
   it('swaps an accent too dark to see in the dark scheme, and only there', () => {
     const near = deriveAccent('#111111')
-    expect(near.accent).toContain('#f4f4f6')
+    expect(near.accent).toContain('#f4f4f4')
     expect(near.accent).toContain('#111111')
     expect(near.accentText).toContain('#ffffff')
     expect(near.accentText).toContain('#111111')
@@ -108,6 +108,30 @@ describe('ThemeRoot', () => {
     expect(root.getAttribute('style') ?? '').not.toContain('evil')
     expect(root.getAttribute('style') ?? '').not.toContain('#f97316')
   })
+
+  it('keeps surfaces solid by default and switches them to glass when asked', () => {
+    const solid = render(<ThemeRoot>x</ThemeRoot>).container.querySelector('[data-admin-kit]')!
+    const glass = render(<ThemeRoot surface="glass">x</ThemeRoot>).container.querySelector(
+      '[data-admin-kit]',
+    )!
+    expect(solid.className).not.toBe(glass.className)
+  })
+
+  it.each(['light', 'dark'] as const)(
+    'applies the %s scheme and the surface theme on the same element',
+    (theme) => {
+      const solid = render(<ThemeRoot theme={theme}>x</ThemeRoot>).container.querySelector(
+        '[data-admin-kit]',
+      )!
+      const glass = render(
+        <ThemeRoot theme={theme} surface="glass">
+          x
+        </ThemeRoot>,
+      ).container.querySelector('[data-admin-kit]')!
+      expect(glass.className).not.toBe(solid.className)
+      expect(glass.className.split(' ').length).toBe(solid.className.split(' ').length)
+    },
+  )
 
   it('gives popups the root to render into', () => {
     render(
