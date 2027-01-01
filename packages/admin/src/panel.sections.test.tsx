@@ -571,7 +571,7 @@ describe('the toolbar offset', () => {
   const shift = (name: string) => screen.getByRole('toolbar', { name }).getAttribute('style') ?? ''
 
   it.each([
-    [false, '116px'],
+    [false, '130px'],
     [true, '0px'],
   ])('comes from the panel (narrow: %s), and an explicit one wins', async (narrow, expected) => {
     vi.stubGlobal('matchMedia', () => ({

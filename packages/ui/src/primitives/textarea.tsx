@@ -1,7 +1,7 @@
 import { Field } from '@base-ui/react/field'
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps } from 'react'
-import { color, font, radius, space, typeScale } from '../tokens.stylex'
+import { color, font, radius, typeScale } from '../tokens.stylex'
 import { useFieldInvalid } from './input'
 import { shared } from './shared'
 
@@ -10,13 +10,13 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     display: 'block',
     width: '100%',
+    minHeight: 84,
     margin: 0,
-    paddingBlock: 8,
-    paddingInline: space.md,
+    paddingBlock: 10,
+    paddingInline: 14,
     borderWidth: 1,
     borderStyle: 'solid',
     borderRadius: radius.md,
-    backgroundColor: color.surfaceCard,
     color: color.textPrimary,
     fontFamily: font.core,
     fontSize: typeScale.bodySmSize,
@@ -26,7 +26,7 @@ const styles = stylex.create({
     cursor: { default: 'text', ':disabled': 'not-allowed' },
   },
   mono: { fontFamily: font.mono, fontVariantNumeric: 'tabular-nums' },
-  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4 },
+  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4, backdropFilter: 'none' },
   invalid: {
     borderColor: {
       default: color.danger,
@@ -63,6 +63,7 @@ export function Textarea({ rows = 3, mono, ...props }: TextareaProps) {
             styles.control,
             shared.transition,
             shared.focusField,
+            shared.glassCard,
             mono && styles.mono,
             props.disabled && styles.disabled,
             invalid && styles.invalid,

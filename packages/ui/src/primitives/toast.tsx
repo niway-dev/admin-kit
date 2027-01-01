@@ -2,9 +2,10 @@ import { Toast } from '@base-ui/react/toast'
 import * as stylex from '@stylexjs/stylex'
 import { useCallback, useRef, type ReactNode } from 'react'
 import { usePortalContainer } from '../theme'
-import { color, font, layer, motion, radius, space, typeScale, weight } from '../tokens.stylex'
+import { color, font, layer, motion, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconName } from './icon'
 import { IconButton } from './icon-button'
+import { shared } from './shared'
 
 const styles = stylex.create({
   viewport: {
@@ -26,14 +27,12 @@ const styles = stylex.create({
     gap: 10,
     width: '100%',
     minHeight: 44,
-    paddingBlock: 10,
-    paddingInlineStart: 14,
-    paddingInlineEnd: 10,
+    paddingBlock: 12,
+    paddingInline: 16,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
-    borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
+    borderRadius: 16,
     color: color.textPrimary,
     boxShadow: color.shadowLg,
     fontFamily: font.core,
@@ -105,7 +104,7 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
     const tone = (toast.type as ToastTone | undefined) ?? 'info'
     const known: ToastTone = tone in ICON ? tone : 'info'
     return (
-      <Toast.Root key={toast.id} toast={toast} {...stylex.props(styles.root)}>
+      <Toast.Root key={toast.id} toast={toast} {...stylex.props(styles.root, shared.glassOverlay)}>
         <span {...stylex.props(styles.icon, styles[known])}>
           <Icon name={ICON[known]} size={16} />
         </span>

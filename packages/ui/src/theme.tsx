@@ -132,6 +132,7 @@ export function deriveAccent(accent: string): AccentValues {
 }
 
 const PortalContext = createContext<HTMLElement | null>(null)
+const InsidePortalRootContext = createContext(false)
 
 /**
  * Where popups render. Portals go inside the themed root, not `document.body`,
@@ -139,6 +140,14 @@ const PortalContext = createContext<HTMLElement | null>(null)
  */
 export function usePortalContainer() {
   return useContext(PortalContext)
+}
+
+/**
+ * Whether this is inside a `ThemeRoot`. A component that portals can tell "the
+ * root is still mounting" apart from "there is no root here".
+ */
+export function useInsidePortalRoot() {
+  return useContext(InsidePortalRootContext)
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark'
@@ -170,21 +179,23 @@ export function ThemeRoot({
   const mode: ThemeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
   return (
     <PortalContext.Provider value={node}>
-      <div
-        ref={setNode}
-        data-admin-kit=""
-        data-theme={mode}
-        {...stylex.props(
-          styles.root,
-          styles[mode],
-          mode === 'light' && lightScheme,
-          mode === 'dark' && darkScheme,
-          surface === 'glass' ? glassSurface : solidSurface,
-          valid ? styles.brand(deriveAccent(valid)) : null,
-        )}
-      >
-        {children}
-      </div>
+      <InsidePortalRootContext.Provider value={true}>
+        <div
+          ref={setNode}
+          data-admin-kit=""
+          data-theme={mode}
+          {...stylex.props(
+            styles.root,
+            styles[mode],
+            mode === 'light' && lightScheme,
+            mode === 'dark' && darkScheme,
+            surface === 'glass' ? glassSurface : solidSurface,
+            valid ? styles.brand(deriveAccent(valid)) : null,
+          )}
+        >
+          {children}
+        </div>
+      </InsidePortalRootContext.Provider>
     </PortalContext.Provider>
   )
 }

@@ -208,6 +208,33 @@ const builtFiles = (extension: '.js' | '.d.ts') =>
     .map((file) => ({ file, code: readFileSync(join(pkgDir, 'dist', file), 'utf8') }))
 const builtJs = () => builtFiles('.js')
 
+/** Top-level CSS, and the concatenated bodies of @media rules matching `media`. */
+function splitMediaBlocks(css: string, media: RegExp) {
+  let top = ''
+  let matched = ''
+  let index = 0
+  while (index < css.length) {
+    if (css.startsWith('@media', index)) {
+      const open = css.indexOf('{', index)
+      const condition = css.slice(index, open)
+      let depth = 1
+      let end = open + 1
+      while (end < css.length && depth > 0) {
+        if (css[end] === '{') depth += 1
+        else if (css[end] === '}') depth -= 1
+        end += 1
+      }
+      const body = css.slice(open + 1, end - 1)
+      if (media.test(condition) || media.test(body)) matched += body
+      index = end
+      continue
+    }
+    top += css[index]
+    index += 1
+  }
+  return { top, media: matched }
+}
+
 describe('precompiled stylesheet', () => {
   const css = readFileSync(join(pkgDir, 'dist', 'admin.css'), 'utf8')
 
@@ -263,6 +290,25 @@ describe('precompiled stylesheet', () => {
     expect(css).toContain('prefers-color-scheme:dark')
     expect(css).toContain(':focus-visible')
     expect(css).not.toContain('@import')
+  })
+
+  it('keeps the FilterField width at desktop and fills the phone at 560px', async () => {
+    const React = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { FilterField } = await import('../dist/ui.js')
+    const html = renderToStaticMarkup(React.createElement(FilterField, { width: 280 }, 'x'))
+    const classes = /class="([^"]+)"/.exec(html)?.[1]?.split(/\s+/) ?? []
+    expect(classes.length).toBeGreaterThan(0)
+    const setsWidth = (body: string, cls: string) =>
+      [...body.matchAll(new RegExp(`\\.${cls}(?=[.:{]|$)[^{}]*\\{[^{}]*\\}`, 'g'))].some((match) =>
+        match[0]
+          .slice(match[0].indexOf('{') + 1, -1)
+          .split(';')
+          .some((declaration) => declaration.startsWith('width:')),
+      )
+    const { top, media } = splitMediaBlocks(css, /560px/)
+    expect(classes.some((cls) => setsWidth(top, cls))).toBe(true)
+    expect(classes.some((cls) => setsWidth(media, cls))).toBe(true)
   })
 
   it('leaves no StyleX call in the JS, so a consumer needs no StyleX setup', () => {

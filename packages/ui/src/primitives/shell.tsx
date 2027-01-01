@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import type { ComponentProps, ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { color, font, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Heading, Skeleton } from './display'
 import { safeUrl } from '../url'
@@ -11,6 +11,8 @@ import { shared } from './shared'
 
 const shellStyles = stylex.create({
   layout: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     flexDirection: { default: 'row', '@media (max-width: 899px)': 'column' },
     minHeight: '100vh',
@@ -20,44 +22,76 @@ const shellStyles = stylex.create({
   },
   sidebar: {
     boxSizing: 'border-box',
-    display: 'flex',
-    flexDirection: { default: 'column', '@media (max-width: 899px)': 'row' },
-    flexWrap: { default: 'nowrap', '@media (max-width: 899px)': 'wrap' },
+    display: { default: 'flex', '@media (max-width: 899px)': 'grid' },
+    flexDirection: 'column',
+    gridTemplateColumns: { '@media (max-width: 899px)': 'minmax(0, 1fr) auto' },
+    gridTemplateAreas: { '@media (max-width: 899px)': '"brand foot" "nav nav"' },
     alignItems: { default: 'stretch', '@media (max-width: 899px)': 'center' },
-    gap: { default: space.xl, '@media (max-width: 899px)': space.md },
+    rowGap: { default: space.xl, '@media (max-width: 899px)': 8 },
+    columnGap: { default: space.xl, '@media (max-width: 899px)': 14 },
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: 'auto',
-    width: { default: 232, '@media (max-width: 899px)': '100%' },
-    height: { default: '100vh', '@media (max-width: 899px)': 'auto' },
-    position: { default: 'sticky', '@media (max-width: 899px)': 'static' },
-    top: 0,
-    paddingBlock: { default: space.lg, '@media (max-width: 899px)': space.md },
-    paddingInline: { default: space.md, '@media (max-width: 899px)': space.lg },
-    borderInlineEndWidth: { default: 1, '@media (max-width: 899px)': 0 },
-    borderBlockEndWidth: { default: 0, '@media (max-width: 899px)': 1 },
-    // Only the two edges above: an all-sides style would give the others the
-    // browser's 3px default width on a host with no CSS reset.
-    borderInlineEndStyle: 'solid',
-    borderBlockEndStyle: 'solid',
-    borderInlineEndColor: color.borderSubtle,
-    borderBlockEndColor: color.borderSubtle,
+    width: { default: 248, '@media (max-width: 899px)': 'auto' },
+    height: { default: 'calc(100vh - 24px)', '@media (max-width: 899px)': 'auto' },
+    position: { default: 'sticky', '@media (max-width: 899px)': 'relative' },
+    top: { default: 12, '@media (max-width: 899px)': 0 },
+    marginBlock: { default: 12, '@media (max-width: 899px)': 10 },
+    marginInlineStart: { default: 12, '@media (max-width: 899px)': 10 },
+    marginInlineEnd: { default: 0, '@media (max-width: 899px)': 10 },
+    paddingBlockStart: { default: 18, '@media (max-width: 899px)': 10 },
+    paddingBlockEnd: { default: 12, '@media (max-width: 899px)': 10 },
+    paddingInline: { default: 12, '@media (max-width: 899px)': 12 },
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: color.borderSubtle,
+    borderRadius: { default: radius.xl, '@media (max-width: 899px)': 20 },
+    boxShadow: color.shadowXs,
   },
-  spacer: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  backdrop: {
+    position: 'absolute',
+    inset: 0,
+    overflow: 'clip',
+    pointerEvents: 'none',
+    zIndex: -1,
+  },
+  backdropSticky: {
+    position: 'sticky',
+    top: 0,
+    height: '100vh',
+  },
+  ridge: {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    overflow: 'visible',
+    transform: {
+      default: null,
+      '@media (min-width: 561px) and (max-width: 899px)': 'translateX(44%)',
+      '@media (max-width: 560px)': 'translateX(82%)',
+    },
+  },
+  spacer: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    '@media (max-width: 899px)': { display: 'none' },
+  },
   main: {
     boxSizing: 'border-box',
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
-    paddingBlockStart: { default: 36, '@media (max-width: 640px)': space.xl },
+    paddingBlockStart: { default: 36, '@media (max-width: 899px)': 18 },
     paddingBlockEnd: 140,
-    paddingInline: { default: 40, '@media (max-width: 640px)': space.lg },
+    paddingInline: { default: 24, '@media (max-width: 899px)': 16 },
   },
   content: {
     display: 'grid',
-    gap: space.xl,
-    maxWidth: 1120,
+    gap: 22,
+    maxWidth: 1160,
     marginInline: 'auto',
     minWidth: 0,
   },
@@ -66,28 +100,31 @@ const shellStyles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    paddingBlockStart: { default: space.xs, '@media (max-width: 899px)': 0 },
-    paddingInline: { default: space.sm, '@media (max-width: 899px)': 0 },
+    paddingBlock: 0,
+    paddingInline: 6,
     minWidth: 0,
+    gridArea: { '@media (max-width: 899px)': 'brand' },
   },
   brandTile: {
     display: 'grid',
     placeItems: 'center',
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
     flexShrink: 0,
-    borderRadius: radius.md,
+    borderRadius: 10,
     backgroundColor: color.surfaceInverse,
     color: color.textInverse,
-    fontWeight: weight.semibold,
-    fontSize: typeScale.captionSize,
+    fontFamily: font.display,
+    fontWeight: weight.regular,
+    fontSize: 20,
+    lineHeight: 1,
   },
   brandLogo: {
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
     flexShrink: 0,
     objectFit: 'contain',
-    borderRadius: radius.md,
+    borderRadius: 10,
   },
   brandText: { display: 'grid', gap: 1, minWidth: 0 },
   brandName: {
@@ -96,58 +133,80 @@ const shellStyles = stylex.create({
     whiteSpace: 'nowrap',
     fontSize: typeScale.bodySmSize,
     fontWeight: weight.semibold,
-    letterSpacing: '-0.01em',
-    lineHeight: 1.3,
+    lineHeight: 1.25,
   },
-  brandCaption: { fontSize: 12, color: color.textSecondary, lineHeight: 1.3 },
+  brandCaption: {
+    fontSize: typeScale.captionSize,
+    color: color.textSecondary,
+    lineHeight: 1.2,
+  },
 
   navRow: {
     display: 'flex',
-    flexWrap: 'wrap',
+    flexWrap: { default: 'wrap', '@media (max-width: 899px)': 'nowrap' },
     gap: space.xs,
     minWidth: 0,
+    overflowX: { default: null, '@media (max-width: 899px)': 'auto' },
   },
-  navCell: { minWidth: 130 },
+  navCell: {
+    minWidth: { default: 130, '@media (max-width: 899px)': 0 },
+    flexShrink: { default: 1, '@media (max-width: 899px)': 0 },
+  },
 
   footer: {
-    display: 'grid',
+    display: { default: 'grid', '@media (max-width: 899px)': 'flex' },
+    alignItems: 'center',
     // In the top bar this is a flex item: it must not grow past the bar to fit a long email.
     minWidth: 0,
     maxWidth: '100%',
     gap: space.sm,
-    paddingBlockStart: { default: space.md, '@media (max-width: 899px)': 0 },
-    paddingBlockEnd: space.xs,
+    gridArea: { '@media (max-width: 899px)': 'foot' },
+    paddingBlockStart: { default: 14, '@media (max-width: 899px)': 0 },
+    paddingBlockEnd: 0,
     paddingInline: { default: space.sm, '@media (max-width: 899px)': 0 },
     borderBlockStartWidth: { default: 1, '@media (max-width: 899px)': 0 },
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: color.borderSubtle,
   },
-  userName: { fontSize: typeScale.captionSize, fontWeight: weight.medium, lineHeight: 1.4 },
+  userName: { fontSize: typeScale.bodySmSize, fontWeight: weight.semibold, lineHeight: 1.35 },
   userEmail: {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     fontFamily: font.mono,
-    fontSize: 12,
-    lineHeight: 1.4,
+    fontSize: typeScale.microSize,
+    lineHeight: 1.35,
     color: color.textSecondary,
   },
   userBlock: { display: 'grid', gap: 2, minWidth: 0 },
-  // The ghost button's own padding is 10px; pull it back so its text lines up.
-  backSlot: { display: 'flex', justifyContent: 'flex-start', marginInlineStart: -10 },
+  // The ghost button's own padding is 12px; pull it back so its text lines up.
+  backSlot: {
+    display: 'flex',
+    justifyContent: 'flex-start',
+    marginInlineStart: { default: -12, '@media (max-width: 899px)': 0 },
+  },
 
   header: {
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: space.lg,
+    rowGap: 12,
+    columnGap: 20,
   },
-  headerText: { display: 'grid', gap: space.xs, minWidth: 0 },
-  meta: { fontSize: typeScale.captionSize, color: color.textSecondary, lineHeight: 1.4 },
+  headerText: { display: 'grid', gap: 6, minWidth: 0 },
+  meta: { fontSize: typeScale.bodySmSize, color: color.textSecondary, lineHeight: 1.4 },
 
-  filters: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  filterField: (width: number) => ({ width, maxWidth: '100%', minWidth: 0 }),
-  filterSpacer: { flexGrow: 1 },
+  filters: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  filterField: (width: number) => ({
+    width: { default: width, '@media (max-width: 560px)': '100%' },
+    maxWidth: '100%',
+    minWidth: 0,
+  }),
+  filterSpacer: {
+    flexGrow: 1,
+    '@media (max-width: 560px)': { flexGrow: 0, flexBasis: '100%', height: 0 },
+  },
   filterText: { fontSize: typeScale.captionSize, color: color.textSecondary },
 
   tiles: {
@@ -155,23 +214,23 @@ const shellStyles = stylex.create({
     gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
     gap: space.md,
   },
-  tilesWide: { gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' },
+  tilesWide: { gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' },
 
   fieldRow: {
     display: 'grid',
     gridTemplateColumns: {
-      default: '120px minmax(0, 1fr)',
-      '@media (max-width: 640px)': '96px minmax(0, 1fr)',
+      default: '128px minmax(0, 1fr)',
+      '@media (max-width: 560px)': '104px minmax(0, 1fr)',
     },
-    gap: space.md,
-    paddingBlock: 10,
+    gap: 12,
+    paddingBlock: 11,
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: color.borderSubtle,
     fontSize: typeScale.bodySmSize,
   },
-  fieldLabel: { color: color.textSecondary, fontSize: typeScale.captionSize },
-  fieldValue: { wordBreak: 'break-word', minWidth: 0 },
+  fieldLabel: { color: color.textSecondary },
+  fieldValue: { overflowWrap: 'anywhere', minWidth: 0 },
   fieldValueMono: {
     fontFamily: font.mono,
     fontSize: typeScale.captionSize,
@@ -179,6 +238,8 @@ const shellStyles = stylex.create({
   },
 
   screen: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     flexDirection: 'column',
     minHeight: '100vh',
@@ -200,34 +261,35 @@ const shellStyles = stylex.create({
     flexGrow: 1,
     display: 'grid',
     placeItems: 'center',
-    paddingBlock: 48,
+    paddingBlock: space.xl,
     paddingInline: space.xl,
   },
   screenInner: {
     display: 'grid',
-    gap: space.s7,
+    gap: 0,
     justifyItems: 'center',
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 480,
     textAlign: 'center',
   },
   code: {
     boxSizing: 'border-box',
     width: '100%',
     margin: 0,
-    paddingBlock: 14,
-    paddingInline: space.lg,
+    paddingBlock: 16,
+    paddingInline: 18,
     overflowX: 'auto',
     textAlign: 'start',
     fontFamily: font.mono,
-    fontSize: typeScale.captionSize,
+    fontSize: 14.5,
+    fontWeight: weight.regular,
     lineHeight: 1.6,
     color: color.textPrimary,
     backgroundColor: color.surfaceSecondary,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
-    borderRadius: radius.md,
+    borderRadius: 14,
   },
 
   skelTile: {
@@ -241,7 +303,6 @@ const shellStyles = stylex.create({
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
   },
   skelRows: {
     overflow: 'hidden',
@@ -262,7 +323,7 @@ const shellStyles = stylex.create({
   },
   rowActions: { display: 'flex', justifyContent: 'flex-end', gap: 2 },
   drawerBody: { display: 'grid', gap: space.xl },
-  buttonRow: { display: 'flex', flexWrap: 'wrap', gap: space.sm },
+  buttonRow: { display: 'flex', flexWrap: 'wrap', gap: 10 },
   count: {
     fontFamily: font.mono,
     fontSize: typeScale.bodySmSize,
@@ -278,7 +339,6 @@ const shellStyles = stylex.create({
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
   },
   userCell: { display: 'grid', gap: 1, minWidth: 0 },
   userCellName: {
@@ -292,7 +352,7 @@ const shellStyles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     fontFamily: font.mono,
-    fontSize: 12,
+    fontSize: typeScale.microSize,
     color: color.textSecondary,
   },
   truncate: (maxWidth: number) => ({
@@ -314,7 +374,6 @@ const shellStyles = stylex.create({
     borderStyle: 'solid',
     borderColor: { default: color.borderSubtle, ':hover': color.borderStrong },
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
     boxShadow: color.shadowXs,
     color: color.textPrimary,
     fontFamily: font.core,
@@ -334,7 +393,7 @@ const shellStyles = stylex.create({
     whiteSpace: 'nowrap',
   },
   cardTitleMono: { fontFamily: font.mono },
-  cardSub: { fontSize: 12, color: color.textSecondary, lineHeight: 1.3 },
+  cardSub: { fontSize: typeScale.captionSize, color: color.textSecondary, lineHeight: 1.3 },
   formStack: {
     display: 'grid',
     gap: space.md,
@@ -352,10 +411,64 @@ const shellStyles = stylex.create({
 
 type ShellDivProps = Omit<ComponentProps<'div'>, 'className' | 'style'>
 
+/** The ridge drawing behind the panel: one viewport high, sticky, clipped to the panel. */
+function Backdrop() {
+  const id = useId().replace(/:/g, '')
+  const g0 = `${id}-g0`
+  const g1 = `${id}-g1`
+  const g2 = `${id}-g2`
+  return (
+    <div aria-hidden="true" {...stylex.props(shellStyles.backdrop)}>
+      <div {...stylex.props(shellStyles.backdropSticky)}>
+        <svg
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="xMaxYMid slice"
+          {...stylex.props(shellStyles.ridge)}
+        >
+          <defs>
+            <linearGradient
+              id={g0}
+              gradientUnits="userSpaceOnUse"
+              x1="1040"
+              y1="430"
+              x2="1560"
+              y2="40"
+            >
+              <stop offset="0" stopColor={color.backdropA} />
+              <stop offset=".35" stopColor={color.backdropB} />
+              <stop offset="1" stopColor={color.backdropC} />
+            </linearGradient>
+            <linearGradient id={g1} x1="1" y1="0" x2="0" y2=".6">
+              <stop offset="0" stopColor={color.backdropD} />
+              <stop offset=".45" stopColor={color.backdropE} />
+              <stop offset="1" stopColor={color.backdropF} />
+            </linearGradient>
+            <linearGradient id={g2} x1="1" y1="0" x2=".1" y2=".5">
+              <stop offset="0" stopColor={color.backdropG} />
+              <stop offset=".6" stopColor={color.backdropH} />
+              <stop offset="1" stopColor={color.backdropI} />
+            </linearGradient>
+          </defs>
+          <rect width="1440" height="900" fill={`url(#${g0})`} />
+          <path
+            d="M-20 -20H690C790 60 910 90 990 200C1070 310 1080 430 1170 540C1260 650 1330 760 1480 800V930H-20Z"
+            fill={`url(#${g1})`}
+          />
+          <path
+            d="M-20 90C410 130 520 220 660 260C810 300 890 400 970 530C1050 660 1170 790 1350 930H-20Z"
+            fill={`url(#${g2})`}
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 /** Sidebar and main column side by side; stacked below ~900px. */
 export function PanelLayout({ children, ...rest }: { children: ReactNode } & ShellDivProps) {
   return (
     <div {...rest} {...stylex.props(shellStyles.layout)}>
+      <Backdrop />
       {children}
     </div>
   )
@@ -367,7 +480,7 @@ export function PanelSidebar({
   ...rest
 }: { children: ReactNode } & Omit<ComponentProps<'aside'>, 'className' | 'style'>) {
   return (
-    <aside {...rest} {...stylex.props(shellStyles.sidebar)}>
+    <aside {...rest} {...stylex.props(shellStyles.sidebar, shared.glassCard)}>
       {children}
     </aside>
   )
@@ -568,6 +681,7 @@ export function FieldRow({
 export function MessageScreen({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.screen)}>
+      <Backdrop />
       <div {...stylex.props(shellStyles.screenHeader)}>{header}</div>
       <div {...stylex.props(shellStyles.screenBody)}>
         <div {...stylex.props(shellStyles.screenInner)}>{children}</div>
@@ -592,7 +706,7 @@ export function CodeBlock({ children }: { children: string }) {
 /** The panel's loading state: the sidebar, tiles and a table, as bars. */
 export function PanelSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label={label} role="status" {...stylex.props(shellStyles.layout)}>
+    <PanelLayout aria-busy="true" aria-label={label} role="status">
       <PanelSidebar>
         <div {...stylex.props(shellStyles.gap8)}>
           <Skeleton height={28} width={120} />
@@ -609,7 +723,7 @@ export function PanelSkeleton({ label }: { label: string }) {
           </div>
           <div {...stylex.props(shellStyles.tiles)}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <div key={n} {...stylex.props(shellStyles.skelTile)}>
+              <div key={n} {...stylex.props(shellStyles.skelTile, shared.glassCard)}>
                 <Skeleton height={10} width={56} />
                 <Skeleton height={22} width={48} />
               </div>
@@ -619,7 +733,7 @@ export function PanelSkeleton({ label }: { label: string }) {
             <Skeleton height={34} width={280} />
             <Skeleton height={34} width={140} />
           </div>
-          <div {...stylex.props(shellStyles.skelRows)}>
+          <div {...stylex.props(shellStyles.skelRows, shared.glassCard)}>
             {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
               <div key={n} {...stylex.props(shellStyles.skelRow)}>
                 <Skeleton height={16} width={16} />
@@ -631,7 +745,7 @@ export function PanelSkeleton({ label }: { label: string }) {
           </div>
         </PanelContent>
       </PanelMain>
-    </div>
+    </PanelLayout>
   )
 }
 
@@ -687,7 +801,7 @@ export function TableSkeleton({ label }: { label: string }) {
       role="status"
       aria-busy="true"
       aria-label={label}
-      {...stylex.props(shellStyles.tableSkeleton)}
+      {...stylex.props(shellStyles.tableSkeleton, shared.glassCard)}
     >
       {[1, 2, 3, 4, 5, 6].map((n) => (
         <Skeleton key={n} height={16} />
@@ -756,6 +870,7 @@ export function SelectCard({
       {...stylex.props(
         shellStyles.card,
         shared.transition,
+        shared.glassCard,
         shared.focusRing,
         selected && shellStyles.cardSelected,
       )}

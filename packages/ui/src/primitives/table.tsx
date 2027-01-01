@@ -19,7 +19,6 @@ const styles = stylex.create({
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
     boxShadow: color.shadowXs,
   },
   scroll: { overflowX: 'auto' },
@@ -28,7 +27,7 @@ const styles = stylex.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
     paddingBlock: 10,
     paddingInline: 16,
     borderTopWidth: 1,
@@ -47,9 +46,10 @@ const styles = stylex.create({
   },
   th: {
     boxSizing: 'border-box',
-    height: 40,
+    height: 46,
     paddingBlock: 0,
-    paddingInline: 12,
+    paddingInlineStart: { default: 7, ':first-child': 18 },
+    paddingInlineEnd: { default: 7, ':last-child': 14 },
     borderTopWidth: 0,
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
@@ -64,8 +64,8 @@ const styles = stylex.create({
     borderLeftColor: color.borderSubtle,
     verticalAlign: 'middle',
     color: color.textSecondary,
-    fontSize: 12,
-    fontWeight: weight.medium,
+    fontSize: typeScale.captionSize,
+    fontWeight: weight.regular,
     textAlign: 'start',
     whiteSpace: 'nowrap',
   },
@@ -73,9 +73,10 @@ const styles = stylex.create({
   // wraps. 5px is the most that leaves a row with a 36px control at 48px.
   td: {
     boxSizing: 'border-box',
-    height: 48,
-    paddingBlock: 5,
-    paddingInline: 12,
+    height: 54,
+    paddingBlock: 0,
+    paddingInlineStart: { default: 7, ':first-child': 18 },
+    paddingInlineEnd: { default: 7, ':last-child': 14 },
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: color.borderSubtle,
@@ -91,8 +92,8 @@ const styles = stylex.create({
     verticalAlign: 'middle',
   },
   // A `th` in the body carries the same row rule and height as its cells.
-  rowHeader: { height: 48, paddingBlock: 5, borderTopWidth: 1 },
-  tall: { height: 56 },
+  rowHeader: { height: 54, paddingBlock: 0, borderTopWidth: 1 },
+  tall: { height: 64 },
   mono: {
     fontFamily: font.mono,
     fontSize: typeScale.captionSize,
@@ -100,7 +101,10 @@ const styles = stylex.create({
   },
   muted: { color: color.textSecondary },
   tr: {
-    backgroundColor: { default: 'transparent', ':hover': color.surfaceHover },
+    backgroundColor: {
+      default: 'transparent',
+      ':hover': `color-mix(in srgb, ${color.textPrimary} 6%, transparent)`,
+    },
     transitionProperty: 'background-color',
     transitionDuration: '140ms',
   },
@@ -143,7 +147,7 @@ export function Table({
   ...rest
 }: { footer?: ReactNode } & Omit<ComponentProps<'table'>, 'className' | 'style'>) {
   return (
-    <div {...stylex.props(styles.frame)}>
+    <div {...stylex.props(styles.frame, shared.glassCard)}>
       <div {...stylex.props(styles.scroll)}>
         <table {...rest} {...stylex.props(styles.table)}>
           {children}

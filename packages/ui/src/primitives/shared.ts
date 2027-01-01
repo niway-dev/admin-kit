@@ -1,8 +1,17 @@
 import * as stylex from '@stylexjs/stylex'
-import { color, motion } from '../tokens.stylex'
+import { color, motion, surface } from '../tokens.stylex'
 
 /** Pieces every interactive primitive shares, so none of them can forget one. */
 export const shared = stylex.create({
+  // Translucent inside AdminPanel, opaque everywhere else. See `surface`.
+  glassCard: {
+    backgroundColor: surface.card,
+    backdropFilter: surface.cardBlur,
+  },
+  glassOverlay: {
+    backgroundColor: surface.overlay,
+    backdropFilter: surface.overlayBlur,
+  },
   // The ring is a box-shadow; a transparent outline keeps a visible focus
   // indicator in forced-colors (high contrast) mode, where shadows disappear.
   focusRing: {
@@ -14,7 +23,7 @@ export const shared = stylex.create({
   focusField: {
     outline: { default: 'none', ':focus-within': '2px solid transparent' },
     borderColor: {
-      default: color.borderSubtle,
+      default: color.borderStrong,
       ':hover': color.borderStrong,
       ':focus-within': color.borderAccent,
     },

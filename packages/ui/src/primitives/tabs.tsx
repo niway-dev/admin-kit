@@ -1,35 +1,32 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
-import { color, font, motion, space, typeScale, weight } from '../tokens.stylex'
+import { color, font, motion, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
 import { shared } from './shared'
 
 const styles = stylex.create({
   list: {
     display: 'flex',
-    gap: space.xl,
-    overflowX: 'auto',
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: color.borderSubtle,
+    flexWrap: 'wrap',
+    columnGap: 20,
+    rowGap: 4,
   },
   tab: {
     boxSizing: 'border-box',
     display: 'inline-flex',
     alignItems: 'center',
     gap: 7,
+    minHeight: 40,
     margin: 0,
     paddingBlock: 0,
-    paddingInline: 0,
-    paddingBlockEnd: 11,
+    paddingInline: 2,
     borderWidth: 0,
     borderBottomWidth: 2,
     borderStyle: 'solid',
     borderColor: 'transparent',
     // The selected tab is marked in the text color, not the accent.
     borderBottomColor: { default: 'transparent', '[data-active]': color.textPrimary },
-    marginBottom: -1,
     backgroundColor: 'transparent',
     color: {
       default: color.textSecondary,
@@ -38,13 +35,13 @@ const styles = stylex.create({
     },
     fontFamily: font.core,
     fontSize: typeScale.bodySmSize,
-    fontWeight: { default: weight.regular, '[data-active]': weight.medium },
+    fontWeight: { default: weight.regular, '[data-active]': weight.semibold },
     whiteSpace: 'nowrap',
     cursor: 'pointer',
     transitionProperty: 'color, border-color, box-shadow',
     transitionDuration: motion.fast,
     transitionTimingFunction: motion.easeOut,
-    borderRadius: 4,
+    borderRadius: 0,
   },
   count: {
     fontSize: typeScale.captionSize,

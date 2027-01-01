@@ -76,7 +76,7 @@ export type AdminPanelProps<Id extends string = string> = {
   backHref?: string
   /** Where "Sign in" goes on the signed-out screen. Without it the button is not shown. */
   signInHref?: string
-  /** The signed-in admin, shown at the bottom of the sidebar. */
+  /** The signed-in admin, shown at the bottom of the sidebar. Hidden below 900px. */
   user?: { name?: string; email: string }
   /**
    * The host's own sections. A section is not an authorization boundary: every
@@ -111,7 +111,7 @@ const SECTION_TITLE = {
 
 /** Below this width the sidebar becomes a top bar (see `PanelSidebar`). */
 const NARROW = '(max-width: 899px)'
-const SIDEBAR_OFFSET = 116
+const SIDEBAR_OFFSET = 130
 
 function useNarrow() {
   const [narrow, setNarrow] = useState(false)
@@ -302,13 +302,20 @@ export function AdminPanel<const Id extends string = never>({
     title: string,
     description: string,
     extra?: { code?: boolean; action?: ReactNode },
-  ) => (
-    <MessageScreen header={<Brand name={appName} logoUrl={branding.logoUrl} />}>
-      <EmptyState icon={icon} title={title} description={description} />
-      {extra?.code ? <CodeBlock>{SNIPPET}</CodeBlock> : null}
-      {extra?.action}
-    </MessageScreen>
-  )
+  ) => {
+    const action =
+      extra?.code || extra?.action ? (
+        <>
+          {extra.code ? <CodeBlock>{SNIPPET}</CodeBlock> : null}
+          {extra.action}
+        </>
+      ) : undefined
+    return (
+      <MessageScreen header={<Brand name={appName} logoUrl={branding.logoUrl} />}>
+        <EmptyState icon={icon} title={title} description={description} action={action} />
+      </MessageScreen>
+    )
+  }
 
   let content: ReactNode = null
   if (state.status === 'loading') {
@@ -412,9 +419,9 @@ export function AdminPanel<const Id extends string = never>({
             <SidebarNav title={t('panel.nav')}>{items}</SidebarNav>
           )}
           <PanelSpacer />
-          {user || back || signOutButton ? (
+          {(!narrow && user) || back || signOutButton ? (
             <SidebarFooter>
-              {user ? <SidebarUser name={user.name} email={user.email} /> : null}
+              {!narrow && user ? <SidebarUser name={user.name} email={user.email} /> : null}
               {back || signOutButton ? (
                 <SidebarBackSlot>
                   {signOutButton ? (
