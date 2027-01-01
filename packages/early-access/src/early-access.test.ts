@@ -1082,7 +1082,7 @@ describe('rate limits', () => {
         { feature: 'alpha' },
         {
           cookie: h.ada.get('cookie') ?? '',
-          'x-forwarded-for': '203.0.113.7',
+          'x-forwarded-for': '203.0.113.11',
         },
       )
     const statuses: number[] = []

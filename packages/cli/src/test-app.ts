@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { generateDrizzleSchema } from 'auth/api'
@@ -8,6 +8,20 @@ import type { ExecResult, Io } from './types'
 
 // Fixtures for the CLI tests: small apps shaped like a fresh install of each
 // supported stack, written to a temporary directory.
+
+const tempDirs = new Set<string>()
+
+/** A new directory in the OS temp folder, removed by `cleanupTempDirs`. */
+export function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.add(dir)
+  return dir
+}
+
+export function cleanupTempDirs() {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+  tempDirs.clear()
+}
 
 export function writeFiles(root: string, files: Record<string, string>) {
   for (const [file, content] of Object.entries(files)) {
@@ -43,7 +57,7 @@ const pkg = (deps: Record<string, string>) =>
 
 /** A fresh TanStack Start + Drizzle + Better Auth app. */
 export function tanstackDrizzleApp(): string {
-  const root = mkdtempSync(join(tmpdir(), 'admin-kit-app-'))
+  const root = makeTempDir('admin-kit-app-')
   writeFiles(root, {
     'package.json': pkg({
       'niway-admin-kit': '0.1.0',
@@ -69,7 +83,7 @@ export const user = sqliteTable('user', { id: text('id').primaryKey(), email: te
 
 /** A Next.js + Prisma + Better Auth app (App Router, no `src`). */
 export function nextPrismaApp(): string {
-  const root = mkdtempSync(join(tmpdir(), 'admin-kit-app-'))
+  const root = makeTempDir('admin-kit-app-')
   writeFiles(root, {
     'package.json': pkg({ next: '^16.0.0', '@prisma/client': '^7.0.0', 'better-auth': '^1.7.7' }),
     'package-lock.json': '{}',

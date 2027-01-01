@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { transform } from 'lightningcss'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
@@ -42,7 +43,8 @@ const needs: Record<string, string[]> = {
   './adapters/hono': ['hono'],
   './adapters/drizzle': ['drizzle-orm'],
 }
-const loadWithout = (specifier: string, blocked: string[]) => {
+const execFileAsync = promisify(execFile)
+const loadWithout = async (specifier: string, blocked: string[]) => {
   const hook = `const blocked = ${JSON.stringify(blocked)}
     export async function resolve(s, c, next) {
       if (blocked.some((name) => s === name || s.startsWith(name + '/'))) {
@@ -51,17 +53,18 @@ const loadWithout = (specifier: string, blocked: string[]) => {
       return next(s, c)
     }`
   const register = `import { register } from 'node:module'; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`)})`
-  return execFileSync(
+  const { stdout } = await execFileAsync(
     'node',
     [
       '--import',
       `data:text/javascript,${encodeURIComponent(register)}`,
       '--input-type=module',
       '-e',
-      `try { await import(${JSON.stringify(specifier)}); console.log('loaded') } catch (e) { console.log(e.message) }`,
+      `try { const m = await import(${JSON.stringify(specifier)}); console.log(Object.keys(m).length > 0 ? 'loaded' : 'empty') } catch (e) { console.log(e.message) }`,
     ],
-    { cwd: pkgDir, encoding: 'utf8' },
-  ).trim()
+    { cwd: pkgDir },
+  )
+  return stdout.trim()
 }
 
 describe('published package exports', () => {
@@ -110,35 +113,23 @@ describe('published package exports', () => {
 
   // A real import through Node's resolver by package name (self-reference), so
   // the exports map itself is exercised, not just the files behind it.
-  it.each(codeSubpaths)('imports %s by its package specifier', (subpath) => {
-    const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
-    const out = execFileSync(
-      'node',
-      [
-        '--input-type=module',
-        '-e',
-        `const m = await import(${JSON.stringify(specifier)}); console.log(Object.keys(m).length)`,
-      ],
-      { cwd: pkgDir, encoding: 'utf8' },
-    )
-    expect(Number(out.trim())).toBeGreaterThan(0)
-  })
-
   // Up to two Node processes per case, so it gets the spawn budget the pack test has.
-  it.each(codeSubpaths)(
-    'loads %s with only the optional peers it declares',
+  it.concurrent.each(codeSubpaths)(
+    'imports %s by its package specifier, with only the optional peers it declares',
     { timeout: 30_000 },
-    (subpath) => {
+    async (subpath) => {
       const specifier = subpath === '.' ? pkg.name : `${pkg.name}${subpath.slice(1)}`
       const own = needs[subpath] ?? []
       expect(
-        loadWithout(
+        await loadWithout(
           specifier,
           OPTIONAL_PEERS.filter((name) => !own.includes(name)),
         ),
       ).toBe('loaded')
       // And it really needs what it declares: without it, it does not load.
-      for (const name of own) expect(loadWithout(specifier, [name])).toMatch(/is not installed/)
+      for (const name of own) {
+        expect(await loadWithout(specifier, [name])).toMatch(/is not installed/)
+      }
     },
   )
 
@@ -287,6 +278,11 @@ describe('precompiled stylesheet', () => {
     const declarations = builtFiles('.d.ts')
     expect(declarations.map(({ file }) => file)).toContain('ui.d.ts')
     expect(undeclared(declarations)).toEqual([])
+    // tsdown inlines the types of a bundled package instead of importing them,
+    // so a leaked Lucide type passes the check above.
+    for (const { file, code } of declarations) {
+      expect(code, file).not.toMatch(/Lucide(Icon|Props)/)
+    }
   })
 })
 

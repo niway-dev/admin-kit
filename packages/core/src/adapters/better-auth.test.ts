@@ -23,6 +23,15 @@ const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
 
 const ORIGIN = 'http://localhost:3000'
 
+// Better Auth keeps its memory rate limiter in a module-level Map, which
+// `isolate: false` shares across test files: each harness signs up from its own
+// address. The second octet keeps this file's addresses apart from other harnesses'.
+let harnessCount = 0
+const nextHarnessIp = () => {
+  harnessCount += 1
+  return `10.4.${harnessCount >> 8}.${harnessCount & 255}`
+}
+
 const noteModel: ModelDefinition = {
   key: 'demoNote',
   defaultName: 'demoNote',
@@ -89,13 +98,22 @@ async function harness(
   pluginOptions: ToBetterAuthPluginOptions = {},
   authOptions: Partial<BetterAuthOptions> = {},
 ) {
+  const harnessIp = nextHarnessIp()
   const sqlite = new DatabaseSync(':memory:')
   const plugin = toBetterAuthPlugin(notes, pluginOptions)
   const options = {
     baseURL: ORIGIN,
     secret: 'test-secret-test-secret-test-secret-123',
     database: sqlite,
-    emailAndPassword: { enabled: true },
+    // Plain text instead of scrypt: no test here asserts on hashing, and scrypt
+    // was most of the suite's CPU time.
+    emailAndPassword: {
+      enabled: true,
+      password: {
+        hash: async (password: string) => password,
+        verify: async ({ hash, password }: { hash: string; password: string }) => hash === password,
+      },
+    },
     rateLimit: { enabled: false },
     logger: { disabled: true },
     plugins: [admin(), plugin],
@@ -118,11 +136,12 @@ async function harness(
     )
 
   async function sessionFor(email: string, role?: string) {
-    const response = await call('POST', '/sign-up/email', {
-      email,
-      name: 'Person',
-      password: 'correct-horse-battery',
-    })
+    const response = await call(
+      'POST',
+      '/sign-up/email',
+      { email, name: 'Person', password: 'correct-horse-battery' },
+      { 'x-forwarded-for': harnessIp },
+    )
     if (!response.ok) throw new Error(`sign-up failed: ${response.status}`)
     if (role) sqlite.prepare('UPDATE user SET role = ? WHERE email = ?').run(role, email)
     const cookie = response.headers

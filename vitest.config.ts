@@ -12,5 +12,8 @@ export default defineConfig({
   test: {
     include: ['{packages,apps}/*/src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     environment: 'node',
+    // Workers are reused across test files, so module-level state (Better Auth's
+    // rate limiter, for one) outlives a file: tests must not depend on a fresh one.
+    isolate: false,
   },
 })
