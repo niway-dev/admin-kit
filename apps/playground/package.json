@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "build": "vite build",
-    "check-types": "tsc --noEmit -p .",
+    "check-types": "bun check --no-script -p .",
     "db:generate": "drizzle-kit generate",
     "seed": "bun scripts/seed.ts"
   },

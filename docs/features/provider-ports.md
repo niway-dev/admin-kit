@@ -163,10 +163,11 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
   `/early-access`, `/features`) still import Better Auth: they are the Better Auth mounting.
   `exports.test.ts` loads every subpath with `better-auth` made unresolvable and pins which ones
   need it.
-- **oxlint guards the boundary.** `no-restricted-imports` fails a value import of `better-auth`
-  in `core`, `waitlist`, `early-access` or `features` outside `adapters/better-auth*.ts`, tests
-  and `test-harness.ts`. Type-only imports are allowed: the `*Client()` plugins type themselves
-  as `BetterAuthClientPlugin` and erase at build.
+- **`bun lint` guards the boundary.** Its `no-restricted-imports` rule, read from
+  `.oxlintrc.json`, fails a value import of `better-auth` in `core`, `waitlist`, `early-access`
+  or `features` outside `adapters/better-auth*.ts`, tests and `test-harness.ts`. Type-only
+  imports are allowed: the `*Client()` plugins type themselves as `BetterAuthClientPlugin` and
+  erase at build.
   _Rejected:_ a gitignore-style `group: ["better-auth"]`: it matches any path segment, so it also
   flagged the relative `./adapters/better-auth` re-exports. The rule uses an anchored `regex`.
 - **The second host is Hono + Drizzle, and it proves the ports.** `createHonoAdapter` mounts the
@@ -190,7 +191,7 @@ plugins (`waitlist()`, `earlyAccess()`, `features()`) remain the stable entry po
 - **Postgres is not supported yet.** The spec listed it for the store; the store uses only the
   shared query builder, but the schema port is SQLite-only and nothing tests Postgres, so the
   docs claim SQLite and D1 only.
-- **Each optional peer loads from its own adapter.** The oxlint rule restricts `hono` to
+- **Each optional peer loads from its own adapter.** The `bun lint` rule restricts `hono` to
   `adapters/hono.ts` and `drizzle-orm` to `adapters/drizzle.ts`, as it does Better Auth, and
   `exports.test.ts` loads every subpath with only the optional peers it declares.
 - **`cloudflareRateLimit` cannot apply a route's `max` and `window`.** The Workers binding fixes

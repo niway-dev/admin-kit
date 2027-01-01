@@ -142,7 +142,7 @@ describe('published package exports', () => {
     },
   )
 
-  it('lets oxlint import each optional peer only from its own adapter', () => {
+  it('lets the linter import each optional peer only from its own adapter', () => {
     expect(OPTIONAL_PEERS.toSorted()).toEqual(
       Object.keys(pkg.peerDependencies)
         .filter((name) => !name.startsWith('react'))

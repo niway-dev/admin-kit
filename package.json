@@ -28,10 +28,10 @@
   "scripts": {
     "dev": "turbo run dev --filter=@admin-kit/playground",
     "docs": "turbo run dev --filter=@admin-kit/documentation",
-    "lint": "oxlint",
-    "format": "oxfmt --write .",
-    "check": "bun run lint && bun run format",
-    "check:ci": "oxlint && oxfmt --check .",
+    "lint": "bun lint --no-script",
+    "format": "bun fmt --no-script",
+    "check": "bun lint --no-script --fix && bun fmt --no-script",
+    "check:ci": "bun lint --no-script && bun fmt --no-script --check",
     "build": "turbo run build",
     "check-types": "turbo run check-types",
     "test": "vitest run",
@@ -39,7 +39,7 @@
     "verify": "bun run check:ci && bun run build && bun run check-types && bun run check-types:scripts && bun run test",
     "prepare": "lefthook install",
     "example:install": "bun scripts/example-install.ts",
-    "check-types:scripts": "tsc --noEmit -p scripts/tsconfig.json"
+    "check-types:scripts": "bun check --no-script -p scripts/tsconfig.json"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -48,8 +48,6 @@
     "@types/node": "^26.6.12",
     "jsdom": "^30.1.2",
     "lefthook": "^2.3.3",
-    "oxfmt": "^0.84.0",
-    "oxlint": "^1.99.0",
     "turbo": "^2.11.17",
     "typescript": "catalog:",
     "vitest": "catalog:",
@@ -59,5 +57,5 @@
     "esbuild": "^0.28.2",
     "zod": "4.6.7"
   },
-  "packageManager": "bun@1.3.14"
+  "packageManager": "bun@1.5.0"
 }
