@@ -15,7 +15,7 @@
     "@admin-kit/early-access": "workspace:*",
     "@admin-kit/features": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",
-    "diff": "^8.0.4",
+    "diff": "^10.0.1",
     "magicast": "^0.6.0"
   },
   "devDependencies": {
