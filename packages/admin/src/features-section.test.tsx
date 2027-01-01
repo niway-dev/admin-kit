@@ -97,6 +97,25 @@ const panel = (api: ReturnType<typeof fakeApi>, locale?: 'es' | 'en') =>
 const rowOf = async (key: string) => (await screen.findByText(key)).closest('tr')!
 
 describe('Features section', () => {
+  it.each([
+    [['features.read'], false, false],
+    [['features.read', 'features.grant'], true, false],
+    [['features.read', 'features.revoke'], false, true],
+  ] as const)('offers only what %j allows', async (operations, grant, revoke) => {
+    const config = vi.fn(() => ok({ ...configFixture, operations: [...operations] }))
+    panel(fakeApi({ config }))
+    const row = await rowOf('new-editor')
+    const mode = within(row).getByRole('combobox', { name: 'Mode of new-editor' })
+    expect(mode.hasAttribute('disabled') || mode.hasAttribute('data-disabled')).toBe(true)
+    await userEvent.click(within(row).getByRole('button', { name: 'Manage people' }))
+    const drawer = await screen.findByRole('dialog')
+    await within(drawer).findByText('ada@example.com')
+    expect(within(drawer).queryByRole('button', { name: 'Grant access' }) !== null).toBe(grant)
+    expect(within(drawer).queryByRole('button', { name: 'Revoke ada@example.com' }) !== null).toBe(
+      revoke,
+    )
+  })
+
   it('renders one row per registry key with its mode, grant and opt-in counts', async () => {
     panel(fakeApi())
 

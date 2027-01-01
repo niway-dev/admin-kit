@@ -78,4 +78,5 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
 }
 
 export type { ActionDescriptor } from './actions'
+export type { AdminOperation } from './permissions'
 export type { FieldDescriptor } from './fields'

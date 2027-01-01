@@ -448,6 +448,45 @@ describe('AdminPanel', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
+  it('offers no decision to a role that may only read', async () => {
+    const config = vi.fn(() => ok({ ...configFixture, actions: [], operations: ['waitlist.read'] }))
+    panel(fakeApi({ config }))
+    await screen.findByText('person1@example.com')
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    await userEvent.click(screen.getByText('person1@example.com'))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).queryByRole('button', { name: /Approve|Reject/ })).toBeNull()
+  })
+
+  const denied = () =>
+    Promise.resolve({
+      data: null,
+      error: { status: 403, code: 'OPERATION_DENIED', message: 'Your role does not allow it' },
+    })
+
+  it('hides only the module this role may not open', async () => {
+    render(
+      <AdminPanel
+        client={{
+          waitlist: fakeApi() as unknown as WaitlistApi,
+          people: { config: denied } as never,
+        }}
+      />,
+    )
+    expect(await screen.findByText('person1@example.com')).toBeTruthy()
+    const nav = screen.getByRole('navigation')
+    expect(within(nav).queryByRole('button', { name: /People/ })).toBeNull()
+    expect(screen.queryByText('You don’t have admin access')).toBeNull()
+  })
+
+  it('says so when the role may open no installed module', async () => {
+    panel(fakeApi({ config: vi.fn(denied) }))
+    expect(await screen.findByText('Nothing to manage yet')).toBeTruthy()
+    expect(screen.queryByText('No add-ons installed')).toBeNull()
+  })
+
   it.each([
     [401, 'Sign in to continue'],
     [403, 'You don’t have admin access'],

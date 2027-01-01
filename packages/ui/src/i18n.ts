@@ -54,6 +54,8 @@ const en = {
   'panel.signOutFailed': 'Couldn’t sign out',
   'panel.noAddons.title': 'No add-ons installed',
   'panel.noAddons.body': 'Add one to your server config and it shows up here.',
+  'panel.noAccess.title': 'Nothing to manage yet',
+  'panel.noAccess.body': 'Your role has no access to any section. Ask an admin to change it.',
   'panel.unauthorized.title': 'Sign in to continue',
   'panel.unauthorized.body': 'The admin panel is only for signed-in admins.',
   'panel.forbidden.title': 'You don’t have admin access',
@@ -389,6 +391,9 @@ const es: Record<MessageKey, string> = {
   'panel.signOutFailed': 'No se pudo cerrar la sesión',
   'panel.noAddons.title': 'No hay add-ons instalados',
   'panel.noAddons.body': 'Agrega uno a la configuración de tu servidor y aparecerá aquí.',
+  'panel.noAccess.title': 'Aún no hay nada que administrar',
+  'panel.noAccess.body':
+    'Tu rol no tiene acceso a ninguna sección. Pide a un administrador que lo cambie.',
   'panel.unauthorized.title': 'Inicia sesión para continuar',
   'panel.unauthorized.body': 'El panel es solo para administradores con sesión iniciada.',
   'panel.forbidden.title': 'No tienes acceso de administrador',

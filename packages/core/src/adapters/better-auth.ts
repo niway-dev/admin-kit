@@ -22,6 +22,7 @@ import {
   type BetterAuthCtx,
 } from './better-auth-host'
 import type { AdminCheck } from '../host'
+import { assertValidPermissions, type Permissions } from '../permissions'
 import { assertValidAccess, isAccessConfig, type AccessConfig } from '../policies'
 import type {
   AddonDefinition,
@@ -103,6 +104,11 @@ export type BetterAuthRuntimeOptions = {
    * single-use token is not redeemed twice.
    */
   captcha?: CaptchaPort
+  /**
+   * What each role may do once the admin check has passed. Without it every
+   * admin may do everything; with it, whatever is not listed is denied.
+   */
+  permissions?: Permissions
 }
 
 /** The kit runtime on Better Auth. @experimental */
@@ -111,6 +117,7 @@ export function betterAuthRuntime(
 ): KitRuntime<BetterAuthCtx> {
   // An empty or malformed chain would deny every admin at request time; fail at startup instead.
   if (options.admin && isAccessConfig(options.admin)) assertValidAccess(options.admin)
+  if (options.permissions !== undefined) assertValidPermissions(options.permissions)
   return {
     identity: options.identity ?? betterAuthIdentity,
     admin: options.admin ?? betterAuthAdminCheck(options.adminRoles),
@@ -118,6 +125,7 @@ export function betterAuthRuntime(
     logger: (ctx) => ctx.logger,
     ...(options.email ? { email: options.email } : {}),
     ...(options.captcha ? { captcha: options.captcha } : {}),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
   }
 }
 

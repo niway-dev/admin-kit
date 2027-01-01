@@ -1,4 +1,4 @@
-import type { ApiResult, HttpClient } from '@admin-kit/core/client'
+import type { ApiResult, HttpClient, AdminOperation } from '@admin-kit/core/client'
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { FeatureGrantRow, FeatureMode, FeatureStateRow } from './model'
 import type { features } from './plugin'
@@ -37,6 +37,8 @@ export type FeaturesConfig = {
   modes: FeatureMode[]
   /** Whether `people()` can find people. Absent on a backend older than the search. */
   peopleSearch?: boolean
+  /** What this admin may run, when the server has `permissions`. */
+  operations?: AdminOperation[]
 }
 
 export type { FeatureStats, FoundPerson, LabsEntry, ListedFeature, ListedGrant }

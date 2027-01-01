@@ -3,6 +3,7 @@ import {
   type HostAdapter,
   type HostUser,
   type RouteDefinition,
+  describeOperations,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -156,7 +157,8 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'GET',
       path: '/features/config',
       auth: 'admin',
-      handler: async () => ({
+      operation: 'features.read',
+      handler: async ({ can }) => ({
         models: { state: FEATURE_STATE_MODEL, grant: FEATURE_GRANT_MODEL },
         features: keys.map((key) => ({
           key,
@@ -166,6 +168,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
         modes: [...FEATURE_MODES],
         /** Whether `GET /features/people` can find people on this host. */
         peopleSearch: canSearchPeople(options.host),
+        ...describeOperations('features', can),
       }),
     }),
 
@@ -174,6 +177,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'GET',
       path: '/features/list',
       auth: 'admin',
+      operation: 'features.read',
       handler: ({ ctx }) => service.list(ctx),
     }),
 
@@ -182,6 +186,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'GET',
       path: '/features/stats',
       auth: 'admin',
+      operation: 'features.read',
       handler: ({ ctx }) => service.stats(ctx),
     }),
 
@@ -190,6 +195,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'POST',
       path: '/features/set-state',
       auth: 'admin',
+      operation: 'features.configure',
       input: schemas.setState,
       handler: ({ ctx, input, user }) => service.setState(ctx, input, signedIn(user)),
     }),
@@ -199,6 +205,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'POST',
       path: '/features/grant',
       auth: 'admin',
+      operation: 'features.grant',
       input: schemas.grant,
       handler: ({ ctx, input, user }) => service.grant(ctx, input, signedIn(user)),
     }),
@@ -208,6 +215,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'POST',
       path: '/features/revoke',
       auth: 'admin',
+      operation: 'features.revoke',
       input: schemas.revoke,
       handler: ({ ctx, input, user }) => service.revoke(ctx, input, signedIn(user)),
     }),
@@ -217,6 +225,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'GET',
       path: '/features/grants',
       auth: 'admin',
+      operation: 'features.read',
       input: schemas.grants,
       handler: ({ ctx, input }) => service.grantsOf(ctx, input.key, input),
     }),
@@ -226,6 +235,7 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
       method: 'GET',
       path: '/features/people',
       auth: 'admin',
+      operation: 'features.grant',
       input: schemas.people,
       handler: ({ ctx, input }) => service.searchPeople(ctx, input.q),
     }),

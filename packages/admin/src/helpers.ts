@@ -1,4 +1,31 @@
+import type { AdminOperation } from '@admin-kit/core/client'
 import type { IconSource } from '@admin-kit/ui'
+
+/**
+ * Whether this admin may run a built-in operation. A backend with no
+ * `permissions` lists none and allows all. The server checks every call anyway.
+ */
+export function allows(
+  config: { operations?: readonly AdminOperation[] },
+  operation: AdminOperation,
+) {
+  return config.operations?.includes(operation) ?? true
+}
+
+/** `DataTable`'s selection props: all of them, or none for a caller with no bulk operation. */
+export type Selecting<Row> =
+  | {
+      selection: ReadonlyMap<string, Row>
+      onSelectionChange: (next: Map<string, Row>) => void
+      rowLabel: (row: Row) => string
+      selectionLabels?: { all?: string; row?: (label: string) => string }
+    }
+  | {
+      selection?: undefined
+      onSelectionChange?: undefined
+      rowLabel?: undefined
+      selectionLabels?: undefined
+    }
 
 /** The Badge tone and tile dot of each status. Anything unknown is neutral. */
 export const STATUS_TONE: Record<string, 'neutral' | 'accent' | 'positive' | 'warning' | 'danger'> =

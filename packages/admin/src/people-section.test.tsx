@@ -154,6 +154,26 @@ describe('People section', () => {
     expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
   })
 
+  it('offers only what the server lets this role run', async () => {
+    const support = { ...config, canSetStatus: false }
+    const api = fakeApi({
+      config: vi.fn(() => ok({ ...support, operations: ['people.read', 'people.invite'] })),
+    })
+    await renderPanel(api)
+    expect(screen.getByRole('button', { name: 'Invite people' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Pending (1)' }))
+    await screen.findByText('new@example.com')
+    expect(screen.queryByRole('button', { name: /Revoke/ })).toBeNull()
+  })
+
+  it('offers no invite to a role that may only read', async () => {
+    await renderPanel(
+      fakeApi({ config: vi.fn(() => ok({ ...config, operations: ['people.read'] })) }),
+    )
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull()
+  })
+
   it('invites several addresses from a dialog, within the batch limit', async () => {
     const api = await renderPanel()
     await userEvent.click(screen.getByRole('button', { name: 'Invite people' }))

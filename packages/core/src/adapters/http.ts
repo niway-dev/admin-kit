@@ -2,6 +2,7 @@
 // status of each `KitError` and how a route's input is read. Internal.
 
 import { KitError, type KitErrorStatus } from '../host'
+import type { RouteDefinition } from '../ports'
 
 export const STATUS = {
   BAD_REQUEST: 400,
@@ -89,4 +90,19 @@ export async function inputOf(
       error: new KitError('BAD_REQUEST', 'INVALID_JSON', 'The request body is not valid JSON'),
     }
   }
+}
+
+/**
+ * `route` with validation that throws `error`: a bad body still goes through
+ * the rate limit, captcha and admin check, then fails where its input would
+ * have been validated, before any permission check or handler.
+ */
+export function rejectingInput<Ctx>(
+  route: RouteDefinition<Ctx, any, any>,
+  error: KitError,
+): RouteDefinition<Ctx, any, any> {
+  const validate = () => {
+    throw error
+  }
+  return { ...route, input: { '~standard': { version: 1, vendor: 'admin-kit', validate } } }
 }

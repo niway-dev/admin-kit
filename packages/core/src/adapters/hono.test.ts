@@ -239,6 +239,60 @@ describe('createHonoAdapter', () => {
   })
 })
 
+describe('permissions on the Hono transport', () => {
+  const handler = vi.fn(async () => ({ ok: true }))
+  const guarded = createHonoAdapter({
+    host,
+    addons: [
+      {
+        id: 'demo',
+        models: [],
+        routes: [
+          {
+            id: 'decide',
+            method: 'POST',
+            path: '/demo/decide',
+            auth: 'admin',
+            operation: 'waitlist.decide',
+            input: z.object({ id: z.string() }),
+            handler,
+          },
+          { id: 'unmapped', method: 'POST', path: '/demo/unmapped', auth: 'admin', handler },
+        ],
+      },
+    ],
+    permissions: { admin: ['waitlist.decide'], user: ['waitlist.read'] },
+    admin: () => true,
+    basePath: '/kit',
+  })
+  const send = async (path: string, body: string, role: string) => {
+    const response = await guarded.request(`/kit${path}`, {
+      method: 'POST',
+      body,
+      headers: { 'content-type': 'application/json', 'x-role': role },
+    })
+    return { status: response.status, body: (await response.json()) as any }
+  }
+
+  it('denies before the handler, after a bad body and on a route without an operation', async () => {
+    expect(await send('/demo/decide', '{"id":"1"}', 'user')).toMatchObject({
+      status: 403,
+      body: { code: 'OPERATION_DENIED' },
+    })
+    expect((await send('/demo/decide', 'not json', 'user')).status).toBe(400)
+    expect((await send('/demo/unmapped', '{}', 'admin')).status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+    expect((await send('/demo/decide', '{"id":"1"}', 'admin')).status).toBe(200)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a malformed map when it is built', () => {
+    expect(() => createHonoAdapter({ host, addons: [addon], permissions: {} })).toThrow(
+      /at least one role/,
+    )
+  })
+})
+
 describe('rate limiters', () => {
   it('memoryRateLimit counts per key and resets after the window', async () => {
     let now = 0

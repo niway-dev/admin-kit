@@ -1,4 +1,9 @@
-import { composeIdentity, type IdentityPort } from 'niway-admin-kit'
+import {
+  ADMIN_OPERATIONS,
+  composeIdentity,
+  type IdentityPort,
+  type Permissions,
+} from 'niway-admin-kit'
 import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters/better-auth'
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
@@ -21,6 +26,21 @@ export type AuthOptions = {
 type Identity = IdentityPort<BetterAuthCtx> | undefined
 
 /**
+ * Who may do what. An `admin` does everything. `support` views accounts and
+ * invites people, but cannot block them or revoke an invitation. `cli` is the
+ * role of the operator token: a program never gets `*`, so its operations are
+ * listed. Leave both options out and every admin may do everything.
+ */
+const access: { adminRoles: string[]; permissions: Permissions } = {
+  adminRoles: ['admin', 'support', 'cli'],
+  permissions: {
+    admin: ['*'],
+    support: ['people.read', 'people.invite'],
+    cli: ADMIN_OPERATIONS.filter((operation) => !operation.startsWith('people.')),
+  },
+}
+
+/**
  * With an admin token set, the add-ons check it before the Better Auth session,
  * so `admin-kit waitlist list` works without signing in. Without one they keep
  * the session alone.
@@ -30,6 +50,7 @@ export function adminIdentity(adminToken: string | undefined): Identity {
   const token = tokenIdentity<BetterAuthCtx>({
     tokens: [{ name: 'admin-kit-cli', token: adminToken }],
     request: (ctx) => ctx.request,
+    role: 'cli',
   })
   return composeIdentity([token, betterAuthIdentity])
 }
@@ -41,6 +62,7 @@ export function adminIdentity(adminToken: string | undefined): Identity {
  */
 export const waitlistPlugin = (log: (line: string) => void = console.info, identity?: Identity) =>
   waitlist({
+    ...access,
     identity,
     additionalFields: { company: { type: 'string', label: 'Company' } },
     hooks: {
@@ -78,6 +100,7 @@ export const earlyAccessPlugin = (
   identity?: Identity,
 ) =>
   earlyAccess({
+    ...access,
     identity,
     features: ['cloud-beta', 'alpha', 'ai-assist'],
     hooks: {
@@ -105,6 +128,7 @@ export type PlaygroundEarlyAccess = ReturnType<typeof earlyAccessPlugin>
  */
 export const featuresPlugin = (identity?: Identity) =>
   features({
+    ...access,
     identity,
     registry: {
       'new-editor': { default: false, labs: true },
@@ -141,6 +165,7 @@ export const peoplePlugin = (
   identity?: Identity,
 ) =>
   people({
+    ...access,
     identity,
     enrich: async (_ctx, users) =>
       Object.fromEntries(users.map((user) => [user.id, demoMeta(user.id)])),

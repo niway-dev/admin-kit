@@ -38,6 +38,7 @@ import {
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatDate, formatShortDate } from './format'
+import { allows } from './helpers'
 import { PeoplePicker } from './people-picker'
 
 export type FeaturesSectionProps = { api: FeaturesApi; config: FeaturesConfig }
@@ -100,6 +101,7 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
     await load()
   }
 
+  const canConfigure = allows(config, 'features.configure')
   const dash = t('common.none')
   const modeOptions = MODES.filter((mode) => config.modes.includes(mode)).map((mode) => ({
     value: mode,
@@ -168,6 +170,7 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
                     aria-label={t('features.modeFor', { key: row.key })}
                     value={row.mode}
                     options={modeOptions}
+                    disabled={!canConfigure}
                     onValueChange={(mode) => {
                       if (mode !== row.mode) void save(row, { mode: mode as ListedFeature['mode'] })
                     }}
@@ -177,7 +180,7 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
                   <Checkbox
                     aria-label={t('features.optInFor', { key: row.key })}
                     checked={row.optInAllowed}
-                    disabled={!row.labs}
+                    disabled={!canConfigure || !row.labs}
                     onCheckedChange={(checked) => void save(row, { optInAllowed: checked })}
                   />
                 </TableCell>
@@ -197,6 +200,8 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
       <PeopleDrawer
         api={api}
         canSearch={config.peopleSearch === true}
+        canGrant={allows(config, 'features.grant')}
+        canRevoke={allows(config, 'features.revoke')}
         featureKey={managing}
         onClose={() => setManaging(null)}
         onChanged={load}
@@ -209,13 +214,23 @@ type PeopleDrawerProps = {
   api: FeaturesApi
   /** The backend can find people; without it the admin types an email. */
   canSearch: boolean
+  canGrant: boolean
+  canRevoke: boolean
   featureKey: string | null
   onClose: () => void
   /** Called after a grant or revoke so the counts in the table follow. */
   onChanged: () => Promise<void>
 }
 
-function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: PeopleDrawerProps) {
+function PeopleDrawer({
+  api,
+  canSearch,
+  canGrant,
+  canRevoke,
+  featureKey,
+  onClose,
+  onChanged,
+}: PeopleDrawerProps) {
   const { t, locale } = useAdminKit()
   const toast = useToast()
   const [people, setPeople] = useState<ListedGrant[] | null>(null)
@@ -307,7 +322,7 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
       description={t('features.drawer.description')}
     >
       <Stack gap="md">
-        {canSearch && featureKey ? (
+        {!canGrant ? null : canSearch && featureKey ? (
           <PeoplePicker
             key={featureKey}
             api={api}
@@ -358,7 +373,7 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
                   key={person.id}
                   action={
                     /* An opt-in is the person's own choice: only an admin grant is revoked here. */
-                    person.source === 'granted' ? (
+                    canRevoke && person.source === 'granted' ? (
                       <Button
                         size="sm"
                         variant="danger"

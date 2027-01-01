@@ -45,7 +45,7 @@ import {
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatDate } from './format'
-import { actionIcon } from './helpers'
+import { actionIcon, allows } from './helpers'
 
 /** What a host's renderer may do after it changed something. */
 export type PeopleRenderHelpers = { refresh: () => void }
@@ -361,6 +361,8 @@ export function PeopleSection({
   const byOffset = total !== null && !cursor && list?.nextCursor === null
   const filtered = search !== '' || status !== 'all'
   const pendingCount = counts.pendingInvitations ?? 0
+  const canInvite = allows(config, 'people.invite')
+  const canRevoke = allows(config, 'people.revoke')
   const metaLine =
     counts.totalUsers === null || counts.activeUsers === null
       ? undefined
@@ -418,9 +420,11 @@ export function PeopleSection({
                 <Button variant="ghost" onClick={() => setPendingOpen(true)}>
                   {t('people.pendingButton', { count: pendingCount })}
                 </Button>
-                <Button variant="primary" iconLeft="plus" onClick={() => setInviting(true)}>
-                  {t('people.invite')}
-                </Button>
+                {canInvite ? (
+                  <Button variant="primary" iconLeft="plus" onClick={() => setInviting(true)}>
+                    {t('people.invite')}
+                  </Button>
+                ) : null}
               </>
             }
           />
@@ -667,14 +671,16 @@ export function PeopleSection({
                       date: formatDate(invitation.createdAt, locale) ?? dash,
                     })}
                     actions={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t('people.revokeFor', { email: invitation.email })}
-                        onClick={() => setConfirm({ kind: 'revoke', invitation })}
-                      >
-                        {t('people.revoke')}
-                      </Button>
+                      canRevoke ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t('people.revokeFor', { email: invitation.email })}
+                          onClick={() => setConfirm({ kind: 'revoke', invitation })}
+                        >
+                          {t('people.revoke')}
+                        </Button>
+                      ) : null
                     }
                   />
                 ))}
