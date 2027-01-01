@@ -3,6 +3,10 @@ title: Install with an AI agent
 description: A prompt to paste, and the exact steps, choices and checks a coding agent follows to add Admin Kit to an app.
 ---
 
+Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations.
+
+Better Auth is the first supported host, and the kit's tables go in the app's own database. An app on another backend runs the kit as [a separate service](/where-data-lives/). The modules are [People](/people/) (experimental), [Waitlist](/waitlist/), [Early access](/early-access/) and [Feature flags](/features/).
+
 ## For you: what to paste
 
 ```text
@@ -11,7 +15,7 @@ Follow https://admin-kit.niway.dev/agents/ and finish only when its
 checks pass. Use the database and auth this project already has.
 ```
 
-Change the first line to what you need: a waitlist, early access to a feature, or feature flags. To teach your agent about the kit once, for every project, install the skill:
+Change the first line to what you need: user management, a waitlist, early access to a feature, or feature flags. To teach your agent about the kit once, for every project, install the skill:
 
 ```bash
 npx skills add niway-dev/admin-kit
@@ -34,6 +38,7 @@ Look at the project first, then pick one row. Do not add a second database or a 
 
 | The user wants                                       | Add-on                                         |
 | ---------------------------------------------------- | ---------------------------------------------- |
+| See the app's accounts, block one, or invite people  | [`people`](/people/) (experimental), by hand   |
 | People without an account leave an email and wait    | [`waitlist`](/waitlist/)                       |
 | Signed-in users ask for access to a specific feature | [`early-access`](/early-access/)               |
 | Turn features on or off for everyone or some people  | [`features`](/features/), installed by hand    |

@@ -52,10 +52,6 @@
   border-color: var(--accent);
   background: var(--accent);
 }
-.mock .box.off {
-  opacity: 0.45;
-}
-
 .mock .badge {
   display: inline-flex;
   align-items: center;
@@ -117,9 +113,6 @@
 
 .mock .table {
   overflow: hidden;
-}
-.mock .scroller {
-  overflow-x: auto;
 }
 .mock table {
   width: 100%;

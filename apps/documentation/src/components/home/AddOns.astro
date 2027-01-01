@@ -18,28 +18,60 @@ const buttonStates: { state: string; label: string; icon: IconName; tone: string
   },
 ]
 
-const flags = [
-  { key: 'new-editor', labs: true, on: false, mode: 'Targeted', grants: 5, optIns: 11 },
-  { key: 'billing-v2', labs: false, on: false, mode: 'Targeted', grants: 3, optIns: 0 },
-  { key: 'ai-copilot', labs: true, on: false, mode: 'Off for everyone', grants: 1, optIns: 3 },
-  { key: 'dark-charts', labs: false, on: true, mode: 'On for everyone', grants: 0, optIns: 0 },
+const accounts = [
+  { name: 'Ada Lovelace', email: 'ada@acme.example', status: 'Active', tone: 'completed' },
+  { name: 'Adam Reyes', email: 'adam@acme.example', status: 'Blocked', tone: 'rejected' },
 ]
 ---
 
 <section id="addons" class="site-wrap band">
-  <h2>
-    Start with one <span class="nowrap">add-on</span>, add the others later
-  </h2>
+  <h2>Start with the tools you need</h2>
 
   <div class="split first">
     <div>
-      <h3>Waitlist</h3>
+      <h3>
+        People <span class="status">· Experimental</span>
+      </h3>
       <p class="lead">
-        Put the form on your landing page. Its fields come from your backend, so a field you add
-        there shows up here and in the panel.
+        Find a user by name or email, check their status, or invite someone new. With the Better Auth
+        admin plugin, you can block an account and end its active sessions.
       </p>
       <p class="guide">
-        <a href="/waitlist/">Read the waitlist guide</a>
+        <a href="/people/">Set up People</a>
+      </p>
+    </div>
+    <div class="mock glass-card pad people" aria-hidden="true" inert data-pagefind-ignore>
+      <div class="row">
+        <span class="field sm query">
+          <Icon name="search" class="muted" />
+          ada
+        </span>
+        <span class="btn primary sm">Invite people</span>
+      </div>
+      {accounts.map(({ name, email, status, tone }) => (
+        <div class="row account">
+          <span class="who">
+            <strong>{name}</strong>
+            <span class="mono muted">{email}</span>
+          </span>
+          <span class:list={['badge', tone]}>
+            <i class="dot" />
+            {status}
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <h3>Waitlist</h3>
+      <p class="lead">
+        Choose what to ask on your signup form. Review each entry in the panel and decide who gets
+        in.
+      </p>
+      <p class="guide">
+        <a href="/waitlist/">Set up a waitlist</a>
       </p>
     </div>
     <div class="mock glass-card pad" aria-hidden="true" inert data-pagefind-ignore>
@@ -83,11 +115,11 @@ const flags = [
     <div>
       <h3>Early access</h3>
       <p class="lead">
-        Signed-in people ask for a feature with one button. You approve, reject or revoke, and the
-        button always shows where the request stands.
+        Let signed-in users request a feature. Approve requests, grant access directly, or revoke it
+        later.
       </p>
       <p class="guide">
-        <a href="/early-access/">Read the early access guide</a>
+        <a href="/early-access/">Set up early access</a>
       </p>
     </div>
     <div class="mock glass-card pad states" aria-hidden="true" inert data-pagefind-ignore>
@@ -103,86 +135,59 @@ const flags = [
     </div>
   </div>
 
-  <div class="features">
-    <div class="split end">
-      <div>
-        <h3>Features</h3>
-        <p class="lead">
-          Typed flags you declare in code. Turn one on for everyone, for some people, or let people
-          try it from Labs.
-        </p>
-      </div>
-      <p class="guide">
-        <a href="/features/">Read the features guide</a>
+  <div class="split">
+    <div>
+      <h3>Feature flags</h3>
+      <p class="lead">
+        Define flags in code. Turn a feature on for everyone or choose who gets to try it.
       </p>
-    </div>
-    <div class="mock glass-card table" aria-hidden="true" inert data-pagefind-ignore>
-      <div class="scroller">
-        <table>
-          <thead>
-            <tr>
-              <th>Feature</th>
-              <th>Default</th>
-              <th>Mode</th>
-              <th>Opt-in allowed</th>
-              <th class="num">Grants</th>
-              <th class="num">Opt-ins</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {flags.map(({ key, labs, on, mode, grants, optIns }) => (
-              <tr>
-                <td>
-                  <span class="mono key">{key}</span>
-                  {labs && <span class="badge plain">Labs</span>}
-                </td>
-                <td class="muted">{on ? 'On' : 'Off'}</td>
-                <td>
-                  <span class="field sm mode">
-                    {mode}
-                    <Icon name="chevronDown" class="muted" />
-                  </span>
-                </td>
-                <td>
-                  <i class:list={['box', labs ? 'on' : 'off']}>
-                    {labs && <Icon name="check" size={14} stroke={3} />}
-                  </i>
-                </td>
-                <td class="num mono">{grants}</td>
-                <td class="num mono">{optIns}</td>
-                <td>
-                  <span class="acts">
-                    <span class="btn ghost sm">Manage people</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <p class="guide">
+        <a href="/features/">Explore feature flags</a>
+      </p>
     </div>
   </div>
 </section>
 
 <style>
-  .nowrap {
+  .status {
+    color: var(--text-secondary);
+    font: 400 1.125rem/1 var(--sans);
+    letter-spacing: 0;
     white-space: nowrap;
   }
-  .split:not(.end) {
+  .split {
     margin-top: 88px;
   }
   .split.first {
     margin-top: 56px;
-  }
-  .split.end {
-    align-items: end;
   }
   .guide {
     margin-top: 18px;
   }
   .pad {
     padding: 28px;
+  }
+  .people {
+    display: grid;
+    gap: 16px;
+  }
+  .query {
+    flex: 1;
+    justify-content: flex-start;
+    min-width: 140px;
+  }
+  .account {
+    justify-content: space-between;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .who {
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .who strong {
+    font-weight: 600;
   }
   .form {
     display: grid;
@@ -225,27 +230,11 @@ const flags = [
       transform: rotate(1turn);
     }
   }
-  .features {
-    margin-top: 88px;
-  }
-  .features .table {
-    margin-top: 28px;
-  }
-  .key {
-    margin-right: 10px;
-    font-weight: 500;
-  }
-  .mode {
-    width: 194px;
-  }
   @media (max-width: 49.99rem) {
     .states .row {
       display: grid;
       gap: 6px;
       justify-items: start;
-    }
-    .split.end {
-      row-gap: 0;
     }
   }
 </style>

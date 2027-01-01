@@ -20,6 +20,7 @@ export const footerGroups = [
   {
     label: 'Add-ons',
     links: [
+      { label: 'People', href: '/people/' },
       { label: 'Waitlist', href: '/waitlist/' },
       { label: 'Early access', href: '/early-access/' },
       { label: 'Features', href: '/features/' },

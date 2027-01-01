@@ -1,6 +1,11 @@
 # Admin Kit (working name)
 
-Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags), shipped as three layers that install together: **admin web panel**, **migrations** and **backend logic**. Data lives in the host app's own database, or in the kit's own when it runs as a [separate service](https://admin-kit.niway.dev/where-data-lives/); customization lives in the backend (names, relations, extra fields, actions, hooks).
+Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations. Data lives in the host app's own database, or in the kit's own when it runs as a [separate service](https://admin-kit.niway.dev/where-data-lives/); customization lives in the backend (names, relations, extra fields, actions, hooks).
+
+- [People](https://admin-kit.niway.dev/people/) (experimental): the app's accounts and invitations.
+- [Waitlist](https://admin-kit.niway.dev/waitlist/): signup form, review and approval.
+- [Early access](https://admin-kit.niway.dev/early-access/): requests, grants and revocation per feature.
+- [Feature flags](https://admin-kit.niway.dev/features/): flags declared in code.
 
 - First host: Better Auth (plugins), behind a host adapter.
 - Public on npm as `niway-admin-kit`, under Apache-2.0.
@@ -15,6 +20,8 @@ Opinionated product subsystems every app rebuilds (waitlist, early access, featu
 | `packages/core`         | Host adapter, lifecycle, hooks, schema mapping (private)            |
 | `packages/waitlist`     | Waitlist add-on (private)                                           |
 | `packages/early-access` | Early-access add-on (private)                                       |
+| `packages/features`     | Feature flags add-on (private)                                      |
+| `packages/people`       | People add-on, experimental (private)                               |
 | `packages/ui`           | Design system (private)                                             |
 | `packages/admin`        | Static admin panel (private)                                        |
 | `packages/cli`          | `admin-kit` CLI (private)                                           |
