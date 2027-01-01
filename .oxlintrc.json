@@ -5,7 +5,9 @@
   },
   "ignorePatterns": [
     "apps/playground/src/routeTree.gen.ts",
-    "examples/tanstack-start/src/routeTree.gen.ts"
+    "examples/tanstack-start/src/routeTree.gen.ts",
+    "packages/convex/src/component/_generated/**",
+    "packages/convex/dist/**"
   ],
   "overrides": [
     {

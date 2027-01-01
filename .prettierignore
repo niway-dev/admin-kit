@@ -17,5 +17,8 @@ bun.lock
 apps/playground/src/routeTree.gen.ts
 examples/tanstack-start/src/routeTree.gen.ts
 
+# Written by `convex codegen`, and committed: generating them needs a deployment.
+packages/convex/src/component/_generated/
+
 # Snapshots are compared byte for byte with generated output.
 **/__snapshots__/

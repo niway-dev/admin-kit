@@ -57,6 +57,9 @@ export type ConvexValidators = {
   literal(value: string): any
   union(...members: any[]): any
   optional(validator: any): any
+  /** With `record`, needed only for `extraFields`. */
+  any?(): any
+  record?(key: any, value: any): any
 }
 
 /** `defineTable` from `convex/server` and `v` from `convex/values`. @experimental */
@@ -103,7 +106,22 @@ type Table = {
   name: string
   column(field: string): string
   indexes: IndexSpec[]
+  /** The column that holds the fields the model does not declare, if any. */
+  extra: string | undefined
 }
+
+/**
+ * Opt-in, by model key, e.g. `{ waitlistEntry: 'extra' }`: the named column
+ * stores every field the model does not declare, for a schema that cannot be
+ * built from the host's `additionalFields` (a Convex component). Those fields
+ * are written, filtered and sorted like declared ones, and dates come back as
+ * dates. Differences: none of them is indexed or unique, one that was never
+ * written is absent from the row instead of `null`, and an unknown name is no
+ * longer an error. Pass the same value to the schema and to the store.
+ *
+ * @experimental
+ */
+export type ConvexExtraFields = Readonly<Record<string, string>>
 
 /** Convex's limit on an identifier. */
 const MAX_INDEX_NAME = 64
@@ -114,9 +132,19 @@ const RESERVED_INDEX_NAMES = ['by_id', 'by_creation_time']
  * The table of one model with the host's renames, and its indexes. The schema
  * and the store both come from here, so the store only names indexes that exist.
  */
-function tableOf(model: ModelDefinition, overrides?: SchemaOverrides): Table {
+function tableOf(
+  model: ModelDefinition,
+  overrides?: SchemaOverrides,
+  extraFields?: ConvexExtraFields,
+): Table {
   const override = overrides?.[model.key]
   const column = (field: string) => (field === 'id' ? 'id' : (override?.fields?.[field] ?? field))
+  const extra = extraFields?.[model.key]
+  if (extra !== undefined && ['id', ...Object.keys(model.fields).map(column)].includes(extra)) {
+    throw new Error(
+      `admin-kit: model "${model.key}" already has a column "${extra}"; name another in extraFields`,
+    )
+  }
   // Convex reserves `by_id` (its own `_id`), so the kit's `id` is indexed as `by_kit_id`.
   const indexes: IndexSpec[] = [{ name: 'by_kit_id', columns: ['id'] }]
   const add = (fields: readonly string[]) => {
@@ -137,7 +165,7 @@ function tableOf(model: ModelDefinition, overrides?: SchemaOverrides): Table {
     if (def.unique || def.index || def.references) add([field])
   }
   for (const spec of model.indexes ?? []) add(spec.fields)
-  return { model, name: override?.modelName ?? model.defaultName, column, indexes }
+  return { model, name: override?.modelName ?? model.defaultName, column, indexes, extra }
 }
 
 function validatorOf(v: ConvexValidators, field: KitSchemaField) {
@@ -148,6 +176,13 @@ function validatorOf(v: ConvexValidators, field: KitSchemaField) {
   else if (field.type === 'number' || field.type === 'date') value = v.number()
   else value = v.string()
   return field.required ? value : v.optional(v.union(v.null(), value))
+}
+
+function extraValidator(v: ConvexValidators) {
+  if (!v.record || !v.any) {
+    throw new Error('admin-kit: extraFields needs v.record and v.any from convex/values')
+  }
+  return v.optional(v.record(v.string(), v.any()))
 }
 
 /**
@@ -164,16 +199,18 @@ export function defineConvexTables(
   models: readonly ModelDefinition[],
   builders: ConvexSchemaBuilders,
   overrides?: SchemaOverrides,
+  options?: { extraFields?: ConvexExtraFields },
 ): Record<string, any> {
   const { defineTable, v } = builders
   return Object.fromEntries(
     models.map((model) => {
-      const { name, column, indexes } = tableOf(model, overrides)
+      const { name, column, indexes, extra } = tableOf(model, overrides, options?.extraFields)
       let table = defineTable({
         id: v.string(),
         ...Object.fromEntries(
           Object.entries(model.fields).map(([field, def]) => [column(field), validatorOf(v, def)]),
         ),
+        ...(extra ? { [extra]: extraValidator(v) } : {}),
       })
       for (const index of indexes) table = table.index(index.name, index.columns)
       return [name, table]
@@ -201,6 +238,8 @@ export type ConvexStoreOptions<Ctx> = {
   models: readonly ModelDefinition[]
   /** The same renames the schema was built with. */
   overrides?: SchemaOverrides
+  /** The same extra columns the schema was built with. */
+  extraFields?: ConvexExtraFields
   /** New row ids. Default: `crypto.randomUUID()`. */
   generateId?: () => string
 }
@@ -250,16 +289,31 @@ function recordStore<R>(
   db: ConvexDatabaseReader,
   generateId: () => string,
 ): RecordStore<R> {
-  const { model } = table
+  const { model, extra } = table
   const fields = ['id', ...Object.keys(model.fields)]
+  const declared = (field: string) => fields.includes(field)
 
   const known = (field: string) => {
-    if (!fields.includes(field)) {
+    if (!declared(field) && !extra) {
       throw new Error(`admin-kit: model "${model.key}" has no field "${field}"`)
     }
     return field
   }
-  const valueOf = (document: any, field: string): Stored => document[table.column(field)] ?? null
+  /** The undeclared fields of a document, as stored: a date is wrapped as it is on the bridge. */
+  const extrasOf = (document: any): Row => (extra && document[extra]) || {}
+  const valueOf = (document: any, field: string): Stored => {
+    if (declared(field)) return document[table.column(field)] ?? null
+    const values = extrasOf(document)
+    // An own key only: a field named `constructor` must not read the prototype's.
+    return Object.hasOwn(values, field) ? toStored(decode(values[field])) : null
+  }
+  /** The undeclared fields of `data`, in their stored form. */
+  const extrasFrom = (data: object): Row =>
+    Object.fromEntries(
+      Object.entries(data)
+        .filter(([field, value]) => value !== undefined && !declared(known(field)))
+        .map(([field, value]) => [field, encode(value)]),
+    )
 
   const writer = (): ConvexDatabaseWriter => {
     if (!('insert' in db)) {
@@ -274,7 +328,8 @@ function recordStore<R>(
     for (const filter of filters) {
       const value = toStored(filter.value)
       // Null is left to the scan: a row written before the field existed has no value at all.
-      if ((filter.operator ?? 'eq') === 'eq' && value !== null) {
+      // An undeclared field has no index, even when it shares its name with a renamed column.
+      if ((filter.operator ?? 'eq') === 'eq' && value !== null && declared(filter.field)) {
         equal.set(table.column(filter.field), value)
       }
     }
@@ -307,13 +362,16 @@ function recordStore<R>(
   }
 
   function rowOf(document: any): R {
-    return Object.fromEntries(
-      fields.map((field) => {
-        const value = valueOf(document, field)
-        const isDate = model.fields[field]?.type === 'date' && typeof value === 'number'
-        return [field, isDate ? new Date(value) : value]
-      }),
-    ) as R
+    const extras = Object.entries(extrasOf(document))
+      // The model's own fields win: an undeclared one never shadows them.
+      .filter(([field]) => !declared(field))
+      .map(([field, value]) => [field, decode(value)])
+    const own = fields.map((field) => {
+      const value = valueOf(document, field)
+      const isDate = model.fields[field]?.type === 'date' && typeof value === 'number'
+      return [field, isDate ? new Date(value) : value]
+    })
+    return Object.fromEntries([...extras, ...own]) as R
   }
 
   /** Convex has no unique indexes; a mutation is serializable, so checking first is safe. */
@@ -402,6 +460,8 @@ function recordStore<R>(
         }
         document[table.column(field)] = toStored(value ?? null)
       }
+      const extras = extrasFrom(data)
+      if (extra && Object.keys(extras).length > 0) document[extra] = extras
       await assertUnique(document, undefined)
       await writer().insert(table.name, document)
       return rowOf(document)
@@ -417,14 +477,23 @@ function recordStore<R>(
     async updateWhere(where, patch) {
       const changes: Row = {}
       for (const [field, value] of Object.entries(patch)) {
-        if (value !== undefined) changes[table.column(known(field))] = toStored(value)
+        if (value !== undefined && declared(known(field))) {
+          changes[table.column(field)] = toStored(value)
+        }
       }
+      const extraChanges = extrasFrom(patch)
+      const patchesExtra = Object.keys(extraChanges).length > 0
       const documents = await select(where)
-      if (Object.keys(changes).length === 0) return documents.length
+      if (Object.keys(changes).length === 0 && !patchesExtra) return documents.length
       for (const document of documents) {
         await assertUnique({ ...document, ...changes }, document.id, changes)
+        // Convex patches a column whole, so the extra one is merged here.
+        const merged =
+          extra && patchesExtra
+            ? { ...changes, [extra]: { ...extrasOf(document), ...extraChanges } }
+            : changes
         // oxlint-disable-next-line no-underscore-dangle -- Convex's document id
-        await writer().patch(document._id, changes)
+        await writer().patch(document._id, merged)
       }
       return documents.length
     },
@@ -449,7 +518,10 @@ export function createConvexStore<Ctx>(options: ConvexStoreOptions<Ctx>): StoreP
   const dbOf = typeof db === 'function' ? db : () => db
   const generateId = options.generateId ?? (() => crypto.randomUUID())
   const tables = new Map(
-    options.models.map((model) => [model.key, tableOf(model, options.overrides)]),
+    options.models.map((model) => [
+      model.key,
+      tableOf(model, options.overrides, options.extraFields),
+    ]),
   )
 
   return {

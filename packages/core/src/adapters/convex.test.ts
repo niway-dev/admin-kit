@@ -457,6 +457,201 @@ describe('the bridge date wrapper', () => {
   })
 })
 
+describe.each(['direct', 'bridge'] as const)('Convex store with an extra column (%s)', (kind) => {
+  const extraFields = { entry: 'extra' }
+  const seen = new Date('2026-03-01T00:00:00Z')
+  const later = new Date('2026-04-01T00:00:00Z')
+  // `email` is stored as `address`, and `address` is also an undeclared field.
+  const renames = overrides
+
+  async function setup() {
+    const schema = defineConvexTables(models, builders, renames, { extraFields }) as Record<
+      string,
+      FakeTable
+    >
+    const fake = fakeConvexDb(schema)
+    let id = 0
+    const options = { models, overrides: renames, extraFields, generateId: () => `id-${++id}` }
+    const internal = createConvexInternalStore(options)
+    const port =
+      kind === 'direct'
+        ? createConvexStore({ ...options, db: fake.db })
+        : createConvexBridgeStore<{ db: typeof fake.db }, 'read', 'write'>({
+            refs: { query: 'read', mutation: 'write' },
+            runQuery: async (ctx, _ref, args) => {
+              assertConvexValue(args)
+              const result = await internal.query(ctx, args)
+              assertConvexValue(result)
+              return result
+            },
+            runMutation: async (ctx, _ref, args) => {
+              assertConvexValue(args)
+              const result = await internal.mutation(ctx, args)
+              assertConvexValue(result)
+              return result
+            },
+          })
+    const entries = port.store<Entry & Record<string, unknown>>({ db: fake.db }, 'entry')
+    await entries.create({
+      email: 'ada@example.com',
+      position: 1,
+      company: 'Analytical Engines',
+      seats: 5,
+      seenAt: seen,
+      address: 'London',
+    })
+    await entries.create({ email: 'bob@example.com', position: 2, company: 'Bobco', seats: 2 })
+    await entries.create({ email: 'cyd@example.com', position: 3, seats: undefined })
+    const emails = async (where: Filter[]) =>
+      (await entries.findMany({ where })).map((row) => row.email.split('@')[0])
+    return { fake, entries, emails }
+  }
+
+  it('stores undeclared fields in the column and spreads them back onto the row', async () => {
+    const { fake, entries } = await setup()
+    const [ada, , cyd] = fake.documents('kit_entry')
+    expect(ada.extra).toEqual({
+      company: 'Analytical Engines',
+      seats: 5,
+      seenAt: { __adminKitDate: seen.getTime() },
+      address: 'London',
+    })
+    expect(ada.address).toBe('ada@example.com')
+    expect(cyd).not.toHaveProperty('extra')
+    expect(await entries.findOne([{ field: 'email', value: 'ada@example.com' }])).toMatchObject({
+      email: 'ada@example.com',
+      address: 'London',
+      company: 'Analytical Engines',
+      seats: 5,
+      seenAt: seen,
+      createdAt: created,
+    })
+    const bare = await entries.findOne([{ field: 'email', value: 'cyd@example.com' }])
+    expect(bare).not.toHaveProperty('company')
+    expect(bare).not.toHaveProperty('extra')
+  })
+
+  it('filters on them with the same null and date rules as on a column', async () => {
+    const { emails, fake } = await setup()
+    expect(await emails([{ field: 'company', value: 'Bobco' }])).toEqual(['bob'])
+    expect(await emails([{ field: 'company', operator: 'ne', value: 'Bobco' }])).toEqual(['ada'])
+    expect(await emails([{ field: 'company', value: null }])).toEqual(['cyd'])
+    expect(await emails([{ field: 'company', operator: 'in', value: ['Bobco'] }])).toEqual(['bob'])
+    expect(await emails([{ field: 'company', operator: 'contains', value: 'engines' }])).toEqual([
+      'ada',
+    ])
+    expect(await emails([{ field: 'seats', operator: 'gt', value: 2 }])).toEqual(['ada'])
+    expect(await emails([{ field: 'seats', operator: 'lte', value: 2 }])).toEqual(['bob'])
+    expect(await emails([{ field: 'seenAt', value: seen }])).toEqual(['ada'])
+    expect(await emails([{ field: 'seenAt', operator: 'lt', value: later }])).toEqual(['ada'])
+    expect(await emails([{ field: 'constructor', value: null }])).toHaveLength(3)
+    // The undeclared `address` never uses the index of the column of that name.
+    fake.used.length = 0
+    expect(await emails([{ field: 'address', value: 'London' }])).toEqual(['ada'])
+    expect(fake.used).toEqual([])
+  })
+
+  it('sorts by them, nulls first, without reading an index', async () => {
+    const { entries } = await setup()
+    const positions = async (query: Parameters<typeof entries.findMany>[0]) =>
+      (await entries.findMany(query)).map((row) => row.position)
+    expect(await positions({ sortBy: { field: 'seats', direction: 'asc' } })).toEqual([3, 2, 1])
+    expect(await positions({ sortBy: { field: 'seats', direction: 'desc' }, limit: 1 })).toEqual([
+      1,
+    ])
+    expect(await positions({ sortBy: { field: 'seenAt', direction: 'desc' }, limit: 1 })).toEqual([
+      1,
+    ])
+    expect(
+      await positions({ sortBy: { field: 'company', direction: 'asc' }, limit: 1, offset: 1 }),
+    ).toEqual([1])
+  })
+
+  it('merges a patch into the column, and clears with null', async () => {
+    const { fake, entries } = await setup()
+    const ada: Filter[] = [{ field: 'email', value: 'ada@example.com' }]
+    expect(await entries.updateWhere(ada, { seats: 8, seenAt: later, company: undefined })).toBe(1)
+    expect(await entries.findOne(ada)).toMatchObject({
+      company: 'Analytical Engines',
+      seats: 8,
+      seenAt: later,
+      address: 'London',
+    })
+    // A base and an extra field in one compare-and-set, filtered on an extra one.
+    const claim = () =>
+      entries.updateWhere([...ada, { field: 'seats', value: 8 }], { seats: null, note: 'VIP' })
+    expect([await claim(), await claim()]).toEqual([1, 0])
+    expect(await entries.findOne(ada)).toMatchObject({
+      seats: null,
+      note: 'VIP',
+      address: 'London',
+    })
+    // A base field alone leaves the column as it was.
+    const before = structuredClone(fake.documents('kit_entry')[0].extra)
+    await entries.updateWhere(ada, { note: 'late' })
+    expect(fake.documents('kit_entry')[0].extra).toEqual(before)
+    // Each row keeps its own values.
+    expect(await entries.updateWhere([], { plan: 'pro' })).toBe(3)
+    expect((await entries.findMany({})).map((row) => [row.company, row.plan])).toEqual([
+      ['Analytical Engines', 'pro'],
+      ['Bobco', 'pro'],
+      [undefined, 'pro'],
+    ])
+    expect(await entries.deleteWhere([{ field: 'company', value: 'Bobco' }])).toBe(1)
+    expect(await entries.count()).toBe(2)
+  })
+})
+
+describe('the extra column', () => {
+  it('is emitted only for the models that ask for it', () => {
+    const tables = defineConvexTables(models, builders, undefined, {
+      extraFields: { entry: 'extra' },
+    }) as Record<string, FakeTable>
+    expect(tables.entry!.fields.extra).toMatchObject({ kind: 'record', optional: true })
+    expect(tables.grant!.fields.extra).toBeUndefined()
+    expect(schemaOf().entry!.fields.extra).toBeUndefined()
+  })
+
+  it('never lets a stored value shadow a field of the model', async () => {
+    const extraFields = { entry: 'extra' }
+    const fake = fakeConvexDb(
+      defineConvexTables(models, builders, undefined, { extraFields }) as Record<string, FakeTable>,
+    )
+    const store = createConvexStore({ models, extraFields, db: fake.db }).store<Entry>({}, 'entry')
+    await fake.db.insert('entry', {
+      id: 'real',
+      email: 'ada@example.com',
+      status: 'pending',
+      position: 1,
+      createdAt: created.getTime(),
+      extra: { id: 'fake', status: 'approved', note: 'forged' },
+    })
+    expect(await store.findOne([])).toMatchObject({ id: 'real', status: 'pending', note: null })
+    expect(await store.count([{ field: 'status', value: 'approved' }])).toBe(0)
+  })
+
+  it('refuses a name the model uses, and validators that cannot express it', () => {
+    for (const extra of ['id', 'email', 'note']) {
+      expect(() =>
+        defineConvexTables(models, builders, undefined, { extraFields: { entry: extra } }),
+      ).toThrow(/already has a column/)
+    }
+    // The store refuses it too, against the renamed column.
+    expect(() =>
+      createConvexInternalStore({ models, overrides, extraFields: { entry: 'address' } }),
+    ).toThrow(/already has a column/)
+    const { any: _any, record: _record, ...older } = fakeValidators
+    expect(() =>
+      defineConvexTables(models, { defineTable: fakeDefineTable, v: older }, undefined, {
+        extraFields: { entry: 'extra' },
+      }),
+    ).toThrow(/needs v.record and v.any/)
+    expect(defineConvexTables(models, { defineTable: fakeDefineTable, v: older })).toHaveProperty(
+      'entry',
+    )
+  })
+})
+
 // --- Identity, host and HTTP --------------------------------------------------
 
 type Ctx = ConvexKitCtx<{ tenant: string }>

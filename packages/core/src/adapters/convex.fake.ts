@@ -15,6 +15,8 @@ export const fakeValidators: ConvexValidators = {
   literal: (value) => ({ kind: 'literal', value }),
   union: (...members) => ({ kind: 'union', members }),
   optional: (validator: FakeValidator) => ({ ...validator, optional: true }),
+  any: () => ({ kind: 'any' }),
+  record: (key, value) => ({ kind: 'record', members: [key, value] }),
 }
 
 export type FakeTable = {
@@ -44,6 +46,15 @@ function accepts(validator: FakeValidator, value: unknown): boolean {
   if (validator.kind === 'union') return validator.members!.some((m) => accepts(m, value))
   if (validator.kind === 'literal') return value === validator.value
   if (validator.kind === 'null') return value === null
+  if (validator.kind === 'any') return true
+  if (validator.kind === 'record') {
+    const [, values] = validator.members!
+    return (
+      Object.getPrototypeOf(value) === Object.prototype &&
+      // As Convex, a record key cannot start with `$` or `_`.
+      Object.entries(value as object).every(([k, v]) => !/^[$_]/.test(k) && accepts(values, v))
+    )
+  }
   return typeof value === validator.kind
 }
 
