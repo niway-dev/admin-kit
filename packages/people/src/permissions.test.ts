@@ -111,7 +111,7 @@ describe('people() with permissions', () => {
 
   it('joins the grants of a comma-separated role and denies a role with none', async () => {
     const { call, support, setRole } = await setup({
-      adminRoles: ['support', 'auditor'],
+      adminRoles: ['support', 'auditor', 'intern'],
       permissions: { support: ['people.invite'], auditor: ['people.read'] },
     })
     const invite = () =>
@@ -124,7 +124,7 @@ describe('people() with permissions', () => {
     expect((await invite()).status).toBe(200)
     // Passes the admin check by `adminRoles`, but the map names no `intern`.
     setRole('sue@example.com', 'intern')
-    expect((await invite()).status).toBe(403)
+    expect(await invite()).toMatchObject({ status: 403, body: { code: 'OPERATION_DENIED' } })
   })
 
   it('gives a machine caller only what its role lists, never the wildcard', async () => {

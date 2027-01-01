@@ -70,9 +70,10 @@ export function assertValidPermissions(permissions: unknown): asserts permission
     if (!Array.isArray(grants) || grants.length === 0) {
       throw new Error(`admin-kit: permissions.${role} must list at least one operation`)
     }
-    const unknown = grants.find((grant) => !isGrant(grant))
-    if (unknown !== undefined) {
-      throw new Error(`admin-kit: permissions.${role} has an unknown operation "${unknown}"`)
+    // By index: an `undefined` entry or a hole is a bad grant too.
+    const unknown = grants.findIndex((grant) => !isGrant(grant))
+    if (unknown >= 0) {
+      throw new Error(`admin-kit: permissions.${role} has an unknown operation "${grants[unknown]}"`)
     }
   }
 }

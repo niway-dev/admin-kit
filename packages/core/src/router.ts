@@ -32,7 +32,9 @@ const DEFAULT_CAPTCHA_FIELD = 'captchaToken'
  *    needs a person (401), `optional-user` resolves one, `public` skips it.
  *    A `machine` caller is not a person on either user kind.
  * 4. Input validation with the route's Standard Schema (400).
- * 5. The handler.
+ * 5. Permissions, when a map is configured and the route names an operation
+ *    (403 `OPERATION_DENIED`).
+ * 6. The handler.
  *
  * A failure is a `KitError`; the transport turns it into its HTTP response.
  *
