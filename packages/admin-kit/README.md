@@ -35,7 +35,7 @@ bunx niway-admin-kit waitlist approve <id>
 
 ## Machine access on Better Auth (experimental)
 
-`waitlist()`, `earlyAccess()` and `features()` take an `identity`. Put a token in front of the Better Auth session and the operator CLI, a script or an agent can call the admin API with `Authorization: Bearer`, without signing in:
+`waitlist()`, `earlyAccess()`, `features()` and `people()` take an `identity`. Put a token in front of the Better Auth session and the operator CLI, a script or an agent can call the admin API with `Authorization: Bearer`, without signing in:
 
 ```ts
 import { composeIdentity } from 'niway-admin-kit'
@@ -70,6 +70,8 @@ const identity = composeIdentity([
 | `niway-admin-kit/early-access/definition`    | Early access without Better Auth (experimental)                                            |
 | `niway-admin-kit/features`                   | Features add-on: typed flags and Labs opt-in                                               |
 | `niway-admin-kit/features/definition`        | Features without Better Auth (experimental)                                                |
+| `niway-admin-kit/people`                     | People add-on (experimental): accounts, optional invitations, host slots                   |
+| `niway-admin-kit/people/definition`          | People without Better Auth (experimental)                                                  |
 | `niway-admin-kit/client`                     | Browser client and Better Auth client plugin                                               |
 | `niway-admin-kit/adapters/better-auth`       | Better Auth host: `betterAuthHost`, `toApiError`, `toBetterAuthPlugin` and the ports       |
 | `niway-admin-kit/adapters/cloudflare-access` | Cloudflare Access identity (experimental): verifies the Access token with Web Crypto       |
@@ -84,6 +86,6 @@ const identity = composeIdentity([
 | `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                               |
 | `admin-kit` (bin)                            | CLI                                                                                        |
 
-Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react`, `/admin` and `/ui`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
+Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`, `/people`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react`, `/admin` and `/ui`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
 
 License: Apache-2.0.

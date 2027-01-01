@@ -16,6 +16,7 @@
     "../waitlist/src/**/*",
     "../early-access/src/**/*",
     "../features/src/**/*",
+    "../people/src/**/*",
     "../ui/src/**/*",
     "../admin/src/**/*",
     "../cli/src/**/*"

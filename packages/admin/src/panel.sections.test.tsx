@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PeopleApi } from '@admin-kit/people/client'
 import { Toolbar, type AdminKitClient } from '@admin-kit/ui'
 import type { WaitlistApi, WaitlistConfig } from '@admin-kit/waitlist/client'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
@@ -160,6 +161,29 @@ describe('AdminPanel host sections', () => {
       ).toThrow(`"${id}" is reserved`)
     },
   )
+
+  const ownPeople: AdminSection<'people'> = {
+    id: 'people',
+    title: 'Team',
+    render: () => <p>Host people body</p>,
+  }
+
+  it('renders a host section called people when the add-on is absent', async () => {
+    render(<AdminPanel client={noAddons()} sections={[ownPeople]} />)
+    expect(await screen.findByText('Host people body')).toBeTruthy()
+  })
+
+  it('lets a host section called people replace the installed add-on', async () => {
+    const api = {
+      config: vi.fn(() => ok({ counts: { pendingInvitations: 0 } })),
+      list: vi.fn(),
+    }
+    render(<AdminPanel client={{ people: api as unknown as PeopleApi }} sections={[ownPeople]} />)
+    expect(await screen.findByText('Host people body')).toBeTruthy()
+    expect(within(nav()).getAllByRole('button')).toHaveLength(1)
+    expect(item(/Team/)).toBeTruthy()
+    expect(api.list).not.toHaveBeenCalled()
+  })
 
   it('throws for a duplicated id', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

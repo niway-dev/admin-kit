@@ -1,0 +1,383 @@
+import {
+  type AccessConfig,
+  type AdminCheck,
+  type DirectoryUser,
+  type Filter,
+  type IdentityPort,
+  type UserDirectoryPort,
+  type UserDirectoryQuery,
+  type UserStatus,
+  KitError,
+  withIdentity,
+} from '@admin-kit/core'
+import {
+  assertEndpointsMatchRoutes,
+  betterAuthRouteRunner,
+  betterAuthRuntime,
+  betterAuthSchemaPort,
+  type BetterAuthCtx,
+  betterAuthHost,
+  fromAuthContext,
+} from '@admin-kit/core/adapters/better-auth'
+import { createAuthEndpoint } from 'better-auth/api'
+import { peopleDefinition } from '../definition'
+import { buildModels, resolveInvitations, type PeopleCoreOptions } from '../model'
+
+type AuthContextArg = Parameters<typeof fromAuthContext>[0]
+type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string> }
+
+export type BetterAuthUserDirectoryOptions = {
+  /**
+   * By default a status can be changed only with the `admin` plugin, which is what
+   * makes `banned` stop sign-ins. `true` allows it without the plugin, when your own
+   * code enforces the column; `false` makes the directory read-only.
+   */
+  allowStatusUpdate?: boolean
+  /**
+   * A boolean column of `user` that marks an account as inactive, e.g. a
+   * `deactivated` additional field. Give it the default `false`: a row with no
+   * value is not counted as active by the status filter.
+   */
+  inactive?: { field: string }
+}
+
+type UserRow = {
+  id: string
+  email: string
+  name?: string | null
+  image?: string | null
+  banned?: boolean | number | null
+  banExpires?: Date | string | number | null
+  createdAt: Date | string | number
+} & Record<string, unknown>
+
+/** Whether the user table has `banned`: the `admin` plugin, or the host's own field. */
+function hasBannedField(options: BetterAuthCtx['options']) {
+  return (
+    options.plugins?.some((plugin) => plugin.id === 'admin') === true ||
+    options.user?.additionalFields?.banned !== undefined
+  )
+}
+
+const hasAdminPlugin = (options: BetterAuthCtx['options']) =>
+  options.plugins?.some((plugin) => plugin.id === 'admin') === true
+
+/** A filter of Better Auth's, which also has `not_in`. */
+type Where = Omit<Filter, 'operator'> & { operator?: Filter['operator'] | 'not_in' }
+
+/** How many banned rows are read at a time. */
+const BANNED_PAGE = 500
+
+/** Whether each directory built here may change a status under the host's options. */
+const statusWritable = new WeakMap<object, (options: BetterAuthCtx['options']) => boolean>()
+
+/**
+ * Better Auth's `user` table as a user directory. `banned` is `blocked` (an
+ * expired ban is not), and blocking someone also ends their sessions.
+ */
+export function betterAuthUserDirectory(
+  options: BetterAuthUserDirectoryOptions = {},
+): UserDirectoryPort<BetterAuthCtx> {
+  const { inactive } = options
+  const canBlock = (ctx: BetterAuthCtx) =>
+    options.allowStatusUpdate === true || hasBannedField(ctx.options)
+  const writable = (auth: BetterAuthCtx['options']) =>
+    options.allowStatusUpdate ?? hasAdminPlugin(auth)
+  const isBlocked = (row: UserRow) =>
+    Boolean(row.banned) && (!row.banExpires || new Date(row.banExpires).getTime() > Date.now())
+
+  /**
+   * The accounts banned right now. Filtering by their ids treats an expired ban and a
+   * NULL `banned` alike everywhere, which one `where` with a search cannot express.
+   */
+  async function blockedIds(ctx: BetterAuthCtx) {
+    if (!canBlock(ctx)) return []
+    const ids: string[] = []
+    for (let offset = 0; ; offset += BANNED_PAGE) {
+      const rows = await ctx.adapter.findMany<UserRow>({
+        model: 'user',
+        where: [{ field: 'banned', value: true }],
+        sortBy: { field: 'createdAt', direction: 'asc' },
+        limit: BANNED_PAGE,
+        offset,
+      })
+      for (const row of rows) if (isBlocked(row)) ids.push(String(row.id))
+      if (rows.length < BANNED_PAGE) return ids
+    }
+  }
+
+  const toUser = (row: UserRow): DirectoryUser => ({
+    id: String(row.id),
+    email: row.email,
+    name: row.name ?? null,
+    avatarUrl: row.image ?? null,
+    status: isBlocked(row) ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
+    createdAt: new Date(row.createdAt),
+  })
+
+  /** The filters of one status, or null when no row can have it. */
+  async function statusWhere(ctx: BetterAuthCtx, status: UserStatus): Promise<Where[] | null> {
+    if (status === 'inactive' && !inactive) return null
+    const blocked = await blockedIds(ctx)
+    if (status === 'blocked') {
+      return blocked.length > 0 ? [{ field: 'id', operator: 'in', value: blocked }] : null
+    }
+    // `inactive` and `active` both leave out whoever is blocked.
+    const where: Where[] =
+      blocked.length > 0 ? [{ field: 'id', operator: 'not_in', value: blocked }] : []
+    if (inactive) where.push({ field: inactive.field, value: status === 'inactive' })
+    return where
+  }
+
+  const count = (ctx: BetterAuthCtx, where?: Filter[]) =>
+    ctx.adapter.count({
+      model: 'user',
+      ...(where
+        ? { where: where.map((f) => ({ field: f.field, operator: f.operator, value: f.value })) }
+        : {}),
+    })
+
+  const directory: UserDirectoryPort<BetterAuthCtx> = {
+    async listUsers(ctx: BetterAuthCtx, query: UserDirectoryQuery) {
+      const search = query.search?.trim()
+      const where: Record<string, unknown>[] = []
+      if (search) {
+        const contains = {
+          operator: 'contains',
+          value: search,
+          mode: 'insensitive',
+          connector: 'OR',
+        }
+        where.push({ ...contains, field: 'email' }, { ...contains, field: 'name' })
+      }
+      if (query.status && query.status !== 'all') {
+        const filters = await statusWhere(ctx, query.status)
+        if (!filters) return { users: [], total: 0 }
+        where.push(...filters)
+      }
+      const filter = where.length > 0 ? { where: where as never } : {}
+      const [rows, total] = await Promise.all([
+        ctx.adapter.findMany<UserRow>({
+          model: 'user',
+          ...filter,
+          sortBy: { field: 'createdAt', direction: 'desc' },
+          limit: query.limit,
+          offset: query.offset ?? 0,
+        }),
+        ctx.adapter.count({ model: 'user', ...filter }),
+      ])
+      return { users: rows.map(toUser), total }
+    },
+
+    async findUsersByIds(ctx, ids) {
+      if (ids.length === 0) return []
+      const rows = await ctx.adapter.findMany<UserRow>({
+        model: 'user',
+        where: [{ field: 'id', operator: 'in', value: [...ids] }],
+        limit: ids.length,
+      })
+      return rows.map(toUser)
+    },
+
+    async countByStatus(ctx) {
+      const blocked = await blockedIds(ctx)
+      const [total, marked, markedAndBlocked] = await Promise.all([
+        count(ctx),
+        inactive ? count(ctx, [{ field: inactive.field, value: true }]) : 0,
+        inactive && blocked.length > 0
+          ? count(ctx, [
+              { field: inactive.field, value: true },
+              { field: 'id', operator: 'in', value: blocked },
+            ])
+          : 0,
+      ])
+      const idle = marked - markedAndBlocked
+      return {
+        total,
+        active: total - blocked.length - idle,
+        ...(inactive ? { inactive: idle } : {}),
+        ...(canBlock(ctx) ? { blocked: blocked.length } : {}),
+      }
+    },
+  }
+
+  if (options.allowStatusUpdate !== false) {
+    directory.setUserStatus = async (ctx, { userId, status, reason }) => {
+      if (!writable(ctx.options)) {
+        throw new KitError(
+          'BAD_REQUEST',
+          'STATUS_CHANGE_UNAVAILABLE',
+          'Changing a status needs the admin plugin or allowStatusUpdate: true',
+        )
+      }
+      const blockable = canBlock(ctx)
+      if ((status === 'blocked' && !blockable) || (status === 'inactive' && !inactive)) {
+        throw new KitError(
+          'BAD_REQUEST',
+          'STATUS_CHANGE_UNAVAILABLE',
+          `The user table cannot mark an account as ${status}`,
+        )
+      }
+      const update: Record<string, unknown> = {
+        ...(blockable
+          ? {
+              banned: status === 'blocked',
+              banReason: status === 'blocked' ? (reason ?? null) : null,
+              banExpires: null,
+            }
+          : {}),
+        ...(inactive ? { [inactive.field]: status === 'inactive' } : {}),
+      }
+      const changed = await ctx.adapter.updateMany({
+        model: 'user',
+        where: [{ field: 'id', value: userId }],
+        update,
+      })
+      if (changed === 0) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'User not found')
+      // Better Auth checks the ban when a session is created, so end the live ones.
+      if (status === 'blocked') {
+        await ctx.endpoint?.context.internalAdapter.deleteUserSessions(userId)
+      }
+    }
+  }
+
+  statusWritable.set(directory, writable)
+  return directory
+}
+
+export type PeopleOptions<Extra extends Record<string, unknown> = Record<string, unknown>> = Omit<
+  PeopleCoreOptions<BetterAuthCtx, Extra>,
+  'directory'
+> & {
+  /** Default: `betterAuthUserDirectory()`, the `user` table. */
+  directory?: UserDirectoryPort<BetterAuthCtx>
+  /** Renames the invitations model and its columns, Better Auth's `modelName` / `fields`. */
+  schema?: { peopleInvitation?: ModelSchemaOverride }
+  /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
+  isAdmin?: AdminCheck<BetterAuthCtx>
+  /** A policy chain that decides who is an admin. Not combinable with `isAdmin`. */
+  access?: AccessConfig
+  /** Roles that count as admin by default. Default: `['admin']`. */
+  adminRoles?: string[]
+  /** Who is calling, instead of the Better Auth session, as in `features()`. @experimental */
+  identity?: IdentityPort<BetterAuthCtx>
+}
+
+/**
+ * People as a Better Auth server plugin: the accounts, optional invitations and
+ * your own data on each person, for the admin panel.
+ *
+ *   betterAuth({
+ *     plugins: [admin(), people({ enrich: async (ctx, users) => plansFor(users) })],
+ *   })
+ */
+export const people = <Extra extends Record<string, unknown> = Record<string, unknown>>(
+  options: PeopleOptions<Extra> = {},
+) => {
+  if (options.access && options.isAdmin) {
+    throw new Error('people: pass either access or isAdmin, not both')
+  }
+  const host = options.identity ? withIdentity(betterAuthHost, options.identity) : betterAuthHost
+  const given = options.directory ?? betterAuthUserDirectory()
+  // A directory of the kit's may lose its status change in `init`, so take a copy.
+  const writable = statusWritable.get(given)
+  const directory = writable ? { ...given } : given
+  const definition = peopleDefinition<BetterAuthCtx, Extra>({ ...options, directory, host })
+  const { route, schemas, service } = definition
+  const invitationsEnabled = resolveInvitations(options.invitations).enabled
+
+  const run = betterAuthRouteRunner(
+    betterAuthRuntime({
+      ...(options.identity ? { identity: options.identity } : {}),
+      ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
+      ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+    }),
+  )
+
+  // Filled in `init`, when Better Auth hands over its context.
+  let provideContext!: (context: AuthContextArg) => void
+  const authContext = new Promise<AuthContextArg>((resolve) => {
+    provideContext = resolve
+  })
+
+  const invitationEndpoints = {
+    peopleInvitations: createAuthEndpoint(
+      '/people/invitations',
+      { method: 'GET', query: schemas.invitations },
+      (c) => run(c, route.peopleInvitations, c.query, (out) => c.json(out)),
+    ),
+    peopleInvite: createAuthEndpoint(
+      '/people/invitations/create',
+      { method: 'POST', body: schemas.invite },
+      (c) => run(c, route.peopleInvite, c.body, (out) => c.json(out)),
+    ),
+    peopleRevoke: createAuthEndpoint(
+      '/people/invitations/revoke',
+      { method: 'POST', body: schemas.revoke },
+      (c) => run(c, route.peopleRevoke, c.body, (out) => c.json(out)),
+    ),
+  }
+
+  return {
+    id: 'people' as const,
+    /** The host-neutral definition this plugin mounts. @experimental */
+    definition,
+    schema: betterAuthSchemaPort.emit(
+      buildModels({ invitations: invitationsEnabled }),
+      options.schema,
+    ),
+
+    init(context: AuthContextArg) {
+      if (writable && !writable(context.options)) delete directory.setUserStatus
+      provideContext(context)
+      if (!invitationsEnabled) return
+      return {
+        options: {
+          databaseHooks: {
+            user: {
+              create: {
+                async after(user: { email: string }, endpoint: unknown) {
+                  try {
+                    await service.userSignedUp(fromAuthContext(context, endpoint as never), user)
+                  } catch (error) {
+                    // Never fail a sign-up over an invitation's bookkeeping.
+                    context.logger.error('admin-kit: could not accept the invitation', error)
+                  }
+                },
+              },
+            },
+          },
+        },
+      }
+    },
+
+    /** Whether the email holds a pending invitation, for your own sign-up hook. */
+    async isInvited(email: string): Promise<boolean> {
+      return service.isInvited(fromAuthContext(await authContext, null), email)
+    },
+
+    // Each path is written out so the Better Auth client can type its method
+    // names; `assertEndpointsMatchRoutes` checks they match the definition.
+    endpoints: assertEndpointsMatchRoutes('people', definition.routes, {
+      peopleConfig: createAuthEndpoint('/people/config', { method: 'GET' }, (c) =>
+        run(c, route.peopleConfig, undefined, (out) => c.json(out)),
+      ),
+      peopleList: createAuthEndpoint('/people/list', { method: 'GET', query: schemas.list }, (c) =>
+        run(c, route.peopleList, c.query, (out) => c.json(out)),
+      ),
+      peopleSetStatus: createAuthEndpoint(
+        '/people/set-status',
+        { method: 'POST', body: schemas.setStatus },
+        (c) => run(c, route.peopleSetStatus, c.body, (out) => c.json(out)),
+      ),
+      peopleRunAction: createAuthEndpoint(
+        '/people/run-action',
+        { method: 'POST', body: schemas.runAction },
+        (c) => run(c, route.peopleRunAction, c.body, (out) => c.json(out)),
+      ),
+      ...((invitationsEnabled ? invitationEndpoints : {}) as typeof invitationEndpoints),
+    }),
+  }
+}
+
+export type PeoplePlugin = ReturnType<typeof people>

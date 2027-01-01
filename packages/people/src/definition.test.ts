@@ -1,0 +1,296 @@
+import type { DirectoryUser, HostUser, UserDirectoryPort } from '@admin-kit/core'
+import { executeRoute } from '@admin-kit/core'
+import { memoryCtx, memoryHost, type MemoryCtx } from '@admin-kit/core/testing'
+import { describe, expect, it, vi } from 'vitest'
+import { peopleDefinition, type PeopleDefinitionOptions } from './definition'
+
+const boss: HostUser = { id: 'boss', email: 'boss@example.com', role: 'admin' }
+
+const account = (id: string, extra: Partial<DirectoryUser> = {}): DirectoryUser => ({
+  id,
+  email: `${id}@example.com`,
+  name: id,
+  status: 'active',
+  createdAt: new Date('2026-01-01'),
+  ...extra,
+})
+
+function fakeDirectory(
+  users = [account('ada'), account('bob')],
+  extra: Partial<UserDirectoryPort<MemoryCtx>> = {},
+): UserDirectoryPort<MemoryCtx> {
+  return {
+    listUsers: vi.fn(async (_ctx, query) => {
+      const offset = query.offset ?? 0
+      return { users: users.slice(offset, offset + query.limit), total: users.length }
+    }),
+    ...extra,
+  }
+}
+
+function setup(options: Partial<PeopleDefinitionOptions<MemoryCtx>> = {}) {
+  const errors = vi.fn()
+  const host = memoryHost({ users: { boss } })
+  const definition = peopleDefinition<MemoryCtx>({
+    directory: fakeDirectory(),
+    ...options,
+    host: { ...host, logger: () => ({ error: errors, warn: vi.fn() }) },
+  })
+  const runtime = {
+    identity: host,
+    admin: ({ user }: { user: HostUser }) => user.role === 'admin',
+    request: (ctx: MemoryCtx) => ctx.request,
+    logger: () => ({ error: errors, warn: vi.fn() }),
+  }
+  const call = <T = any>(
+    id: keyof typeof definition.route,
+    input: unknown = {},
+    who: string | null = 'boss',
+  ): Promise<T> =>
+    executeRoute(
+      definition.route[id] as never,
+      runtime,
+      memoryCtx(who ? { 'x-user': who } : {}),
+      input,
+    ) as Promise<T>
+  return { definition, call, errors }
+}
+
+describe('peopleDefinition', () => {
+  it('asks for an admin on every route', async () => {
+    const { definition, call } = setup()
+    expect(definition.routes.map((route) => route.auth)).toEqual(Array(7).fill('admin'))
+    await expect(call('peopleList', {}, null)).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
+  })
+
+  it('declares no model and no invitation route when invitations are off', async () => {
+    const { definition, call } = setup({ invitations: false })
+    expect(definition.models).toEqual([])
+    expect(definition.routes.map((route) => route.id)).toEqual([
+      'peopleConfig',
+      'peopleList',
+      'peopleSetStatus',
+      'peopleRunAction',
+    ])
+    await expect(call('peopleConfig')).resolves.toMatchObject({
+      invitationsEnabled: false,
+      counts: { totalUsers: 2, totalInvitations: null, pendingInvitations: null },
+    })
+  })
+
+  it('owns only the invitation model, with a unique email', () => {
+    const [model, ...rest] = setup().definition.models
+    expect(rest).toEqual([])
+    expect(model?.key).toBe('peopleInvitation')
+    expect(model?.fields.email).toMatchObject({ unique: true, required: true })
+  })
+
+  it('enriches a whole page in one call', async () => {
+    const enrich = vi.fn(async () => new Map([['ada', { plan: 'pro' }]]))
+    const { call } = setup({ enrich })
+
+    const result = await call('peopleList')
+
+    expect(enrich).toHaveBeenCalledTimes(1)
+    expect(result.users.map((u: any) => u.meta)).toEqual([{ plan: 'pro' }, null])
+    expect(result).toMatchObject({ total: 2, enrichError: false })
+  })
+
+  it('accepts a record from enrich and does not read inherited keys', async () => {
+    const { call } = setup({
+      directory: fakeDirectory([account('toString'), account('ada')]),
+      enrich: async () => ({ ada: { plan: 'free' } }),
+    })
+    const result = await call('peopleList')
+    expect(result.users.map((u: any) => u.meta)).toEqual([null, { plan: 'free' }])
+  })
+
+  it('still lists the accounts when enrich fails', async () => {
+    const { call, errors } = setup({
+      enrich: async () => {
+        throw new Error('billing is down')
+      },
+    })
+
+    const result = await call('peopleList')
+
+    expect(result.enrichError).toBe(true)
+    expect(result.users).toHaveLength(2)
+    expect(result.users.every((u: any) => u.meta === null)).toBe(true)
+    expect(errors).toHaveBeenCalled()
+  })
+
+  it('refuses a status change the directory cannot do', async () => {
+    const { call } = setup()
+    await expect(
+      call('peopleSetStatus', { userId: 'ada', status: 'blocked' }),
+    ).rejects.toMatchObject({ code: 'STATUS_CHANGE_UNAVAILABLE' })
+  })
+
+  it('changes a status, runs the hook and reports its failure', async () => {
+    const setUserStatus = vi.fn(async () => {})
+    const onStatusChange = vi.fn(() => {
+      throw new Error('crm down')
+    })
+    const { call } = setup({
+      directory: fakeDirectory(undefined, { setUserStatus }),
+      hooks: { onStatusChange },
+    })
+
+    const result = await call('peopleSetStatus', {
+      userId: 'ada',
+      status: 'blocked',
+      reason: 'spam',
+    })
+
+    expect(setUserStatus).toHaveBeenCalledWith(expect.anything(), {
+      userId: 'ada',
+      status: 'blocked',
+      reason: 'spam',
+    })
+    expect(onStatusChange).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'ada', actor: boss }),
+      expect.anything(),
+    )
+    expect(result.hookError).toBe('crm down')
+  })
+
+  it('does not let an admin lock their own account out', async () => {
+    const setUserStatus = vi.fn(async () => {})
+    const { call } = setup({ directory: fakeDirectory(undefined, { setUserStatus }) })
+    await expect(
+      call('peopleSetStatus', { userId: 'boss', status: 'blocked' }),
+    ).rejects.toMatchObject({ code: 'CANNOT_BLOCK_SELF' })
+    expect(setUserStatus).not.toHaveBeenCalled()
+  })
+
+  it('runs a host action with the enriched person, scanning pages without findUsersByIds', async () => {
+    const users = Array.from({ length: 205 }, (_, i) => account(`u${i}`))
+    const handler = vi.fn()
+    const enrich = vi.fn(async () => ({ u204: { plan: 'pro' } }))
+    const { call } = setup({
+      directory: fakeDirectory(users),
+      enrich,
+      actions: [{ id: 'gift', label: 'Gift', bulk: true, handler }],
+    })
+
+    const result = await call('peopleRunAction', { actionId: 'gift', userIds: ['u204', 'ghost'] })
+
+    expect(result.results).toEqual([
+      { id: 'u204', ok: true },
+      { id: 'ghost', ok: false, error: 'User not found' },
+    ])
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'u204', meta: { plan: 'pro' } }),
+      expect.anything(),
+    )
+    expect(enrich).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses unknown actions, bulk runs of single actions and oversized batches', async () => {
+    const { call } = setup({
+      maxBatchSize: 2,
+      actions: [{ id: 'one', label: 'One', handler: vi.fn() }],
+    })
+    await expect(
+      call('peopleRunAction', { actionId: 'nope', userIds: ['ada'] }),
+    ).rejects.toMatchObject({ code: 'UNKNOWN_ACTION' })
+    await expect(
+      call('peopleRunAction', { actionId: 'one', userIds: ['ada', 'bob'] }),
+    ).rejects.toMatchObject({ code: 'ACTION_NOT_BULK' })
+    await expect(
+      call('peopleRunAction', { actionId: 'one', userIds: ['a', 'b', 'c'] }),
+    ).rejects.toMatchObject({ status: 'BAD_REQUEST' })
+  })
+
+  it('creates invitations, skipping what cannot be invited, and runs onInvite', async () => {
+    const onInvite = vi.fn()
+    const send = vi.fn(async () => ({ id: 'm1' }))
+    const { call } = setup({
+      email: { id: 'mem', send },
+      invitations: { signUpUrl: 'https://app.test/sign-up' },
+      hooks: {
+        onInvite: async (payload, ctx) => {
+          onInvite(payload)
+          await ctx.email!.send({ to: payload.invitation.email, subject: 'Join' })
+        },
+      },
+    })
+
+    const first = await call('peopleInvite', {
+      emails: [' New@Example.com ', 'new@example.com', 'nope', 'boss@example.com'],
+    })
+
+    expect(first.created.map((row: any) => row.email)).toEqual(['new@example.com'])
+    expect(first.skipped).toEqual([
+      { email: 'new@example.com', reason: 'duplicate' },
+      { email: 'nope', reason: 'invalid' },
+      { email: 'boss@example.com', reason: 'has-account' },
+    ])
+    expect(onInvite).toHaveBeenCalledWith(
+      expect.objectContaining({ signUpUrl: 'https://app.test/sign-up' }),
+    )
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: expect.stringContaining(':onInvite:') }),
+    )
+
+    const again = await call('peopleInvite', { emails: ['new@example.com'] })
+    expect(again.skipped).toEqual([{ email: 'new@example.com', reason: 'pending' }])
+  })
+
+  it('keeps the invitation when onInvite fails, and says so', async () => {
+    const { call } = setup({
+      hooks: {
+        onInvite: () => {
+          throw new Error('mail down')
+        },
+      },
+    })
+    const result = await call('peopleInvite', { emails: ['x@example.com'] })
+    expect(result.created).toHaveLength(1)
+    expect(result.hookFailures).toEqual([
+      { email: 'x@example.com', hook: 'onInvite', error: 'mail down' },
+    ])
+  })
+
+  it('revokes only pending invitations once, and can invite again', async () => {
+    const onRevoke = vi.fn()
+    const { call } = setup({ hooks: { onRevoke } })
+    const { created } = await call('peopleInvite', { emails: ['x@example.com'] })
+    const ids = [created[0].id]
+
+    expect((await call('peopleRevoke', { ids })).revoked).toHaveLength(1)
+    expect((await call('peopleRevoke', { ids })).revoked).toHaveLength(0)
+    expect(onRevoke).toHaveBeenCalledTimes(1)
+
+    const again = await call('peopleInvite', { emails: ['x@example.com'] })
+    expect(again.created).toHaveLength(1)
+    await expect(call('peopleInvitations', { status: 'pending' })).resolves.toMatchObject({
+      total: 1,
+      pending: 1,
+    })
+  })
+
+  it('expires, accepts and answers isInvited', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-01') })
+    try {
+      const { definition, call } = setup({ invitations: { expiresInDays: 1 } })
+      await call('peopleInvite', { emails: ['a@example.com', 'b@example.com'] })
+      await expect(definition.api.isInvited(memoryCtx(), 'A@example.com')).resolves.toBe(true)
+
+      await definition.triggers.userSignedUp(memoryCtx(), { email: 'A@Example.com' })
+      await expect(definition.api.isInvited(memoryCtx(), 'a@example.com')).resolves.toBe(false)
+
+      vi.setSystemTime(new Date('2026-03-03'))
+      await expect(definition.api.isInvited(memoryCtx(), 'b@example.com')).resolves.toBe(false)
+      const listed = await call('peopleInvitations')
+      expect(listed.pending).toBe(0)
+      expect(listed.invitations.map((row: any) => row.status).toSorted()).toEqual([
+        'accepted',
+        'expired',
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

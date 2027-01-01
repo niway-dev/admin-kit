@@ -30,6 +30,9 @@ function matches(row: Row, filter: Filter): boolean {
       return (filter.value as unknown[]).includes(value)
     case 'contains':
       return String(value ?? '').includes(String(filter.value))
+    case 'lt':
+      // Like SQL, a missing value is below nothing.
+      return value != null && (value as number) < (filter.value as number)
     default:
       throw new Error(`the memory host does not support the ${filter.operator} operator`)
   }

@@ -17,6 +17,8 @@ export default defineConfig({
     'src/early-access-definition.ts',
     'src/features.ts',
     'src/features-definition.ts',
+    'src/people.ts',
+    'src/people-definition.ts',
     'src/client.ts',
     'src/adapters-better-auth.ts',
     'src/adapters-cloudflare-access.ts',

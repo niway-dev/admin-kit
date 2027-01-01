@@ -126,6 +126,25 @@ export const earlyAccess = sqliteTable(
   ],
 )
 
+// The kit's people model, one row per invited address.
+export const peopleInvitation = sqliteTable(
+  'peopleInvitation',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull().unique(),
+    status: text('status').notNull().default('pending'),
+    invitedBy: text('invited_by'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('peopleInvitation_status_createdAt_idx').on(table.status, table.createdAt),
+    index('peopleInvitation_createdAt_idx').on(table.createdAt),
+  ],
+)
+
 // The kit's features models, as `auth generate` writes them for this host. A
 // key has a state row only once an admin touches it; `featureGrant` holds one
 // row per person and key, an admin grant or the person's own Labs opt-in.
