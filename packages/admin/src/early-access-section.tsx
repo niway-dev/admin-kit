@@ -51,6 +51,7 @@ const PAGE = 200
 /** The section loads every request, so a runaway list stops here (5,000 rows). */
 const MAX_PAGES = 25
 const ALL = 'all'
+const oneLine = { whiteSpace: 'nowrap' } as const
 const STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -484,14 +485,14 @@ export function EarlyAccessSection({
       header: t('earlyAccess.col.feature'),
       sortable: true,
       mono: true,
-      cell: (row) => row.feature,
+      cell: (row) => <span style={oneLine}>{row.feature}</span>,
     },
     {
       id: 'status',
       header: t('earlyAccess.col.status'),
       sortable: true,
       cell: (row) => (
-        <>
+        <span style={oneLine}>
           <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
             {statusLabel(row.status)}
           </Badge>
@@ -503,7 +504,7 @@ export function EarlyAccessSection({
               </Badge>
             </>
           ) : null}
-        </>
+        </span>
       ),
     },
     {
@@ -524,14 +525,14 @@ export function EarlyAccessSection({
       header: t('earlyAccess.col.requested'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.createdAt, locale) ?? dash}</span>,
     },
     {
       id: 'decidedAt',
       header: t('earlyAccess.col.decided'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.decidedAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.decidedAt, locale) ?? dash}</span>,
     },
   ]
 

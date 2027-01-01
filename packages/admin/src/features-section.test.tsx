@@ -184,6 +184,7 @@ describe('Features section', () => {
       expect(api.grant).toHaveBeenCalledWith({ key: 'new-editor', email: 'cy@example.com' }),
     )
 
+    expect(within(drawer).getByRole('list', { name: 'People with access' })).toBeTruthy()
     expect(within(drawer).getAllByRole('listitem')).toHaveLength(2)
     const adaRow = within(drawer)
       .getByText('ada@example.com')

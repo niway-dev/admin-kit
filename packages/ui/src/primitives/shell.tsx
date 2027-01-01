@@ -22,8 +22,17 @@ const shellStyles = stylex.create({
   },
   sidebar: {
     boxSizing: 'border-box',
-    display: { default: 'flex', '@media (max-width: 899px)': 'grid' },
-    flexDirection: 'column',
+    display: {
+      default: 'flex',
+      '@media (max-width: 899px)': 'grid',
+      '@media (max-width: 560px)': 'flex',
+    },
+    flexDirection: {
+      default: 'column',
+      '@media (max-width: 560px)': 'row',
+    },
+    flexWrap: { '@media (max-width: 560px)': 'wrap' },
+    justifyContent: { '@media (max-width: 560px)': 'space-between' },
     gridTemplateColumns: { '@media (max-width: 899px)': 'minmax(0, 1fr) auto' },
     gridTemplateAreas: { '@media (max-width: 899px)': '"brand foot" "nav nav"' },
     alignItems: { default: 'stretch', '@media (max-width: 899px)': 'center' },
@@ -104,6 +113,7 @@ const shellStyles = stylex.create({
     paddingInline: 6,
     minWidth: 0,
     gridArea: { '@media (max-width: 899px)': 'brand' },
+    order: { '@media (max-width: 560px)': 1 },
   },
   brandTile: {
     display: 'grid',
@@ -161,6 +171,7 @@ const shellStyles = stylex.create({
     maxWidth: '100%',
     gap: space.sm,
     gridArea: { '@media (max-width: 899px)': 'foot' },
+    order: { '@media (max-width: 560px)': 2 },
     paddingBlockStart: { default: 14, '@media (max-width: 899px)': 0 },
     paddingBlockEnd: 0,
     paddingInline: { default: space.sm, '@media (max-width: 899px)': 0 },

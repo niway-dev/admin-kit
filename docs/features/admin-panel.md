@@ -17,10 +17,9 @@ paths:
 
 An operator opens one full-screen panel with a section per add-on the backend has installed
 (waitlist, early access, features), followed by the host's own sections. The built-in sections
-render what the backend declares, in the black glass design: translucent surfaces over one drawn
-backdrop, Newsreader titles, Commissioner text, Geist Mono data and a monochrome accent. A host
-writes its sections with the table, form controls, dialogs and layout from `niway-admin-kit/ui`,
-so they look like the rest of the panel.
+render what the backend declares in the black glass design (translucent surfaces over one drawn
+backdrop, Newsreader titles, Commissioner text, Geist Mono data, a monochrome accent). Hosts write
+their sections with the table, form controls, dialogs and layout from `niway-admin-kit/ui`.
 
 ## How it works
 
@@ -69,7 +68,8 @@ so they look like the rest of the panel.
   Latin/Latin Extended, the `@fontsource-variable` packages change layout or licence, or
   `lucide-react` stops shipping an ES build `noExternal` can shake.
 - **Tests guard the font and icon decisions.** `exports.test.ts` fails on a remote or missing
-  `url()` in `admin.css`, a bare `Geist` family or any built JS import of `lucide-react`.
+  `url()` in `admin.css`, a bare `Geist`, `Newsreader` or `Commissioner` family, or any built JS
+  import of `lucide-react`.
   _Rejected:_ relying on review to catch a CDN font or a runtime icon import.
   _Reopen when:_ the CSS or font/icon pipeline changes.
 - **Built-in sections stay static; hosts may add sections after them.** Hosts need pages of their

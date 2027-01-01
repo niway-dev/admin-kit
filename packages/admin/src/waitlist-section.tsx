@@ -49,6 +49,7 @@ import {
 
 const PAGE_SIZE = 25
 const EXPORT_PAGE = 200
+const oneLine = { whiteSpace: 'nowrap' } as const
 /** Stops an export of a runaway list; 10,000 rows is far past what a waitlist export is for. */
 const EXPORT_MAX_PAGES = 50
 const ALL = 'all'
@@ -475,14 +476,14 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       header: t('waitlist.col.email'),
       sortable: true,
       mono: true,
-      cell: (row) => row.email || dash,
+      cell: (row) => <span style={oneLine}>{row.email || dash}</span>,
     },
     {
       id: 'status',
       header: t('waitlist.col.status'),
       sortable: true,
       cell: (row) => (
-        <>
+        <span style={oneLine}>
           <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
             {statusLabel(row.status)}
           </Badge>
@@ -494,7 +495,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
               </Badge>
             </>
           ) : null}
-        </>
+        </span>
       ),
     },
     {
@@ -503,7 +504,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       sortable: true,
       mono: true,
       muted: true,
-      cell: (row) => `#${row.position}`,
+      cell: (row) => <span style={oneLine}>{`#${row.position}`}</span>,
     },
     ...fields.map((field): DataTableColumn<Row> => ({
       id: field.name,
@@ -512,14 +513,18 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       // An empty number cell shows a dash, which is not set in the mono face.
       mono: (row) => field.type === 'number' && row[field.name] != null,
       muted: field.type === 'number',
-      cell: (row) => formatField(field, row[field.name] as CellValue, locale, labels) ?? dash,
+      cell: (row) => (
+        <span style={oneLine}>
+          {formatField(field, row[field.name] as CellValue, locale, labels) ?? dash}
+        </span>
+      ),
     })),
     {
       id: 'source',
       header: t('waitlist.col.source'),
       sortable: true,
       muted: true,
-      cell: (row) => row.source || dash,
+      cell: (row) => <span style={oneLine}>{row.source || dash}</span>,
     },
     {
       id: 'locale',
@@ -527,14 +532,14 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       sortable: true,
       mono: true,
       muted: true,
-      cell: (row) => (row.locale ? row.locale.toUpperCase() : dash),
+      cell: (row) => <span style={oneLine}>{row.locale ? row.locale.toUpperCase() : dash}</span>,
     },
     {
       id: 'createdAt',
       header: t('waitlist.col.createdAt'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.createdAt, locale) ?? dash}</span>,
     },
   ]
 

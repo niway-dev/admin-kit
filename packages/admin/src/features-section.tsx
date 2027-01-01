@@ -31,15 +31,24 @@ import {
   TableRow,
   TableSkeleton,
   Text,
+  Truncate,
   VisuallyHidden,
   useAdminKit,
   useToast,
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { formatShortDate } from './format'
+import { formatDate, formatShortDate } from './format'
 import { PeoplePicker } from './people-picker'
 
 export type FeaturesSectionProps = { api: FeaturesApi; config: FeaturesConfig }
+
+const oneLine = { whiteSpace: 'nowrap' } as const
+const keyCell = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 8,
+  maxWidth: '100%',
+} as const
 
 const MODES = ['on', 'off', 'targeted'] as const
 const PEOPLE_LIMIT = 100
@@ -141,13 +150,17 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
             {rows.map((row) => (
               <TableRow key={row.key}>
                 <TableCell mono>
-                  <Cluster gap="sm">
-                    {row.key}
+                  <span style={keyCell}>
+                    <Truncate maxWidth={200} title={row.key}>
+                      {row.key}
+                    </Truncate>
                     {row.labs ? <Badge tone="accent">{t('features.labs')}</Badge> : null}
-                  </Cluster>
+                  </span>
                 </TableCell>
                 <TableCell muted>
-                  {t(row.default ? 'features.default.on' : 'features.default.off')}
+                  <span style={oneLine}>
+                    {t(row.default ? 'features.default.on' : 'features.default.off')}
+                  </span>
                 </TableCell>
                 <TableCell>
                   <Select
@@ -336,9 +349,10 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
         ) : people.length === 0 ? (
           <Text muted>{t('features.people.empty')}</Text>
         ) : (
-          <div role="list">
+          <div role="list" aria-label={t('features.people.list')}>
             {people.map((person) => {
               const email = person.user?.email ?? person.userId
+              const fullDate = formatDate(person.createdAt, locale)
               return (
                 <ListRow
                   key={person.id}
@@ -363,7 +377,7 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
                     <Badge tone={person.source === 'granted' ? 'accent' : 'neutral'}>
                       {t(`features.source.${person.source}`)}
                     </Badge>
-                    <Text small muted>
+                    <Text small muted title={fullDate ?? undefined}>
                       {formatShortDate(person.createdAt, locale) ?? ''}
                     </Text>
                   </Cluster>

@@ -90,7 +90,6 @@ const styles = stylex.create({
     borderLeftStyle: 'solid',
     borderLeftColor: color.borderSubtle,
     verticalAlign: 'middle',
-    whiteSpace: 'nowrap',
   },
   // A `th` in the body carries the same row rule and height as its cells.
   rowHeader: { height: 54, paddingBlock: 0, borderTopWidth: 1 },
