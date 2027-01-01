@@ -298,8 +298,8 @@ export async function add(io: Io, addonId: string | undefined): Promise<number> 
     io.writeError(`Usage: admin-kit add <${ids.join(' | ')}>`)
     return 2
   }
-  if (!addon && !convexAddon) return usage(ADDON_IDS)
   const config = readConfig(io.cwd)
+  if (!addon && !convexAddon) return usage(config?.convex ? CONVEX_ADDON_IDS : ADDON_IDS)
   if (!config) {
     io.write(`No ${CONFIG_FILE} here. Run \`admin-kit init\` first.`)
     return 1

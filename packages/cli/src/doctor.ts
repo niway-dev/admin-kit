@@ -156,7 +156,11 @@ async function convexChecks(
         ),
   )
 
-  const http = readFirst([`${dir}/http.ts`, `${dir}/http.js`])
+  const http = readFirst([
+    ...(config.convex.httpFile ? [config.convex.httpFile] : []),
+    `${dir}/http.ts`,
+    `${dir}/http.js`,
+  ])
   const mounted =
     http !== null &&
     (callsFunction(http.source, 'mountConvexHttpRoutes') ||
@@ -175,7 +179,7 @@ async function convexChecks(
         : {
             status: 'warn',
             name,
-            detail: `${addon.definition.name}() is not mounted in ${dir}/http.ts; \`admin-kit add ${id}\` prints the wiring`,
+            detail: `${addon.definition.name}() is not mounted in ${http?.file ?? config.convex.httpFile ?? `${dir}/http.ts`}; \`admin-kit add ${id}\` prints the wiring`,
           },
     )
     if (url) {

@@ -285,7 +285,11 @@ export function useComponent(source: string, spec: { from: string; name: string 
 
   const imports = body.filter((node) => node.type === 'ImportDeclaration')
   const existing = imports
-    .filter((node) => String((node.source as Node).value).replace(/\.js$/, '') === spec.from)
+    .filter(
+      (node) =>
+        node.importKind !== 'type' &&
+        String((node.source as Node).value).replace(/\.js$/, '') === spec.from,
+    )
     .flatMap((node) => node.specifiers as Node[])
     .find((s) => s.type === 'ImportDefaultSpecifier')
   const name = existing ? ((existing.local as Node).name as string) : spec.name
