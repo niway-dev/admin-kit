@@ -40,8 +40,9 @@ and a light theme; the landing page is dark in both.
 - Every command and claim on the landing page exists in the docs or the CLI. Change both together.
 - The title, meta description and npm `description` say the same thing: change `index.md` and
   `packages/admin-kit/package.json` together. The npm one ships only with a `fix:` or `feat:`.
-- People is labelled experimental wherever it is introduced, and no copy says that installing it
-  sends mail or restricts sign-up.
+- People is labelled experimental wherever it is listed as a module or documented. The hero,
+  page title, descriptions and README openings describe user management without the label, so
+  they stay short. No copy says that installing People sends mail or restricts sign-up.
 - The panel on the landing page is a drawing with sample people, not the real component. It shows
   the planned look of the panel; `packages/admin` has not been restyled yet.
 - An element with `data-llms-skip` is left out of the `llms` text files.

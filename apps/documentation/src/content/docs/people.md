@@ -6,7 +6,7 @@ description: See the accounts your app already has in the admin panel, and invit
 Work with the accounts your app already has. Enable invitations when you need them.
 
 :::caution[Experimental]
-The names, options and responses of People may change in a minor release until 1.0.
+The names, options and responses of People may change in a minor release.
 :::
 
 People adds a section to the [admin panel](/admin-panel/) with your app's accounts. It keeps no
@@ -94,8 +94,8 @@ people({
 })
 ```
 
-Without `onInvite`, inviting only saves the invitation: send the sign-up link yourself, which the
-panel can copy. When the hook fails, the invitation is saved and the panel says it was not sent. An
+Without `onInvite`, inviting only saves the invitation: send the sign-up link yourself. The
+panel can copy it when `invitations.signUpUrl` is set. When the hook fails, the invitation is saved and the panel says it was not sent. An
 address with a pending invitation is skipped, so revoke it and invite it again to resend.
 
 When an account is created with an invited address, its invitation becomes `accepted`.
@@ -123,7 +123,7 @@ export const auth = betterAuth({
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== '/sign-up/email') return
-      if (!(await members.isInvited(ctx.body.email))) {
+      if (typeof ctx.body?.email !== 'string' || !(await members.isInvited(ctx.body.email))) {
         throw new APIError('FORBIDDEN', { message: 'Sign-up is by invitation' })
       }
     }),
