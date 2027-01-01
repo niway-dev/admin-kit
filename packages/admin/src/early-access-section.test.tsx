@@ -67,14 +67,14 @@ describe('early access section', () => {
     panel(fakeApi())
 
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy()
-    expect(screen.getByText('2 features · 1 people with access')).toBeTruthy()
+    expect(screen.getByText('2 features, 1 people with access')).toBeTruthy()
     // The sidebar badge is the pending count from `stats`.
     expect(within(screen.getByRole('navigation')).getByRole('button').textContent).toContain('2')
     expect(screen.getByRole('button', { name: /All features/ }).textContent).toContain(
-      '4 requests · 2 pending',
+      '4 requests, 2 pending',
     )
     expect(screen.getByRole('button', { name: /cloud-beta/ }).textContent).toContain(
-      '1 pending · 1 approved',
+      '1 pending, 1 approved',
     )
     expect(screen.getByRole('tab', { name: /Pending/ }).textContent).toContain('2')
     // A person without a name falls back to the email.
@@ -262,6 +262,7 @@ describe('early access section', () => {
 
     await userEvent.click(within(row).getByText('Grace Hopper'))
     const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('Hook failed')).toBeTruthy()
     expect(within(drawer).getByText('onApprove: invite failed')).toBeTruthy()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Retry hook' }))
 

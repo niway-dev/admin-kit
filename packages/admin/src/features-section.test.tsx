@@ -101,6 +101,8 @@ describe('Features section', () => {
     panel(fakeApi())
 
     const editor = await rowOf('new-editor')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Features' })).toBeTruthy()
+    expect(screen.getByText('Flags declared in your code. Changes apply right away.')).toBeTruthy()
     expect(within(editor).getByText('Labs')).toBeTruthy()
     expect(within(editor).getByText('2')).toBeTruthy()
     expect(within(editor).getByText('5')).toBeTruthy()
@@ -182,12 +184,18 @@ describe('Features section', () => {
       expect(api.grant).toHaveBeenCalledWith({ key: 'new-editor', email: 'cy@example.com' }),
     )
 
-    const adaRow = within(drawer).getByText('ada@example.com').closest('tr')!
-    await userEvent.click(within(adaRow).getByRole('button', { name: 'Revoke' }))
+    expect(within(drawer).getByRole('list', { name: 'People with access' })).toBeTruthy()
+    expect(within(drawer).getAllByRole('listitem')).toHaveLength(2)
+    const adaRow = within(drawer)
+      .getByText('ada@example.com')
+      .closest<HTMLElement>('[role="listitem"]')!
+    await userEvent.click(within(adaRow).getByRole('button', { name: 'Revoke ada@example.com' }))
     await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('new-editor', 'u1'))
     // an opt-in is the person's own choice: no revoke button on that row
-    const bobRow = within(drawer).getByText('bob@example.com').closest('tr')!
-    expect(within(bobRow).queryByRole('button', { name: 'Revoke' })).toBeNull()
+    const bobRow = within(drawer)
+      .getByText('bob@example.com')
+      .closest<HTMLElement>('[role="listitem"]')!
+    expect(within(bobRow).queryByRole('button', { name: /Revoke/ })).toBeNull()
   })
 
   it('rejects an invalid email before calling the backend', async () => {
@@ -218,8 +226,7 @@ describe('Features section', () => {
       await within(drawer).findByText('ada@example.com')
       return drawer
     }
-    const search = (drawer: HTMLElement) =>
-      within(drawer).getByLabelText('Search people by name or email')
+    const search = (drawer: HTMLElement) => within(drawer).getByLabelText('Add a person')
 
     it('grants to the person picked from the results', async () => {
       const api = searchable()

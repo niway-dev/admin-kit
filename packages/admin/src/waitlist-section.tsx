@@ -5,10 +5,12 @@ import {
   Card,
   ConfirmDialog,
   ButtonRow,
+  Cluster,
   DataTable,
   Drawer,
   DrawerBody,
   EmptyState,
+  ErrorText,
   FieldRow,
   FilterBar,
   FilterField,
@@ -47,6 +49,7 @@ import {
 
 const PAGE_SIZE = 25
 const EXPORT_PAGE = 200
+const oneLine = { whiteSpace: 'nowrap' } as const
 /** Stops an export of a runaway list; 10,000 rows is far past what a waitlist export is for. */
 const EXPORT_MAX_PAGES = 50
 const ALL = 'all'
@@ -473,14 +476,14 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       header: t('waitlist.col.email'),
       sortable: true,
       mono: true,
-      cell: (row) => row.email || dash,
+      cell: (row) => <span style={oneLine}>{row.email || dash}</span>,
     },
     {
       id: 'status',
       header: t('waitlist.col.status'),
       sortable: true,
       cell: (row) => (
-        <>
+        <span style={oneLine}>
           <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
             {statusLabel(row.status)}
           </Badge>
@@ -492,7 +495,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
               </Badge>
             </>
           ) : null}
-        </>
+        </span>
       ),
     },
     {
@@ -501,7 +504,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       sortable: true,
       mono: true,
       muted: true,
-      cell: (row) => `#${row.position}`,
+      cell: (row) => <span style={oneLine}>{`#${row.position}`}</span>,
     },
     ...fields.map((field): DataTableColumn<Row> => ({
       id: field.name,
@@ -510,14 +513,18 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       // An empty number cell shows a dash, which is not set in the mono face.
       mono: (row) => field.type === 'number' && row[field.name] != null,
       muted: field.type === 'number',
-      cell: (row) => formatField(field, row[field.name] as CellValue, locale, labels) ?? dash,
+      cell: (row) => (
+        <span style={oneLine}>
+          {formatField(field, row[field.name] as CellValue, locale, labels) ?? dash}
+        </span>
+      ),
     })),
     {
       id: 'source',
       header: t('waitlist.col.source'),
       sortable: true,
       muted: true,
-      cell: (row) => row.source || dash,
+      cell: (row) => <span style={oneLine}>{row.source || dash}</span>,
     },
     {
       id: 'locale',
@@ -525,14 +532,14 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       sortable: true,
       mono: true,
       muted: true,
-      cell: (row) => (row.locale ? row.locale.toUpperCase() : dash),
+      cell: (row) => <span style={oneLine}>{row.locale ? row.locale.toUpperCase() : dash}</span>,
     },
     {
       id: 'createdAt',
       header: t('waitlist.col.createdAt'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.createdAt, locale) ?? dash}</span>,
     },
   ]
 
@@ -659,7 +666,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
           </TileRow>
 
           <FilterBar>
-            <FilterField width={280}>
+            <FilterField width={270}>
               <Input
                 size="sm"
                 type="search"
@@ -673,7 +680,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 }}
               />
             </FilterField>
-            <FilterField width={156}>
+            <FilterField width={164}>
               <Select
                 size="sm"
                 aria-label={t('waitlist.filter.source')}
@@ -682,7 +689,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 onValueChange={(value) => changeFilter(() => setSource(value))}
               />
             </FilterField>
-            <FilterField width={148}>
+            <FilterField width={176}>
               <Select
                 size="sm"
                 aria-label={t('waitlist.filter.locale')}
@@ -799,11 +806,16 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       >
         {detail ? (
           <DrawerBody>
-            <div>
+            <Cluster gap="sm">
               <Badge dot tone={STATUS_TONE[detail.status] ?? 'neutral'}>
                 {statusLabel(detail.status)}
               </Badge>
-            </div>
+              {detail.lastHookStatus === 'failed' ? (
+                <Badge tone="danger" icon="triangle-alert">
+                  {t('common.hookFailed')}
+                </Badge>
+              ) : null}
+            </Cluster>
             <div>
               <FieldRow mono label={t('waitlist.field.email')}>
                 {detail.email}
@@ -817,8 +829,8 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 </FieldRow>
               ))}
               <FieldRow label={t('waitlist.field.source')}>{detail.source ?? dash}</FieldRow>
-              <FieldRow label={t('waitlist.field.locale')}>
-                {detail.locale ? languageName(detail.locale, locale) : dash}
+              <FieldRow mono label={t('waitlist.field.locale')}>
+                {detail.locale ? detail.locale.toUpperCase() : dash}
               </FieldRow>
               <FieldRow label={t('waitlist.field.createdAt')}>
                 {formatDate(detail.createdAt, locale) ?? dash}
@@ -828,9 +840,13 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
               </FieldRow>
               {detail.lastHookName ? (
                 <FieldRow label={t('common.lastHook')}>
-                  {detail.lastHookStatus === 'failed'
-                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
-                    : detail.lastHookName}
+                  {detail.lastHookStatus === 'failed' ? (
+                    <ErrorText>
+                      {`${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`}
+                    </ErrorText>
+                  ) : (
+                    detail.lastHookName
+                  )}
                 </FieldRow>
               ) : null}
             </div>

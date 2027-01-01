@@ -93,7 +93,10 @@ const styles = stylex.create({
   markDanger: { backgroundColor: color.dangerQuiet, color: color.dangerText },
   header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   drawerHeader: { padding: 0, marginBlockEnd: 20 },
-  titles: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
+  modalHeader: { position: 'relative' },
+  modalClose: { position: 'absolute', top: 0, insetInlineEnd: 0 },
+  modalTitle: { paddingInlineEnd: 42 },
+  titles: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flexGrow: 1 },
   title: {
     margin: 0,
     fontFamily: font.display,
@@ -197,16 +200,18 @@ function Surface({
               <Icon name={icon} size={20} />
             </div>
           ) : null}
-          <div {...stylex.props(styles.header, drawer && styles.drawerHeader)}>
+          <div {...stylex.props(styles.header, drawer ? styles.drawerHeader : styles.modalHeader)}>
             <div {...stylex.props(styles.titles)}>
-              <BaseDialog.Title {...stylex.props(styles.title)}>{title}</BaseDialog.Title>
+              <BaseDialog.Title {...stylex.props(styles.title, !drawer && styles.modalTitle)}>
+                {title}
+              </BaseDialog.Title>
               {description ? (
                 <BaseDialog.Description {...stylex.props(styles.description)}>
                   {description}
                 </BaseDialog.Description>
               ) : null}
             </div>
-            {close}
+            {drawer ? close : <div {...stylex.props(styles.modalClose)}>{close}</div>}
           </div>
           {children ? (
             <div {...stylex.props(drawer ? styles.drawerBody : styles.body)}>{children}</div>

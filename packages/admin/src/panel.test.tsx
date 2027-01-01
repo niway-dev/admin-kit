@@ -91,9 +91,7 @@ describe('AdminPanel', () => {
     expect(screen.getByRole('columnheader', { name: /Seats/ })).toBeTruthy()
     expect(screen.getByText('Acme')).toBeTruthy()
     expect(screen.getByText('12')).toBeTruthy()
-    expect(
-      screen.getByText('3 people · 3 joined this week'.replace('3 joined', '0 joined')),
-    ).toBeTruthy()
+    expect(screen.getByText('3 people, 0 joined this week')).toBeTruthy()
     // Each row gets every declared action as a labelled icon button.
     expect(screen.getAllByRole('button', { name: 'Log contact' })).toHaveLength(3)
     expect(screen.getAllByRole('button', { name: 'Send once' })).toHaveLength(3)
@@ -372,6 +370,7 @@ describe('AdminPanel', () => {
 
     await userEvent.click(cell)
     const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('Hook failed')).toBeTruthy()
     expect(within(drawer).getByText('onApprove: mail down')).toBeTruthy()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Retry hook' }))
 
@@ -386,7 +385,7 @@ describe('AdminPanel', () => {
     await userEvent.click(cell)
 
     const drawer = await screen.findByRole('dialog')
-    expect(within(drawer).getByText('Position #1 · joined Oct 1')).toBeTruthy()
+    expect(within(drawer).getByText('Position #1, joined Oct 1')).toBeTruthy()
     expect(within(drawer).getByText('Acme')).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: 'Approve' })).toBeTruthy()
   })

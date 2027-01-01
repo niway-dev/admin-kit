@@ -10,11 +10,13 @@ import {
   ButtonRow,
   Card,
   ConfirmDialog,
+  Cluster,
   DataTable,
   Dialog,
   Drawer,
   DrawerBody,
   EmptyState,
+  ErrorText,
   FieldRow,
   FilterBar,
   FilterField,
@@ -49,6 +51,7 @@ const PAGE = 200
 /** The section loads every request, so a runaway list stops here (5,000 rows). */
 const MAX_PAGES = 25
 const ALL = 'all'
+const oneLine = { whiteSpace: 'nowrap' } as const
 const STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -482,14 +485,14 @@ export function EarlyAccessSection({
       header: t('earlyAccess.col.feature'),
       sortable: true,
       mono: true,
-      cell: (row) => row.feature,
+      cell: (row) => <span style={oneLine}>{row.feature}</span>,
     },
     {
       id: 'status',
       header: t('earlyAccess.col.status'),
       sortable: true,
       cell: (row) => (
-        <>
+        <span style={oneLine}>
           <Badge dot tone={STATUS_TONE[row.status] ?? 'neutral'}>
             {statusLabel(row.status)}
           </Badge>
@@ -501,7 +504,7 @@ export function EarlyAccessSection({
               </Badge>
             </>
           ) : null}
-        </>
+        </span>
       ),
     },
     {
@@ -522,14 +525,14 @@ export function EarlyAccessSection({
       header: t('earlyAccess.col.requested'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.createdAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.createdAt, locale) ?? dash}</span>,
     },
     {
       id: 'decidedAt',
       header: t('earlyAccess.col.decided'),
       sortable: true,
       muted: true,
-      cell: (row) => formatShortDate(row.decidedAt, locale) ?? dash,
+      cell: (row) => <span style={oneLine}>{formatShortDate(row.decidedAt, locale) ?? dash}</span>,
     },
   ]
 
@@ -623,7 +626,7 @@ export function EarlyAccessSection({
               aria-label={t('earlyAccess.col.status')}
             />
             <FilterSpacer />
-            <FilterField width={260}>
+            <FilterField width={290}>
               <Input
                 size="sm"
                 type="search"
@@ -737,11 +740,16 @@ export function EarlyAccessSection({
       >
         {detail ? (
           <DrawerBody>
-            <div>
+            <Cluster gap="sm">
               <Badge dot tone={STATUS_TONE[detail.status] ?? 'neutral'}>
                 {statusLabel(detail.status)}
               </Badge>
-            </div>
+              {detail.lastHookStatus === 'failed' ? (
+                <Badge tone="danger" icon="triangle-alert">
+                  {t('common.hookFailed')}
+                </Badge>
+              ) : null}
+            </Cluster>
             <div>
               <FieldRow mono label={t('earlyAccess.field.email')}>
                 {emailOf(detail)}
@@ -766,9 +774,13 @@ export function EarlyAccessSection({
               </FieldRow>
               {detail.lastHookName ? (
                 <FieldRow label={t('common.lastHook')}>
-                  {detail.lastHookStatus === 'failed'
-                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
-                    : detail.lastHookName}
+                  {detail.lastHookStatus === 'failed' ? (
+                    <ErrorText>
+                      {`${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`}
+                    </ErrorText>
+                  ) : (
+                    detail.lastHookName
+                  )}
                 </FieldRow>
               ) : null}
             </div>

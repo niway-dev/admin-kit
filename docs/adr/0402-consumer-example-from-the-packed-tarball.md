@@ -10,8 +10,8 @@
   (which does not list `examples/*`)
 
 > Numbering note: ADRs created by the retroactive specs for NIW2-300, NIW2-301 and NIW2-306 start
-> at 0401 because other agents are creating ADRs on sibling branches in parallel. ADR-0401 is on the
-> NIW2-300 branch, one step below this one in the stack.
+> at 0401 because other agents were creating ADRs on sibling branches in parallel. ADR-0401 was
+> later folded into the [admin panel feature doc](../features/admin-panel.md#decisions).
 
 ## Context
 

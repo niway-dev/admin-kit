@@ -70,7 +70,7 @@ const TONE: Record<Invite['status'], BadgeTone> = {
 }
 
 const day = (time: number) =>
-  new Date(time).toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' })
+  new Date(time).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 /** What a backend would do: filter, sort, then cut one page. */
 function query(all: Invite[], search: string, sort: Sort, offset: number) {
@@ -132,7 +132,7 @@ export function InvitesSection() {
     <PanelContent>
       <SectionHeader
         title="Invites"
-        meta="A section of the playground's own, with fake data"
+        meta="A section of the host app, built with niway-admin-kit/ui"
         actions={
           <Button variant="primary" iconLeft="plus" onClick={() => setWriting(true)}>
             New invite
@@ -140,7 +140,7 @@ export function InvitesSection() {
         }
       />
       <FilterBar>
-        <FilterField width={280}>
+        <FilterField width={270}>
           <Input
             aria-label="Search by email"
             placeholder="Search by email"
@@ -153,7 +153,7 @@ export function InvitesSection() {
           />
         </FilterField>
         <FilterSpacer />
-        <FilterField width={160}>
+        <FilterField width={190}>
           <Select
             aria-label="Show"
             value={view}
@@ -272,7 +272,7 @@ export function InvitesSection() {
         icon="mail"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setWriting(false)}>
+            <Button variant="secondary" onClick={() => setWriting(false)}>
               Cancel
             </Button>
             <Button variant="primary" type="submit" form="new-invite">
@@ -289,7 +289,13 @@ export function InvitesSection() {
           }}
         >
           <FormField label="Email">
-            <Input type="email" required value={email} onValueChange={setEmail} />
+            <Input
+              type="email"
+              required
+              placeholder="name@company.com"
+              value={email}
+              onValueChange={setEmail}
+            />
           </FormField>
           <FormField label="Note" hint="Optional, added to the message">
             <Textarea />

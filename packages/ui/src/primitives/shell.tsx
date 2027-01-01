@@ -22,8 +22,17 @@ const shellStyles = stylex.create({
   },
   sidebar: {
     boxSizing: 'border-box',
-    display: { default: 'flex', '@media (max-width: 899px)': 'grid' },
-    flexDirection: 'column',
+    display: {
+      default: 'flex',
+      '@media (max-width: 899px)': 'grid',
+      '@media (max-width: 560px)': 'flex',
+    },
+    flexDirection: {
+      default: 'column',
+      '@media (max-width: 560px)': 'row',
+    },
+    flexWrap: { '@media (max-width: 560px)': 'wrap' },
+    justifyContent: { '@media (max-width: 560px)': 'space-between' },
     gridTemplateColumns: { '@media (max-width: 899px)': 'minmax(0, 1fr) auto' },
     gridTemplateAreas: { '@media (max-width: 899px)': '"brand foot" "nav nav"' },
     alignItems: { default: 'stretch', '@media (max-width: 899px)': 'center' },
@@ -104,6 +113,7 @@ const shellStyles = stylex.create({
     paddingInline: 6,
     minWidth: 0,
     gridArea: { '@media (max-width: 899px)': 'brand' },
+    order: { '@media (max-width: 560px)': 1 },
   },
   brandTile: {
     display: 'grid',
@@ -161,6 +171,7 @@ const shellStyles = stylex.create({
     maxWidth: '100%',
     gap: space.sm,
     gridArea: { '@media (max-width: 899px)': 'foot' },
+    order: { '@media (max-width: 560px)': 2 },
     paddingBlockStart: { default: 14, '@media (max-width: 899px)': 0 },
     paddingBlockEnd: 0,
     paddingInline: { default: space.sm, '@media (max-width: 899px)': 0 },
@@ -235,6 +246,33 @@ const shellStyles = stylex.create({
     fontFamily: font.mono,
     fontSize: typeScale.captionSize,
     fontVariantNumeric: 'tabular-nums',
+  },
+
+  listRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: 10,
+    paddingBlock: 12,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: color.borderSubtle,
+  },
+  listRowMain: {
+    display: 'grid',
+    gap: space.s3,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+  },
+  errorText: {
+    color: color.dangerText,
+    fontFamily: font.mono,
+    fontSize: typeScale.microSize,
+    fontVariantNumeric: 'tabular-nums',
+    overflowWrap: 'anywhere',
   },
 
   screen: {
@@ -765,6 +803,24 @@ export function RowActions({ children }: { children: ReactNode }) {
  */
 export function DrawerBody({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.drawerBody)}>{children}</div>
+}
+
+/**
+ * One row of a drawer's list: content on the left, an action on the right.
+ * Render several inside an element with `role="list"`.
+ */
+export function ListRow({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div role="listitem" {...stylex.props(shellStyles.listRow)}>
+      <div {...stylex.props(shellStyles.listRowMain)}>{children}</div>
+      {action}
+    </div>
+  )
+}
+
+/** Monospace data in the danger tone, such as a failed hook's error. */
+export function ErrorText({ children }: { children: ReactNode }) {
+  return <span {...stylex.props(shellStyles.errorText)}>{children}</span>
 }
 
 /**

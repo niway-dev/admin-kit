@@ -143,6 +143,8 @@ const styles = stylex.create({
     gap: 3,
     minWidth: 0,
     gridArea: { '@media (max-width: 899px)': 'nav' },
+    order: { '@media (max-width: 560px)': 3 },
+    flexBasis: { '@media (max-width: 560px)': '100%' },
   },
   navTitle: {
     margin: 0,
