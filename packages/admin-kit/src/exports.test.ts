@@ -463,16 +463,31 @@ describe('public distribution', () => {
 })
 
 describe('workspace packages', () => {
-  it('keeps every workspace package except the published ones private', () => {
-    const published = new Set([pkg.name, 'niway-admin-kit-convex'])
-    for (const parent of ['packages', 'apps']) {
-      for (const name of readdirSync(join(repoRoot, parent))) {
-        const file = join(repoRoot, parent, name, 'package.json')
-        if (!existsSync(file)) continue
-        const json = JSON.parse(readFileSync(file, 'utf8')) as { name: string; private?: boolean }
-        if (published.has(json.name)) continue
-        expect(json.private, json.name).toBe(true)
-      }
+  const manifests = ['packages', 'apps'].flatMap((parent) =>
+    readdirSync(join(repoRoot, parent))
+      .map((name) => join(repoRoot, parent, name, 'package.json'))
+      .filter((file) => existsSync(file))
+      .map(
+        (file) =>
+          JSON.parse(readFileSync(file, 'utf8')) as {
+            name: string
+            private?: boolean
+            publishConfig?: Record<string, unknown>
+          },
+      ),
+  )
+  const published = manifests.filter((manifest) => manifest.private !== true)
+
+  it('keeps every workspace package except the two published ones private', () => {
+    expect(published.map((manifest) => manifest.name).toSorted()).toEqual([
+      'niway-admin-kit',
+      'niway-admin-kit-convex',
+    ])
+  })
+
+  it('publishes both to public npm with provenance', () => {
+    for (const manifest of published) {
+      expect(manifest.publishConfig, manifest.name).toEqual({ access: 'public', provenance: true })
     }
   })
 })

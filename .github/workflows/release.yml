@@ -1,20 +1,26 @@
 name: Publish to npm 📦
 
-# Tier: release (tag). Publishes niway-admin-kit to PUBLIC npm with provenance
-# (docs/features/licensing-and-distribution.md: the kit is public, Apache-2.0).
+# Tier: release (tag). Publishes niway-admin-kit and niway-admin-kit-convex to
+# PUBLIC npm with provenance (docs/features/licensing-and-distribution.md: the
+# kit is public, Apache-2.0). Both share one version and one `v*` tag.
 #
 # Trigger: the tag cut by release-please.yml. The tag ref is checked out, so
 # what ships is exactly the released commit. A version cannot be republished.
 #
 # Shape (ADR 0201): `verify` (read-only, runs the repository code) checks who
-# pushed the tag, builds the package and packs it with `bun pm pack`, which
-# resolves the `catalog:` ranges that `npm pack` would leave in the published
-# manifest. `publish` (OIDC only, runs NO repository code) ships that
-# very tarball. `record` appends the tarball's checksum to the GitHub Release.
+# pushed the tag, builds the packages and packs each into its own directory with
+# `bun pm pack`, which resolves the `catalog:` and `workspace:` ranges that
+# `npm pack` would leave in the published manifest. `publish` (OIDC only, runs
+# NO repository code) ships those very tarballs, niway-admin-kit first because
+# niway-admin-kit-convex depends on it. `record` appends both checksums to the
+# GitHub Release.
+#
+# A version cannot be republished, so if the second publish fails, re-running
+# `publish` stops at the first. Fix the cause and release the next patch.
 #
 # Authentication: npm trusted publishing. The `publish` job proves with a
 # GitHub OIDC token that it is this workflow in the `release` environment, and
-# npm accepts it for `niway-admin-kit`. No npm token is stored anywhere. It
+# npm accepts it for both packages. No npm token is stored anywhere. It
 # needs npm 11.5.1 or later, hence Node 24, and the `id-token: write`
 # permission, which only the `publish` job holds. The same token signs the
 # provenance statement npm shows on the package page.
@@ -23,12 +29,13 @@ name: Publish to npm 📦
 #   1. Repository variable RELEASE_ACTOR = the release App's bot login, e.g.
 #      `niway-release[bot]` (ADR 0202). `verify` prints `github.actor` on
 #      every run, so a mismatch on the first release names the right value.
-#   2. npm needs the package to exist before it trusts a publisher, so the
-#      owner publishes once by hand, with 2FA (a placeholder version is fine).
-#   3. npmjs.com > `niway-admin-kit` > Settings > Trusted publisher: GitHub
-#      Actions, organization `niway-dev`, repository `admin-kit`, workflow
-#      `release.yml`, environment `release`. Then, under Publishing access,
-#      require 2FA and disallow tokens: only this workflow can publish.
+#   2. npm needs a package to exist before it trusts a publisher, so the
+#      owner publishes each one once by hand, with 2FA (a placeholder version
+#      is fine): `niway-admin-kit` and `niway-admin-kit-convex`.
+#   3. npmjs.com > each of those two packages > Settings > Trusted publisher:
+#      GitHub Actions, organization `niway-dev`, repository `admin-kit`,
+#      workflow `release.yml`, environment `release`. Then, under Publishing
+#      access, require 2FA and disallow tokens: only this workflow can publish.
 #   4. Settings > Environments > `release`: restrict "Deployment branches and
 #      tags" to `v*`; on a plan that allows it, add Required reviewers.
 #   5. Settings > Rules > Rulesets: a TAG ruleset on `v*` that restricts
@@ -50,8 +57,10 @@ jobs:
     permissions:
       contents: read
     outputs:
-      tarball: ${{ steps.pack.outputs.tarball }}
-      sha512: ${{ steps.pack.outputs.sha512 }}
+      admin_kit_tarball: ${{ steps.pack.outputs.admin_kit_tarball }}
+      admin_kit_sha512: ${{ steps.pack.outputs.admin_kit_sha512 }}
+      convex_tarball: ${{ steps.pack.outputs.convex_tarball }}
+      convex_sha512: ${{ steps.pack.outputs.convex_sha512 }}
     steps:
       # Before checkout: a tag pushed by anyone but the release automation
       # never gets as far as running repository code.
@@ -91,46 +100,62 @@ jobs:
       - name: Verify
         run: bun run verify
 
-      - name: Check the tag matches the package version
+      - name: Check the tag matches the package versions
         run: |
           set -euo pipefail
-          VERSION="$(node -p "require('./packages/admin-kit/package.json').version")"
-          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match packages/admin-kit version ${VERSION}. release-please extra-files did not run."
-            exit 1
-          fi
+          for PACKAGE in admin-kit convex; do
+            VERSION="$(node -p "require('./packages/${PACKAGE}/package.json').version")"
+            if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match packages/${PACKAGE} version ${VERSION}. release-please extra-files did not run."
+              exit 1
+            fi
+          done
 
       # `bun pm pack` resolves `catalog:` and `workspace:` ranges; `npm pack`
-      # does not and would publish an uninstallable manifest.
-      - name: Pack the tarball
+      # does not and would publish an uninstallable manifest. One directory per
+      # package: `niway-admin-kit-*.tgz` also matches the Convex tarball.
+      - name: Pack the tarballs
         id: pack
-        working-directory: packages/admin-kit
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tarball"
-          bun pm pack --destination "$RUNNER_TEMP/tarball"
-          TARBALL="$(ls "$RUNNER_TEMP"/tarball/*.tgz)"
-          if tar -xzOf "$TARBALL" package/package.json | grep -Eq '"(catalog|workspace):'; then
-            echo "::error::The packed manifest still contains a catalog: or workspace: range."
+          pack() {
+            local package="$1" output="$2" destination="$RUNNER_TEMP/tarball/$1" tarball sha512
+            mkdir -p "$destination"
+            (cd "packages/${package}" && bun pm pack --destination "$destination")
+            tarball="$(ls "$destination"/*.tgz)"
+            if tar -xzOf "$tarball" package/package.json | grep -Eq '"(catalog|workspace):'; then
+              echo "::error::The packed packages/${package} manifest still contains a catalog: or workspace: range."
+              exit 1
+            fi
+            tar -tzf "$tarball"
+            sha512="$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+            echo "sha512 ${sha512}"
+            echo "${output}_tarball=$(basename "$tarball")" >> "$GITHUB_OUTPUT"
+            echo "${output}_sha512=${sha512}" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Tarball"
+              echo
+              echo "- \`$(basename "$tarball")\`"
+              echo "- sha512 \`${sha512}\` (npm shows it as \`dist.integrity\` = \`sha512-${sha512}\`)"
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+          pack admin-kit admin_kit
+          pack convex convex
+
+          # The Convex component ships against the kit released with it. A stale
+          # range would install an older kit without any error.
+          RANGE="\"niway-admin-kit\": \"^${GITHUB_REF_NAME#v}\""
+          if ! tar -xzOf "$RUNNER_TEMP"/tarball/convex/*.tgz package/package.json | grep -F "$RANGE"; then
+            echo "::error::niway-admin-kit-convex does not depend on niway-admin-kit ^${GITHUB_REF_NAME#v}."
             exit 1
           fi
-          tar -tzf "$TARBALL"
-          SHA512="$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
-          echo "sha512 ${SHA512}"
-          echo "tarball=$(basename "$TARBALL")" >> "$GITHUB_OUTPUT"
-          echo "sha512=${SHA512}" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Tarball"
-            echo
-            echo "- \`$(basename "$TARBALL")\`"
-            echo "- sha512 \`${SHA512}\` (npm shows it as \`dist.integrity\` = \`sha512-${SHA512}\`)"
-          } >> "$GITHUB_STEP_SUMMARY"
 
-      # What `publish` ships is this exact tarball, not a rebuild.
+      # What `publish` ships is these exact tarballs, not a rebuild.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: admin-kit-tarball
-          path: ${{ runner.temp }}/tarball/*.tgz
+          name: admin-kit-tarballs
+          path: ${{ runner.temp }}/tarball
           if-no-files-found: error
           retention-days: 1
 
@@ -147,7 +172,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: admin-kit-tarball
+          name: admin-kit-tarballs
           path: tarball
 
       # npm publishes. No checkout and no install: no repository or dependency
@@ -157,15 +182,22 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Show what ships
-        run: tar -tzf ./tarball/*.tgz
+      - name: Show what ships in niway-admin-kit
+        run: tar -tzf ./tarball/admin-kit/*.tgz
+
+      - name: Show what ships in niway-admin-kit-convex
+        run: tar -tzf ./tarball/convex/*.tgz
 
       # Leading `./` is required: without it npm parses `tarball/<file>.tgz` as
       # a GitHub `owner/repo` shorthand and tries to git-clone it.
-      - name: Publish with provenance
-        run: npm publish ./tarball/*.tgz --provenance --access public
+      - name: Publish niway-admin-kit with provenance
+        run: npm publish ./tarball/admin-kit/*.tgz --provenance --access public
 
-  # Appends the checksum to the release notes, so a reader can compare what npm
+      # Second, so the version it depends on is already on npm.
+      - name: Publish niway-admin-kit-convex with provenance
+        run: npm publish ./tarball/convex/*.tgz --provenance --access public
+
+  # Appends the checksums to the release notes, so a reader can compare what npm
   # serves (`dist.integrity`) with what this run verified. Runs after publish:
   # a failure here means the package is live, so re-run only this job.
   record:
@@ -179,8 +211,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TARBALL: ${{ needs.verify.outputs.tarball }}
-          SHA512: ${{ needs.verify.outputs.sha512 }}
+          ADMIN_KIT_TARBALL: ${{ needs.verify.outputs.admin_kit_tarball }}
+          ADMIN_KIT_SHA512: ${{ needs.verify.outputs.admin_kit_sha512 }}
+          CONVEX_TARBALL: ${{ needs.verify.outputs.convex_tarball }}
+          CONVEX_SHA512: ${{ needs.verify.outputs.convex_sha512 }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -192,6 +226,7 @@ jobs:
           fi
           # The backticks are Markdown, not command substitution.
           # shellcheck disable=SC2016
-          printf '%s\n\n## Integrity\n\n- Tarball: `%s`\n- sha512: `sha512-%s`\n- Built and published by: %s\n' \
-            "$BODY" "$TARBALL" "$SHA512" "$RUN_URL" > "$RUNNER_TEMP/notes.md"
+          printf '%s\n\n## Integrity\n\n- Tarball: `%s`\n- sha512: `sha512-%s`\n- Tarball: `%s`\n- sha512: `sha512-%s`\n- Built and published by: %s\n' \
+            "$BODY" "$ADMIN_KIT_TARBALL" "$ADMIN_KIT_SHA512" \
+            "$CONVEX_TARBALL" "$CONVEX_SHA512" "$RUN_URL" > "$RUNNER_TEMP/notes.md"
           gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
