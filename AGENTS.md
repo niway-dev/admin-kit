@@ -28,3 +28,4 @@
 - `bun run dev` boots the playground on http://localhost:3000. `bun run docs` runs the docs.
 - `bun run verify` is the gate and mirrors CI: lint + format check, build, types, tests. Run it before any PR.
 - `bun run check` fixes lint and formatting.
+- `bun run test:bun` runs the same tests under `bun test`, after `bun run build` (tested on Bun 1.5.0). Vitest stays the gate: Bun prints `() => new Date()` as `() => new Date`, Better Auth's generator looks for the former, and the Drizzle schema it returns loses the `createdAt` defaults, so 14 snapshot tests fail. Never update a snapshot from Bun.

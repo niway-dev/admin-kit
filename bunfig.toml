@@ -1,0 +1,3 @@
+[test]
+# `bun test` has no Vite pipeline: this compiles StyleX as vitest.config.ts does.
+preload = ["./packages/admin-kit/build/bun-preload.ts"]
