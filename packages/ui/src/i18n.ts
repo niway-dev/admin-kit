@@ -537,8 +537,8 @@ const es: Record<MessageKey, string> = {
   'earlyAccess.toast.actionFailed': '{action} falló en {count}',
 
   'people.title': 'Personas',
-  'people.meta': '{total} personas, {active} activas',
-  'people.metaOne': '1 persona, {active} activas',
+  'people.meta': '{total} personas, activas: {active}',
+  'people.metaOne': '1 persona, activas: {active}',
   'people.search': 'Buscar por nombre o correo',
   'people.filterByStatus': 'Filtrar por estado',
   'people.status.all': 'Todas',
