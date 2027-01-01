@@ -9,7 +9,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "check-types": "tsc --noEmit -p ."
+    "check-types": "bun check --no-script -p ."
   },
   "dependencies": {
     "@admin-kit/core": "workspace:*",

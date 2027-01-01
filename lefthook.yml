@@ -4,10 +4,10 @@ pre-commit:
   commands:
     lint:
       glob: '*.{ts,tsx,js,mjs,cjs}'
-      run: bunx oxlint {staged_files}
+      run: bun lint --no-script {staged_files}
     format:
       glob: '*.{ts,tsx,js,mjs,cjs,json,md,css}'
-      run: bunx oxfmt --check {staged_files}
+      run: bun fmt --no-script --check {staged_files}
 
 commit-msg:
   commands:

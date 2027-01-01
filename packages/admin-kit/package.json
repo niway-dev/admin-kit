@@ -101,7 +101,7 @@
   },
   "scripts": {
     "build": "tsdown && tsdown -c tsdown.up.config.ts",
-    "check-types": "tsc --noEmit -p ."
+    "check-types": "bun check --no-script -p ."
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
