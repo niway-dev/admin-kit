@@ -22,7 +22,7 @@ const styles = stylex.create({
     color: color.textPrimary,
     fontFamily: font.core,
   },
-  bannerNeutral: { borderColor: color.borderSubtle, backgroundColor: color.surfaceSecondary },
+  bannerNeutral: { borderColor: color.borderSubtle },
   bannerAccent: { borderColor: color.borderAccent, backgroundColor: color.accentQuiet },
   bannerText: {
     display: 'flex',
@@ -48,7 +48,6 @@ const styles = stylex.create({
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
     borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
     color: color.textPrimary,
     boxShadow: color.shadowXs,
     fontFamily: font.core,
@@ -69,7 +68,10 @@ const styles = stylex.create({
   },
   clickable: {
     cursor: 'pointer',
-    backgroundColor: { default: 'transparent', ':hover': color.surfaceHover },
+    backgroundColor: {
+      default: 'transparent',
+      ':hover': `color-mix(in srgb, ${color.textPrimary} 6%, transparent)`,
+    },
   },
   selected: { backgroundColor: { default: color.accentQuiet, ':hover': color.accentQuiet } },
   leading: { display: 'flex', flexShrink: 0 },
@@ -116,7 +118,9 @@ const styles = stylex.create({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
+    fontFamily: font.mono,
     fontSize: typeScale.captionSize,
+    fontVariantNumeric: 'tabular-nums',
     lineHeight: 1.4,
     color: color.textSecondary,
   },
@@ -151,6 +155,7 @@ export function ActionBanner({ title, description, actions, tone = 'neutral' }: 
     <div
       {...stylex.props(
         styles.banner,
+        shared.glassCard,
         tone === 'accent' ? styles.bannerAccent : styles.bannerNeutral,
       )}
     >
@@ -189,7 +194,7 @@ export function EntityList({ children, 'aria-label': ariaLabel, empty, loading }
         role="status"
         aria-busy="true"
         aria-label={t('common.loading')}
-        {...stylex.props(styles.frame)}
+        {...stylex.props(styles.frame, shared.glassCard)}
       >
         {[1, 2, 3].map((n) => (
           <div key={n} {...stylex.props(styles.row)}>
@@ -206,7 +211,7 @@ export function EntityList({ children, 'aria-label': ariaLabel, empty, loading }
   // `toArray` drops what React draws as nothing (`null`, `false`).
   const none = Children.toArray(children).length === 0
   return (
-    <div {...stylex.props(styles.frame)}>
+    <div {...stylex.props(styles.frame, shared.glassCard)}>
       {none && empty ? (
         empty
       ) : (

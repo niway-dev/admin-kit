@@ -14,7 +14,7 @@ const styles = stylex.create({
     fontSize: typeScale.captionSize,
     lineHeight: 1.3,
   },
-  compact: { width: 140, maxWidth: '100%', gap: space.s2, fontSize: 12 },
+  compact: { width: 140, maxWidth: '100%', gap: space.s2, fontSize: typeScale.microSize },
   text: {
     display: 'flex',
     flexWrap: 'wrap',

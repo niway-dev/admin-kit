@@ -9,7 +9,7 @@ const styles = stylex.create({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    gap: space.s2,
+    gap: space.s3,
     minWidth: 0,
     maxWidth: '100%',
     fontFamily: font.core,
@@ -17,8 +17,8 @@ const styles = stylex.create({
   label: {
     fontSize: typeScale.captionSize,
     fontWeight: weight.medium,
-    color: color.textSecondary,
-    lineHeight: 1.3,
+    color: color.textPrimary,
+    lineHeight: typeScale.captionLine,
   },
   box: {
     boxSizing: 'border-box',
@@ -26,14 +26,13 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: space.sm,
     minWidth: 0,
-    height: 36,
-    paddingInlineStart: 12,
+    height: 42,
+    paddingInlineStart: 14,
     paddingInlineEnd: space.s2,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: color.borderSubtle,
+    borderColor: color.borderStrong,
     borderRadius: radius.md,
-    backgroundColor: color.surfaceSecondary,
   },
   value: {
     flexGrow: 1,
@@ -113,7 +112,7 @@ export function CopyField({ value, label, copyLabel, copiedLabel, mono }: CopyFi
           {label}
         </span>
       ) : null}
-      <div {...stylex.props(styles.box)}>
+      <div {...stylex.props(styles.box, shared.transition, shared.glassCard)}>
         <span title={value} {...stylex.props(styles.value, mono && styles.mono)}>
           {value}
         </span>

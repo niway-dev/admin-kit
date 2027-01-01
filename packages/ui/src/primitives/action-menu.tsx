@@ -5,6 +5,7 @@ import { usePortalContainer } from '../theme'
 import { color, font, layer, motion, radius, space, typeScale } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
 import { IconButton } from './icon-button'
+import { shared } from './shared'
 
 const styles = stylex.create({
   positioner: { zIndex: layer.popover },
@@ -12,14 +13,13 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     minWidth: 180,
     maxWidth: 'calc(100vw - 32px)',
-    maxHeight: 'var(--available-height)',
+    maxHeight: 'min(260px, var(--available-height))',
     overflowY: 'auto',
-    padding: space.xs,
+    padding: 5,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: color.borderSubtle,
-    borderRadius: radius.lg,
-    backgroundColor: color.surfaceCard,
+    borderRadius: 14,
     color: color.textPrimary,
     boxShadow: color.shadowLg,
     outline: 'none',
@@ -32,10 +32,10 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     display: 'flex',
     alignItems: 'center',
-    gap: space.sm,
-    minHeight: 32,
+    gap: space.md,
+    minHeight: 36,
     paddingInline: 10,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     fontFamily: font.core,
     fontSize: typeScale.bodySmSize,
     cursor: { default: 'pointer', '[data-disabled]': 'not-allowed' },
@@ -95,7 +95,7 @@ export function ActionMenu({
       />
       <BaseMenu.Portal container={container} onClick={stop}>
         <BaseMenu.Positioner align={align} sideOffset={4} {...stylex.props(styles.positioner)}>
-          <BaseMenu.Popup {...stylex.props(styles.popup)}>
+          <BaseMenu.Popup {...stylex.props(styles.popup, shared.glassOverlay)}>
             {items.map((item) => (
               <BaseMenu.Item
                 key={item.id}
