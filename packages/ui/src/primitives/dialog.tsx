@@ -65,8 +65,10 @@ const styles = stylex.create({
     maxWidth: '100vw',
     padding: space.xl,
     // Rounded on the edge that faces the page, flush with the screen edge.
-    borderStartStartRadius: radius.xl,
-    borderEndStartRadius: radius.xl,
+    // The media rules sit on the longhands: a `borderRadius` shorthand loses to
+    // them in the compiled stylesheet.
+    borderStartStartRadius: { default: radius.xl, '@media (max-width: 480px)': 0 },
+    borderEndStartRadius: { default: radius.xl, '@media (max-width: 480px)': 0 },
     borderInlineStartWidth: 1,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: color.borderSubtle,
@@ -75,7 +77,6 @@ const styles = stylex.create({
       '[data-starting-style]': 'translateX(100%)',
       '[data-ending-style]': 'translateX(100%)',
     },
-    '@media (max-width: 480px)': { borderRadius: 0 },
   },
   drawerWidth: (width: number) => ({ width }),
   mark: {
