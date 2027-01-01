@@ -1,6 +1,11 @@
 # niway-admin-kit
 
-Opinionated product subsystems every app rebuilds (waitlist, early access, feature flags), shipped as three layers that install together: an admin web panel, migrations and backend logic.
+Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations. The tables go in your app's own database, or the kit runs next to your app as a [separate service](https://admin-kit.niway.dev/where-data-lives/).
+
+- [People](https://admin-kit.niway.dev/people/) (experimental): your app's accounts and invitations. Installed by hand.
+- [Waitlist](https://admin-kit.niway.dev/waitlist/): signup form, review and approval.
+- [Early access](https://admin-kit.niway.dev/early-access/): requests, grants and revocation per feature.
+- [Feature flags](https://admin-kit.niway.dev/features/): flags declared in code. Installed by hand.
 
 This package is published to public npm, under Apache-2.0.
 
@@ -10,7 +15,7 @@ This package is published to public npm, under Apache-2.0.
 bun add niway-admin-kit
 ```
 
-Then let the CLI wire an add-on into an app that uses Better Auth (TanStack Start, Next.js or Hono; Drizzle, Prisma or Kysely):
+Then let the CLI wire the waitlist or early access into an app that uses Better Auth (TanStack Start, Next.js or Hono; Drizzle, Prisma or Kysely):
 
 ```bash
 bunx niway-admin-kit init --yes

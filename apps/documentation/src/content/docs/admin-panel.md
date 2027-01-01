@@ -63,7 +63,7 @@ top bar.
 ## Demo data
 
 The playground ships a dev-only seed. From `apps/playground` run `bun run seed` to add about 80
-waitlist entries and 24 early-access requests to its local SQLite database. It is safe to run
+waitlist entries, 24 people and about 30 early-access requests to its local SQLite database. It is safe to run
 twice.
 
 ## No styling setup
@@ -97,8 +97,13 @@ done: no StyleX, Babel or PostCSS plugin in your build.
 
 One sidebar entry per add-on the backend has installed, each with its pending count. The panel
 asks the backend, and a section whose add-on is not installed does not appear. If no add-on is
-installed and you pass no sections, it shows how to install one. The two main add-ons look like
-this; [feature flags](/features/) adds a third section.
+installed and you pass no sections, it shows how to install one.
+
+### People
+
+[People](/people/) (experimental) lists your app's accounts, searched by name or email and
+filtered by status. It can block and activate an account, and with invitations on it invites new
+addresses and lists the pending ones.
 
 ### Waitlist
 
@@ -113,6 +118,11 @@ this; [feature flags](/features/) adds a third section.
 
 - requests by feature, status and search, filtered in the panel from the list the backend returns;
 - approve, reject and (for approved requests) revoke, per row or on a selection, always behind a confirmation.
+
+### Feature flags
+
+One row per flag declared in the backend, with its mode and the people it is on for. See
+[Features](/features/).
 
 Add a field or an action in the backend and it shows up here with no UI code. Everything is
 keyboard accessible, with a visible focus ring.

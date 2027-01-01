@@ -28,7 +28,7 @@ export default defineConfig({
         starlightLlmsTxt({
           projectName: 'Admin Kit (niway-admin-kit)',
           description:
-            'Waitlist, early access and feature flags for an existing app: admin panel, migrations and backend logic, in your own database or as a separate service.',
+            'Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations. The tables go in your own database, or the kit runs as a separate service. People is experimental. Feature flags are also included.',
           details:
             'To install it into an app, read https://admin-kit.niway.dev/agents/ first. The npm package is `niway-admin-kit`, not `admin-kit`.',
           // Keep only the default command of the package manager switch.
@@ -57,6 +57,7 @@ export default defineConfig({
         {
           label: 'Add-ons',
           items: [
+            { slug: 'people' },
             { slug: 'waitlist' },
             { slug: 'early-access' },
             { slug: 'features' },

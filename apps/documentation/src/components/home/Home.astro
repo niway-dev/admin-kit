@@ -12,15 +12,15 @@ import PanelPreview from './PanelPreview.astro'
 const layers = [
   {
     name: 'Admin panel',
-    text: 'You mount it on a route. It asks your backend which add-ons are installed and shows a section for each.',
+    text: 'Mount the panel on a route in your app. It shows the modules you’ve installed.',
   },
   {
     name: 'Backend logic',
-    text: 'This is where you customize: table and field names, relations, extra typed fields, hooks and admin actions.',
+    text: 'Add your own fields, actions, and hooks in code.',
   },
   {
     name: 'Migrations',
-    text: 'The tables the add-ons need, created in the database you already have.',
+    text: 'Create the tables your modules need in the database you already use.',
   },
 ]
 
@@ -89,10 +89,10 @@ export function AdminRoute() {
 
   <main data-pagefind-body>
     <section class="site-wrap hero">
-      <h1 id="_top">Waitlist, early access and feature flags, already built</h1>
+      <h1 id="_top">User management, built into your app</h1>
       <p class="lead">
-        An admin panel, the migrations and the backend logic. They install together, and the data
-        stays in your own database.
+        Manage your waitlist, invite users, and grant early access from one panel. Admin Kit includes
+        the backend logic and migrations. Your data stays in your database.
       </p>
       <div class="actions">
         <a class="btn primary big" href="/getting-started/">
@@ -103,11 +103,13 @@ export function AdminRoute() {
       <div class="preview">
         <PanelPreview />
       </div>
-      <p class="caption">The panel with sample data.</p>
+      <p class="caption">The waitlist in Admin Kit, with sample data.</p>
     </section>
 
+    <AddOns />
+
     <section class="site-wrap band">
-      <h2>One package, three layers</h2>
+      <h2>What comes with each module</h2>
       <div class="split layers">
         <LayersFigure />
         <div class="stack">
@@ -120,8 +122,6 @@ export function AdminRoute() {
         </div>
       </div>
     </section>
-
-    <AddOns />
 
     <section class="site-wrap band">
       <div class="split">
@@ -137,7 +137,7 @@ export function AdminRoute() {
     </section>
 
     <section id="install" class="site-wrap band">
-      <h2>Let the CLI wire it in</h2>
+      <h2>Set up a waitlist from the terminal</h2>
       <p class="lead">
         It works with Better Auth on TanStack Start, Next.js or Hono, and with Drizzle, Prisma or
         Kysely.
@@ -172,7 +172,7 @@ export function AdminRoute() {
     </section>
 
     <section class="site-wrap band last">
-      <h2>Spend the week on your product</h2>
+      <h2>Add your first module</h2>
       <div class="actions">
         <a class="btn primary big" href="/getting-started/">
           Get started
