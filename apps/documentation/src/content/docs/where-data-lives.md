@@ -46,6 +46,7 @@ export default http
 Before you rely on it:
 
 - Wrap the store only in `internal*` functions. A public one would let any client write to the kit's tables without the admin check.
+- Protect the public routes, such as the waitlist join, with a `captcha` (Turnstile, for example) or a `rateLimit` backed by shared storage. In-memory counters are not shared across Convex isolates, so `memoryRateLimit` does not hold a limit here.
 - The routes send no CORS headers. Serve the panel from the same origin, or proxy these routes through your app.
 - Lists, counts and pages are computed in memory over the rows an index selects, so Convex's per-function read limits bound how large a table can grow.
 - The adapter is tested against an in-memory stand-in for Convex, not against a live deployment. Try it on a development deployment first.

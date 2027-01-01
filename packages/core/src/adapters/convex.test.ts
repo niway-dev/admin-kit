@@ -142,6 +142,24 @@ describe('defineConvexTables', () => {
     expect(convexSchemaPort(builders).emit(models, overrides)).toHaveProperty('kit_entry')
   })
 
+  it("never takes the name of one of Convex's own indexes", () => {
+    const tables = defineConvexTables(
+      [
+        {
+          key: 'odd',
+          defaultName: 'odd',
+          fields: { seen: { type: 'number', required: true, index: true } },
+        },
+      ],
+      builders,
+      { odd: { fields: { seen: 'creation_time' } } },
+    ) as Record<string, FakeTable>
+    expect(tables.odd!.indexes).toEqual({
+      by_kit_id: ['id'],
+      by_creation_time_2: ['creation_time'],
+    })
+  })
+
   it('keeps index names unique and within 64 characters', () => {
     const long = 'x'.repeat(70)
     const tables = defineConvexTables(
@@ -347,8 +365,95 @@ describe('Convex store internals', () => {
     expect(ctx.runMutation).toHaveBeenCalledWith('m', {
       op: 'deleteWhere',
       model: 'entry',
-      where: [{ field: 'createdAt', value: { kitDate: created.getTime() } }],
+      where: [{ field: 'createdAt', value: { __adminKitDate: created.getTime() } }],
     })
+  })
+})
+
+describe('top rows of an indexed sort', () => {
+  async function seeded(positions: number[]) {
+    const { fake, direct } = stores(undefined)
+    const entries = direct.store<Entry>({}, 'entry')
+    for (const [i, position] of positions.entries()) {
+      await entries.create({ email: `p${i}@example.com`, position })
+    }
+    fake.reads.length = 0
+    return { fake, entries }
+  }
+  const desc = { field: 'position', direction: 'desc' } as const
+
+  it('reads them from the index without collecting the table', async () => {
+    const { fake, entries } = await seeded([2, 5, 1])
+    expect(await entries.findMany({ sortBy: desc, limit: 1 })).toMatchObject([{ position: 5 }])
+    expect(
+      await entries.findMany({ sortBy: { field: 'position', direction: 'asc' }, limit: 2 }),
+    ).toMatchObject([{ position: 1 }, { position: 2 }])
+    expect(fake.reads).toEqual(['entry.take(2)', 'entry.take(3)'])
+  })
+
+  it('breaks a tie across the cut by id, as the pages after it do', async () => {
+    const { entries } = await seeded([7, 7, 7])
+    const page = async (offset: number) =>
+      (await entries.findMany({ sortBy: desc, limit: 1, offset }))[0]!.id
+    expect([await page(0), await page(1), await page(2)]).toEqual(['id-01', 'id-02', 'id-03'])
+  })
+
+  it('collects for a filter, an offset or a nullable field', async () => {
+    const { fake, entries } = await seeded([1, 2])
+    await entries.findMany({ sortBy: desc, limit: 1, offset: 1 })
+    await entries.findMany({
+      sortBy: desc,
+      limit: 1,
+      where: [{ field: 'position', operator: 'gt', value: 0 }],
+    })
+    await entries.findMany({ sortBy: { field: 'userId', direction: 'desc' }, limit: 1 })
+    expect(fake.reads).toEqual(['entry.collect', 'entry.collect', 'entry.collect'])
+  })
+
+  it('collects on a db without order and take', async () => {
+    const { fake } = await seeded([1, 2])
+    const collecting = (table: string) => {
+      const { collect } = fake.db.query(table)
+      return { collect }
+    }
+    const bare = {
+      query: (table: string) => ({
+        ...collecting(table),
+        withIndex: () => collecting(table),
+      }),
+    }
+    const store = createConvexStore({ models, db: bare }).store<Entry>({}, 'entry')
+    expect(await store.findMany({ sortBy: desc, limit: 1 })).toMatchObject([{ position: 2 }])
+    expect(fake.reads).toEqual(['entry.collect'])
+  })
+})
+
+describe('the bridge date wrapper', () => {
+  it('leaves a field named like it alone', async () => {
+    const odd: ModelDefinition[] = [
+      {
+        key: 'odd',
+        defaultName: 'odd',
+        fields: {
+          kitDate: { type: 'string', required: false },
+          at: { type: 'date', required: false },
+        },
+      },
+    ]
+    const fake = fakeConvexDb(defineConvexTables(odd, builders) as Record<string, FakeTable>)
+    const internal = createConvexInternalStore({ models: odd })
+    const store = createConvexBridgeStore<object>({
+      refs: { query: 'read', mutation: 'write' },
+      runQuery: (_ctx, _ref, args) => internal.query(fake, args),
+      runMutation: (_ctx, _ref, args) => internal.mutation(fake, args),
+    }).store<Record<string, unknown>>({}, 'odd')
+    expect(await store.create({ kitDate: 'hello', at: created })).toMatchObject({
+      kitDate: 'hello',
+      at: created,
+    })
+    const where: Filter[] = [{ field: 'kitDate', value: 'hello' }]
+    expect(await store.updateWhere(where, { kitDate: 'bye' })).toBe(1)
+    expect(await store.findOne([])).toMatchObject({ kitDate: 'bye' })
   })
 })
 

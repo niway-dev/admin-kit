@@ -14,7 +14,8 @@
  *
  * Limit: a query reads every row its index selects and filters, sorts and
  * pages them in memory, so a table is bounded by what one Convex function may
- * read.
+ * read. The exception is the first rows of a whole table sorted by a required,
+ * indexed field (the waitlist's last position), which are read from the index.
  *
  * @experimental
  */
@@ -67,13 +68,17 @@ export type ConvexSchemaBuilders = {
 /** @experimental */
 export type ConvexIndexRange = { eq(field: string, value: any): ConvexIndexRange }
 
-/** @experimental */
-export type ConvexQuery = { collect(): Promise<any[]> }
+/** Without `order` and `take`, the store reads with `collect` only. @experimental */
+export type ConvexQuery = {
+  collect(): Promise<any[]>
+  order?(direction: 'asc' | 'desc'): ConvexQuery
+  take?(count: number): Promise<any[]>
+}
 
 /** A query context's `ctx.db`. @experimental */
 export type ConvexDatabaseReader = {
   query(table: any): ConvexQuery & {
-    withIndex(index: any, range: (q: any) => any): ConvexQuery
+    withIndex(index: any, range?: (q: any) => any): ConvexQuery
   }
 }
 
@@ -102,6 +107,8 @@ type Table = {
 
 /** Convex's limit on an identifier. */
 const MAX_INDEX_NAME = 64
+/** The names of Convex's own indexes, on `_id` and `_creationTime`. */
+const RESERVED_INDEX_NAMES = ['by_id', 'by_creation_time']
 
 /**
  * The table of one model with the host's renames, and its indexes. The schema
@@ -117,7 +124,11 @@ function tableOf(model: ModelDefinition, overrides?: SchemaOverrides): Table {
     if (indexes.some((index) => index.columns.join() === columns.join())) return
     const base = `by_${columns.join('_')}`.slice(0, MAX_INDEX_NAME)
     let name = base
-    for (let n = 2; name === 'by_id' || indexes.some((index) => index.name === name); n++) {
+    for (
+      let n = 2;
+      RESERVED_INDEX_NAMES.includes(name) || indexes.some((index) => index.name === name);
+      n++
+    ) {
       name = `${base.slice(0, MAX_INDEX_NAME - 4)}_${n}`
     }
     indexes.push({ name, columns })
@@ -331,26 +342,51 @@ function recordStore<R>(
     }
   }
 
+  /**
+   * The first `limit` rows of the whole table in a field's order, read from its
+   * index, or null when that cannot answer exactly as the in-memory sort does.
+   */
+  async function top({ where, sortBy, limit, offset }: RecordQuery) {
+    if (where?.length || offset || !sortBy || !limit || limit < 0) return null
+    // A null or missing value sorts differently in Convex's indexes than in SQL.
+    if (sortBy.field !== 'id' && !model.fields[sortBy.field]?.required) return null
+    const column = table.column(sortBy.field)
+    const index = table.indexes.find(({ columns }) => columns.length === 1 && columns[0] === column)
+    if (!index) return null
+    const ordered = db.query(table.name).withIndex(index.name).order?.(sortBy.direction)
+    if (!ordered?.take) return null
+    const documents = await ordered.take(limit + 1)
+    // A tie across the cut is broken by `id`, which only the whole table can tell.
+    const last = documents[limit - 1]
+    const next = documents[limit]
+    if (next && valueOf(last, sortBy.field) === valueOf(next, sortBy.field)) return null
+    return documents.slice(0, limit)
+  }
+
+  /** Nulls first ascending, as SQLite sorts them; the id breaks ties so pages are stable. */
+  function sort(documents: any[], sortBy: RecordQuery['sortBy']) {
+    const direction = sortBy?.direction === 'desc' ? -1 : 1
+    return documents.sort((a, b) => {
+      if (sortBy) {
+        const left = valueOf(a, sortBy.field)
+        const right = valueOf(b, sortBy.field)
+        const order =
+          left === null || right === null
+            ? Number(right === null) - Number(left === null)
+            : compare(left, right)
+        if (order !== 0) return order * direction
+      }
+      return compare(a.id, b.id)
+    })
+  }
+
   async function findMany(query: RecordQuery): Promise<R[]> {
     const { sortBy, limit, offset = 0 } = query
     if (sortBy) known(sortBy.field)
+    const first = await top(query)
+    if (first) return sort(first, sortBy).map(rowOf)
     const documents = await select(query.where)
-    if (sortBy || limit !== undefined || offset) {
-      // Nulls first ascending, as SQLite sorts them; the id breaks ties so pages are stable.
-      const direction = sortBy?.direction === 'desc' ? -1 : 1
-      documents.sort((a, b) => {
-        if (sortBy) {
-          const left = valueOf(a, sortBy.field)
-          const right = valueOf(b, sortBy.field)
-          const order =
-            left === null || right === null
-              ? Number(right === null) - Number(left === null)
-              : compare(left, right)
-          if (order !== 0) return order * direction
-        }
-        return compare(a.id, b.id)
-      })
-    }
+    if (sortBy || limit !== undefined || offset) sort(documents, sortBy)
     const end = limit === undefined ? undefined : offset + limit
     return documents.slice(offset, end).map(rowOf)
   }
@@ -428,9 +464,18 @@ export function createConvexStore<Ctx>(options: ConvexStoreOptions<Ctx>): StoreP
 
 // --- Bridge between an httpAction and the internal functions -----------------
 
-// A Convex function takes and returns no `Date`. The kit's values are otherwise
-// primitives and string arrays, so an object with this key can only be a date.
-const DATE_KEY = 'kitDate'
+// A Convex function takes and returns no `Date`. A stored field cannot start
+// with `_`, so no row or patch can be mistaken for this wrapper.
+const DATE_KEY = '__adminKitDate'
+
+function isEncodedDate(value: object): value is Record<typeof DATE_KEY, number> {
+  const keys = Object.keys(value)
+  return (
+    keys.length === 1 &&
+    keys[0] === DATE_KEY &&
+    Number.isFinite((value as Record<string, unknown>)[DATE_KEY])
+  )
+}
 
 function encode(value: unknown): unknown {
   if (value instanceof Date) return { [DATE_KEY]: value.getTime() }
@@ -446,7 +491,7 @@ function encode(value: unknown): unknown {
 function decode(value: unknown): any {
   if (Array.isArray(value)) return value.map(decode)
   if (!value || typeof value !== 'object') return value
-  if (DATE_KEY in value) return new Date((value as Record<string, number>)[DATE_KEY]!)
+  if (isEncodedDate(value)) return new Date(value[DATE_KEY])
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, decode(entry)]))
 }
 
@@ -481,7 +526,7 @@ export type ConvexWriteArgs = {
  *     handler: (ctx, args) => kit.mutation(ctx, args as ConvexWriteArgs),
  *   })
  *
- * Arguments and results are Convex values: a date travels as `{ kitDate }`.
+ * Arguments and results are Convex values: a date travels as `{ __adminKitDate }`.
  *
  * @experimental
  */

@@ -71,6 +71,8 @@ export function fakeConvexDb(schema: Record<string, FakeTable>) {
   )
   /** Every index a query used, as `table.index`. */
   const used: string[] = []
+  /** Every `collect` of a table, and every `take` with its count. */
+  const reads: string[] = []
   let next = 0
 
   const rowsOf = (table: string) => {
@@ -93,16 +95,41 @@ export function fakeConvexDb(schema: Record<string, FakeTable>) {
     for (const [table, rows] of tables) if (rows.has(id)) return { table, rows }
     throw new Error(`no document ${id}`)
   }
-  const collect = (table: string, equal: [string, unknown][]) => async () =>
+  const matching = (table: string, equal: [string, unknown][]) =>
     [...rowsOf(table).values()]
       .filter((document) => equal.every(([column, value]) => document[column] === value))
       .map((document) => structuredClone(document))
 
+  /** A query over one index: its columns, then `_creationTime`, as Convex orders it. */
+  const queryOf = (table: string, equal: [string, unknown][], columns: string[]) => {
+    const read = (direction: 'asc' | 'desc') => {
+      const sign = direction === 'desc' ? -1 : 1
+      const ordered = () =>
+        matching(table, equal).sort((x, y) => {
+          for (const column of [...columns, '_creationTime']) {
+            if (x[column] !== y[column]) return x[column] < y[column] ? -sign : sign
+          }
+          return 0
+        })
+      return {
+        async collect() {
+          reads.push(`${table}.collect`)
+          return ordered()
+        },
+        async take(count: number) {
+          reads.push(`${table}.take(${count})`)
+          return ordered().slice(0, count)
+        },
+      }
+    }
+    return { ...read('asc'), order: read }
+  }
+
   const db: ConvexDatabaseWriter = {
     query(table: string) {
       return {
-        collect: collect(table, []),
-        withIndex(name: string, range: (q: any) => any) {
+        ...queryOf(table, [], []),
+        withIndex(name: string, range?: (q: any) => any) {
           const columns = schema[table]?.indexes[name]
           if (!columns) throw new Error(`${table} has no index ${name}`)
           used.push(`${table}.${name}`)
@@ -116,8 +143,8 @@ export function fakeConvexDb(schema: Record<string, FakeTable>) {
               return builder
             },
           }
-          range(builder)
-          return { collect: collect(table, equal) }
+          range?.(builder)
+          return queryOf(table, equal, columns)
         },
       }
     },
@@ -138,5 +165,5 @@ export function fakeConvexDb(schema: Record<string, FakeTable>) {
     },
   }
 
-  return { db, used, documents: (table: string) => [...rowsOf(table).values()] }
+  return { db, used, reads, documents: (table: string) => [...rowsOf(table).values()] }
 }
