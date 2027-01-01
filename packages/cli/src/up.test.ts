@@ -281,7 +281,15 @@ async function command(
 }
 
 describe('up: command', () => {
-  it('exits 1 with the Bun hint under Node', async () => {
+  it('exits 1 with the Bun hint without Bun, and starts nothing', async () => {
+    const { code, errors, config } = await command([], { bun: false })
+    expect(code).toBe(1)
+    expect(errors).toBe(NEEDS_BUN)
+    expect(config).toBeUndefined()
+  })
+
+  // `run` asks the real process for Bun. Under `bun test` it would start a server.
+  it.skipIf('Bun' in globalThis)('gives `run` the Bun hint under Node', async () => {
     const errors: string[] = []
     expect(await run(['up'], { writeError: (text) => errors.push(text) })).toBe(1)
     expect(errors).toEqual([NEEDS_BUN])
