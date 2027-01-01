@@ -5,14 +5,50 @@ description: Put the kit's tables in your app's database, or run the kit as a se
 
 The kit runs in one of two places:
 
-| Setup                  | Use it when                                                          | You get                                                  | It costs                                                      |
-| ---------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
-| **In your app**        | Your app uses Better Auth on a SQL database, or Hono on D1 or SQLite | One deploy, and the kit sees your users directly         | The kit's tables and migrations live in your database         |
-| **A separate service** | Your app's database is Convex, Firebase or another the kit lacks     | Any backend works, and the kit never touches your tables | A second deploy and database, a shared secret, a network call |
+| Setup                  | Use it when                                                                                 | You get                                                  | It costs                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
+| **In your app**        | Your app uses Better Auth on a SQL database, Hono on D1 or SQLite, or Convex (experimental) | One deploy, and the kit sees your users directly         | The kit's tables and migrations live in your database         |
+| **A separate service** | Your app's database is Firebase or another the kit lacks, or you want Convex apart          | Any backend works, and the kit never touches your tables | A second deploy and database, a shared secret, a network call |
 
 **Choose "in your app" when you can.** It is simpler, and a second service adds failures you would not have otherwise. For that setup follow [Getting started](/getting-started/) or the [Worker recipe](/providers/#a-cloudflare-worker-with-hono-d1-and-access), and skip the rest of this page.
 
-There is no Convex or Firebase adapter: the kit cannot store its tables there. The separate service is how you use the kit with them.
+There is no Firebase adapter: the kit cannot store its tables there, so the separate service is how you use the kit with it.
+
+## In a Convex deployment (experimental)
+
+`niway-admin-kit/adapters/convex` runs the kit inside your Convex deployment. It does not import `convex`: you pass it your own `defineTable`, `v`, database and router. Its shapes may change in a minor release.
+
+| File                 | What you write                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `convex/schema.ts`   | `...defineConvexTables(models, { defineTable, v })` inside `defineSchema`                                                                        |
+| `convex/adminKit.ts` | An `internalQuery` calling `kit.query`, and an `internalMutation` calling `kit.mutation`, where `kit` is `createConvexInternalStore({ models })` |
+| `convex/http.ts`     | `convexHost` over `createConvexBridgeStore`, your add-on definitions, and `mountConvexHttpRoutes`                                                |
+
+```ts
+// convex/http.ts
+const host = convexHost<ConvexKitCtx<ActionCtx>>({
+  store: createConvexBridgeStore({
+    refs: { query: internal.adminKit.read, mutation: internal.adminKit.write },
+  }),
+  identity: convexIdentity({ getUser: currentOperator }), // yours: returns { id, email, role } or null
+  secret: process.env.ADMIN_KIT_SECRET!,
+})
+
+const http = httpRouter()
+mountConvexHttpRoutes(http, {
+  addons: [waitlistDefinition({ host })],
+  runtime: { identity: host, admin: roleAdminCheck(), request: host.request, logger: host.logger },
+  httpAction,
+})
+export default http
+```
+
+Before you rely on it:
+
+- Wrap the store only in `internal*` functions. A public one would let any client write to the kit's tables without the admin check.
+- The routes send no CORS headers. Serve the panel from the same origin, or proxy these routes through your app.
+- Lists, counts and pages are computed in memory over the rows an index selects, so Convex's per-function read limits bound how large a table can grow.
+- The adapter is tested against an in-memory stand-in for Convex, not against a live deployment. Try it on a development deployment first.
 
 ## Who owns what
 
@@ -190,4 +226,4 @@ Take `userId` from your app's own session, never from the request, or anyone cou
 
 ## A real example
 
-Kaipu Record's product backend is on Convex, and its operator panel is a separate Worker with its own D1. The code is public: the [Worker that asks Convex about people](https://github.com/niway-dev/kaipu-record/blob/main/apps/ops/src/kaipu-people.ts), the [routes on the Convex side](https://github.com/niway-dev/kaipu-record/blob/main/apps/cloud/convex/lib/opsRoutes.ts) and [its design decisions](https://github.com/niway-dev/kaipu-record/blob/main/apps/documentation/src/content/docs/features/ops-panel.md). It uses the Better Auth adapter where this page uses Hono, and only the `features` add-on: invitations live in Convex.
+Kaipu Record predates the Convex adapter. Its product backend is on Convex, and its operator panel is a separate Worker with its own D1. The code is public: the [Worker that asks Convex about people](https://github.com/niway-dev/kaipu-record/blob/main/apps/ops/src/kaipu-people.ts), the [routes on the Convex side](https://github.com/niway-dev/kaipu-record/blob/main/apps/cloud/convex/lib/opsRoutes.ts) and [its design decisions](https://github.com/niway-dev/kaipu-record/blob/main/apps/documentation/src/content/docs/features/ops-panel.md). It uses the Better Auth adapter where this page uses Hono, and only the `features` add-on: invitations live in Convex.

@@ -1,0 +1,789 @@
+/**
+ * Convex adapters: the kit's tables in the host's own `convex/schema.ts`, its
+ * store over the deployment's database, and its routes on `convex/http.ts`.
+ *
+ * Nothing here imports `convex`. The types below describe only the part of
+ * Convex the adapter uses, so the host passes its own `defineTable`, `v`,
+ * `ctx.db` and `httpRouter`, on whatever Convex version it runs.
+ *
+ * The request path is: `httpAction` -> `executeRoute` (rate limit, captcha,
+ * admin check, validation) -> the add-on's service -> `createConvexBridgeStore`
+ * -> the host's `internalQuery` / `internalMutation`. Wrap the store only in
+ * `internal*` functions: a public one would let any client write to the kit's
+ * tables without passing the admin check.
+ *
+ * Limit: a query reads every row its index selects and filters, sorts and
+ * pages them in memory, so a table is bounded by what one Convex function may
+ * read.
+ *
+ * @experimental
+ */
+
+import {
+  type AdminCheck,
+  type Filter,
+  type HostAdapter,
+  KitError,
+  type Logger,
+  type RecordQuery,
+  type RecordStore,
+} from '../host'
+import { assertValidAccess, isAccessConfig } from '../policies'
+import type {
+  AddonDefinition,
+  IdentityPort,
+  KitRuntime,
+  KitSchemaField,
+  ModelDefinition,
+  RouteDefinition,
+  SchemaOverrides,
+  SchemaPort,
+  StorePort,
+} from '../ports'
+import { executeRoute } from '../router'
+import { inputOf, STATUS } from './http'
+
+// --- Structural Convex types ------------------------------------------------
+// `any` is deliberate where Convex's own types are generic over the host's data
+// model: a narrower type here would reject the host's real objects.
+
+/** The part of Convex's `v` the schema uses. @experimental */
+export type ConvexValidators = {
+  string(): any
+  number(): any
+  boolean(): any
+  null(): any
+  literal(value: string): any
+  union(...members: any[]): any
+  optional(validator: any): any
+}
+
+/** `defineTable` from `convex/server` and `v` from `convex/values`. @experimental */
+export type ConvexSchemaBuilders = {
+  defineTable: (fields: any) => any
+  v: ConvexValidators
+}
+
+/** @experimental */
+export type ConvexIndexRange = { eq(field: string, value: any): ConvexIndexRange }
+
+/** @experimental */
+export type ConvexQuery = { collect(): Promise<any[]> }
+
+/** A query context's `ctx.db`. @experimental */
+export type ConvexDatabaseReader = {
+  query(table: any): ConvexQuery & {
+    withIndex(index: any, range: (q: any) => any): ConvexQuery
+  }
+}
+
+/** A mutation context's `ctx.db`. @experimental */
+export type ConvexDatabaseWriter = ConvexDatabaseReader & {
+  insert(table: any, document: any): Promise<unknown>
+  patch(id: any, patch: any): Promise<void>
+  delete(id: any): Promise<void>
+}
+
+/** The part of Convex's `httpRouter()` the mount uses. @experimental */
+export type ConvexHttpRouter<Handler> = {
+  route(spec: { path: string; method: 'GET' | 'POST'; handler: Handler }): void
+}
+
+// --- Models -----------------------------------------------------------------
+
+type IndexSpec = { name: string; columns: string[] }
+
+type Table = {
+  model: ModelDefinition
+  name: string
+  column(field: string): string
+  indexes: IndexSpec[]
+}
+
+/** Convex's limit on an identifier. */
+const MAX_INDEX_NAME = 64
+
+/**
+ * The table of one model with the host's renames, and its indexes. The schema
+ * and the store both come from here, so the store only names indexes that exist.
+ */
+function tableOf(model: ModelDefinition, overrides?: SchemaOverrides): Table {
+  const override = overrides?.[model.key]
+  const column = (field: string) => (field === 'id' ? 'id' : (override?.fields?.[field] ?? field))
+  // Convex reserves `by_id` (its own `_id`), so the kit's `id` is indexed as `by_kit_id`.
+  const indexes: IndexSpec[] = [{ name: 'by_kit_id', columns: ['id'] }]
+  const add = (fields: readonly string[]) => {
+    const columns = fields.map(column)
+    if (indexes.some((index) => index.columns.join() === columns.join())) return
+    const base = `by_${columns.join('_')}`.slice(0, MAX_INDEX_NAME)
+    let name = base
+    for (let n = 2; name === 'by_id' || indexes.some((index) => index.name === name); n++) {
+      name = `${base.slice(0, MAX_INDEX_NAME - 4)}_${n}`
+    }
+    indexes.push({ name, columns })
+  }
+  for (const [field, def] of Object.entries(model.fields)) {
+    if (def.unique || def.index || def.references) add([field])
+  }
+  for (const spec of model.indexes ?? []) add(spec.fields)
+  return { model, name: override?.modelName ?? model.defaultName, column, indexes }
+}
+
+function validatorOf(v: ConvexValidators, field: KitSchemaField) {
+  let value: any
+  if (Array.isArray(field.type)) value = v.union(...field.type.map((option) => v.literal(option)))
+  else if (field.type === 'boolean') value = v.boolean()
+  // A date is stored as epoch milliseconds.
+  else if (field.type === 'number' || field.type === 'date') value = v.number()
+  else value = v.string()
+  return field.required ? value : v.optional(v.union(v.null(), value))
+}
+
+/**
+ * The Convex tables of these models, keyed by table name, with the host's
+ * renames. Spread them into `defineSchema` in `convex/schema.ts`:
+ *
+ *   export default defineSchema({ ...defineConvexTables(models, { defineTable, v }) })
+ *
+ * Every table holds the kit's own string `id` next to Convex's `_id`.
+ *
+ * @experimental
+ */
+export function defineConvexTables(
+  models: readonly ModelDefinition[],
+  builders: ConvexSchemaBuilders,
+  overrides?: SchemaOverrides,
+): Record<string, any> {
+  const { defineTable, v } = builders
+  return Object.fromEntries(
+    models.map((model) => {
+      const { name, column, indexes } = tableOf(model, overrides)
+      let table = defineTable({
+        id: v.string(),
+        ...Object.fromEntries(
+          Object.entries(model.fields).map(([field, def]) => [column(field), validatorOf(v, def)]),
+        ),
+      })
+      for (const index of indexes) table = table.index(index.name, index.columns)
+      return [name, table]
+    }),
+  )
+}
+
+/** `defineConvexTables` as a schema port. @experimental */
+export function convexSchemaPort(builders: ConvexSchemaBuilders): SchemaPort<Record<string, any>> {
+  return {
+    id: 'convex',
+    emit: (models, overrides) => defineConvexTables(models, builders, overrides),
+  }
+}
+
+// --- Store ------------------------------------------------------------------
+
+/** @experimental */
+export type ConvexStoreOptions<Ctx> = {
+  /** The database, or a function of the context: `(ctx) => ctx.db`. */
+  db:
+    | ConvexDatabaseReader
+    | ConvexDatabaseWriter
+    | ((ctx: Ctx) => ConvexDatabaseReader | ConvexDatabaseWriter)
+  models: readonly ModelDefinition[]
+  /** The same renames the schema was built with. */
+  overrides?: SchemaOverrides
+  /** New row ids. Default: `crypto.randomUUID()`. */
+  generateId?: () => string
+}
+
+type Stored = string | number | boolean | null | string[]
+type Row = Record<string, unknown>
+
+const toStored = (value: unknown) => (value instanceof Date ? value.getTime() : value) as Stored
+
+/** SQLite's `LIKE` ignores case for ASCII letters only; `contains` matches it. */
+const foldCase = (value: string) => value.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+
+const compare = (a: unknown, b: unknown) =>
+  a === b ? 0 : (a as number | string) < (b as number | string) ? -1 : 1
+
+/** One filter against a stored value, with SQL's rule that null matches only null checks. */
+function matches(actual: Stored, filter: Filter): boolean {
+  const expected = toStored(filter.value)
+  const operator = filter.operator ?? 'eq'
+  switch (operator) {
+    case 'eq':
+      return actual === expected
+    case 'ne':
+      return expected === null ? actual !== null : actual !== null && actual !== expected
+    case 'in':
+      return actual !== null && (filter.value as unknown[]).map(toStored).includes(actual)
+    case 'contains':
+      return actual !== null && foldCase(String(actual)).includes(foldCase(String(expected)))
+    case 'lt':
+    case 'lte':
+    case 'gt':
+    case 'gte': {
+      if (actual === null || expected === null) return false
+      const order = compare(actual, expected)
+      if (operator === 'lt') return order < 0
+      if (operator === 'lte') return order <= 0
+      return operator === 'gt' ? order > 0 : order >= 0
+    }
+    default:
+      // Dropping an unknown operator would widen an update or delete to more rows.
+      throw new Error(`admin-kit: unsupported filter operator "${String(operator)}"`)
+  }
+}
+
+function recordStore<R>(
+  table: Table,
+  db: ConvexDatabaseReader,
+  generateId: () => string,
+): RecordStore<R> {
+  const { model } = table
+  const fields = ['id', ...Object.keys(model.fields)]
+
+  const known = (field: string) => {
+    if (!fields.includes(field)) {
+      throw new Error(`admin-kit: model "${model.key}" has no field "${field}"`)
+    }
+    return field
+  }
+  const valueOf = (document: any, field: string): Stored => document[table.column(field)] ?? null
+
+  const writer = (): ConvexDatabaseWriter => {
+    if (!('insert' in db)) {
+      throw new Error('admin-kit: a Convex query cannot write; use an internalMutation')
+    }
+    return db as ConvexDatabaseWriter
+  }
+
+  /** The index whose leading columns the `eq` filters cover the most. */
+  function narrowest(filters: Filter[]) {
+    const equal = new Map<string, Stored>()
+    for (const filter of filters) {
+      const value = toStored(filter.value)
+      // Null is left to the scan: a row written before the field existed has no value at all.
+      if ((filter.operator ?? 'eq') === 'eq' && value !== null) {
+        equal.set(table.column(filter.field), value)
+      }
+    }
+    let best: { name: string; prefix: [string, Stored][] } | null = null
+    for (const index of table.indexes) {
+      const prefix: [string, Stored][] = []
+      for (const column of index.columns) {
+        if (!equal.has(column)) break
+        prefix.push([column, equal.get(column)!])
+      }
+      if (prefix.length > (best?.prefix.length ?? 0)) best = { name: index.name, prefix }
+    }
+    return best
+  }
+
+  async function select(filters: Filter[] = []): Promise<any[]> {
+    for (const filter of filters) known(filter.field)
+    const index = narrowest(filters)
+    const query = db.query(table.name)
+    const documents = await (
+      index
+        ? query.withIndex(index.name, (q: ConvexIndexRange) =>
+            index.prefix.reduce((range, [column, value]) => range.eq(column, value), q),
+          )
+        : query
+    ).collect()
+    return documents.filter((document) =>
+      filters.every((filter) => matches(valueOf(document, filter.field), filter)),
+    )
+  }
+
+  function rowOf(document: any): R {
+    return Object.fromEntries(
+      fields.map((field) => {
+        const value = valueOf(document, field)
+        const isDate = model.fields[field]?.type === 'date' && typeof value === 'number'
+        return [field, isDate ? new Date(value) : value]
+      }),
+    ) as R
+  }
+
+  /** Convex has no unique indexes; a mutation is serializable, so checking first is safe. */
+  async function assertUnique(document: Row, ownId: unknown, changed?: Row) {
+    const constraints = [
+      ...['id', ...Object.keys(model.fields)]
+        .filter((field) => field === 'id' || model.fields[field]!.unique)
+        .map((field) => [field]),
+      ...(model.indexes ?? []).filter((spec) => spec.unique).map((spec) => spec.fields),
+    ]
+    for (const columns of constraints) {
+      // An update can only break a constraint over a column it changes.
+      if (changed && !columns.some((field) => table.column(field) in changed)) continue
+      const filters = columns.map((field) => ({
+        field,
+        value: (document[table.column(field)] ?? null) as Stored,
+      }))
+      // As in SQL, a null never collides.
+      if (filters.some((filter) => filter.value === null)) continue
+      const clash = (await select(filters)).some((other) => other.id !== ownId)
+      if (clash) {
+        throw new Error(
+          `admin-kit: unique constraint failed on ${table.name} (${columns.join(', ')})`,
+        )
+      }
+    }
+  }
+
+  async function findMany(query: RecordQuery): Promise<R[]> {
+    const { sortBy, limit, offset = 0 } = query
+    if (sortBy) known(sortBy.field)
+    const documents = await select(query.where)
+    if (sortBy || limit !== undefined || offset) {
+      // Nulls first ascending, as SQLite sorts them; the id breaks ties so pages are stable.
+      const direction = sortBy?.direction === 'desc' ? -1 : 1
+      documents.sort((a, b) => {
+        if (sortBy) {
+          const left = valueOf(a, sortBy.field)
+          const right = valueOf(b, sortBy.field)
+          const order =
+            left === null || right === null
+              ? Number(right === null) - Number(left === null)
+              : compare(left, right)
+          if (order !== 0) return order * direction
+        }
+        return compare(a.id, b.id)
+      })
+    }
+    const end = limit === undefined ? undefined : offset + limit
+    return documents.slice(offset, end).map(rowOf)
+  }
+
+  return {
+    async create(data) {
+      for (const field of Object.keys(data)) known(field)
+      const document: Row = { id: data.id ?? generateId() }
+      for (const [field, def] of Object.entries(model.fields)) {
+        let value: unknown = data[field]
+        if (value === undefined) {
+          value = typeof def.defaultValue === 'function' ? def.defaultValue() : def.defaultValue
+        }
+        document[table.column(field)] = toStored(value ?? null)
+      }
+      await assertUnique(document, undefined)
+      await writer().insert(table.name, document)
+      return rowOf(document)
+    },
+    async findOne(where) {
+      const [first] = await findMany({ where, limit: 1 })
+      return first ?? null
+    },
+    findMany,
+    async count(where) {
+      return (await select(where)).length
+    },
+    async updateWhere(where, patch) {
+      const changes: Row = {}
+      for (const [field, value] of Object.entries(patch)) {
+        if (value !== undefined) changes[table.column(known(field))] = toStored(value)
+      }
+      const documents = await select(where)
+      if (Object.keys(changes).length === 0) return documents.length
+      for (const document of documents) {
+        await assertUnique({ ...document, ...changes }, document.id, changes)
+        // oxlint-disable-next-line no-underscore-dangle -- Convex's document id
+        await writer().patch(document._id, changes)
+      }
+      return documents.length
+    },
+    async deleteWhere(where) {
+      const documents = await select(where)
+      // oxlint-disable-next-line no-underscore-dangle -- Convex's document id
+      for (const document of documents) await writer().delete(document._id)
+      return documents.length
+    },
+  }
+}
+
+/**
+ * The store port directly over a Convex `db`, for code that runs inside a query
+ * or a mutation. Inside an `httpAction`, which has no `db`, use
+ * `createConvexBridgeStore`.
+ *
+ * @experimental
+ */
+export function createConvexStore<Ctx>(options: ConvexStoreOptions<Ctx>): StorePort<Ctx> {
+  const { db } = options
+  const dbOf = typeof db === 'function' ? db : () => db
+  const generateId = options.generateId ?? (() => crypto.randomUUID())
+  const tables = new Map(
+    options.models.map((model) => [model.key, tableOf(model, options.overrides)]),
+  )
+
+  return {
+    id: 'convex',
+    store<R>(ctx: Ctx, model: string): RecordStore<R> {
+      const table = tables.get(model)
+      if (!table) throw new Error(`admin-kit: no Convex table for model "${model}"`)
+      return recordStore<R>(table, dbOf(ctx), generateId)
+    },
+  }
+}
+
+// --- Bridge between an httpAction and the internal functions -----------------
+
+// A Convex function takes and returns no `Date`. The kit's values are otherwise
+// primitives and string arrays, so an object with this key can only be a date.
+const DATE_KEY = 'kitDate'
+
+function encode(value: unknown): unknown {
+  if (value instanceof Date) return { [DATE_KEY]: value.getTime() }
+  if (Array.isArray(value)) return value.map(encode)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, entry]) => entry !== undefined)
+      .map(([key, entry]) => [key, encode(entry)]),
+  )
+}
+
+function decode(value: unknown): any {
+  if (Array.isArray(value)) return value.map(decode)
+  if (!value || typeof value !== 'object') return value
+  if (DATE_KEY in value) return new Date((value as Record<string, number>)[DATE_KEY]!)
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, decode(entry)]))
+}
+
+/** The arguments of the internal query. Validate `where` and `query` with `v.any()`. @experimental */
+export type ConvexReadArgs = {
+  op: 'findOne' | 'findMany' | 'count'
+  model: string
+  where?: unknown
+  query?: unknown
+}
+
+/** The arguments of the internal mutation. Validate the optional ones with `v.any()`. @experimental */
+export type ConvexWriteArgs = {
+  op: 'create' | 'updateWhere' | 'deleteWhere'
+  model: string
+  where?: unknown
+  data?: unknown
+  patch?: unknown
+}
+
+/**
+ * The store's operations as plain handlers, to wrap in the host's
+ * `internalQuery` and `internalMutation` (never a public function):
+ *
+ *   const kit = createConvexInternalStore({ models })
+ *   export const read = internalQuery({
+ *     args: { op: v.string(), model: v.string(), where: v.optional(v.any()), query: v.optional(v.any()) },
+ *     handler: (ctx, args) => kit.query(ctx, args as ConvexReadArgs),
+ *   })
+ *   export const write = internalMutation({
+ *     args: { op: v.string(), model: v.string(), where: v.optional(v.any()), data: v.optional(v.any()), patch: v.optional(v.any()) },
+ *     handler: (ctx, args) => kit.mutation(ctx, args as ConvexWriteArgs),
+ *   })
+ *
+ * Arguments and results are Convex values: a date travels as `{ kitDate }`.
+ *
+ * @experimental
+ */
+export function createConvexInternalStore(options: Omit<ConvexStoreOptions<never>, 'db'>) {
+  type Read = { db: ConvexDatabaseReader }
+  type Write = { db: ConvexDatabaseWriter }
+  const port = createConvexStore<Read>({ ...options, db: (ctx) => ctx.db })
+  const store = (ctx: Read, model: string) => port.store<unknown>(ctx, model)
+
+  const handlers = {
+    async findOne(ctx: Read, args: { model: string; where?: unknown }) {
+      return encode(await store(ctx, args.model).findOne(decode(args.where ?? [])))
+    },
+    async findMany(ctx: Read, args: { model: string; query?: unknown }) {
+      return encode(await store(ctx, args.model).findMany(decode(args.query ?? {})))
+    },
+    async count(ctx: Read, args: { model: string; where?: unknown }) {
+      return store(ctx, args.model).count(decode(args.where ?? []))
+    },
+    async create(ctx: Write, args: { model: string; data?: unknown }) {
+      return encode(await store(ctx, args.model).create(decode(args.data ?? {})))
+    },
+    async updateWhere(ctx: Write, args: { model: string; where?: unknown; patch?: unknown }) {
+      // No filter list is an error, not "every row".
+      return store(ctx, args.model).updateWhere(required(args.where), decode(args.patch ?? {}))
+    },
+    async deleteWhere(ctx: Write, args: { model: string; where?: unknown }) {
+      return store(ctx, args.model).deleteWhere(required(args.where))
+    },
+  }
+
+  return {
+    ...handlers,
+    /** The handler of the `internalQuery`: reads only. */
+    async query(ctx: Read, args: ConvexReadArgs): Promise<unknown> {
+      if (args.op === 'findOne') return handlers.findOne(ctx, args)
+      if (args.op === 'findMany') return handlers.findMany(ctx, args)
+      if (args.op === 'count') return handlers.count(ctx, args)
+      throw new Error(`admin-kit: unsupported read "${String(args.op)}"`)
+    },
+    /** The handler of the `internalMutation`: writes only. */
+    async mutation(ctx: Write, args: ConvexWriteArgs): Promise<unknown> {
+      if (args.op === 'create') return handlers.create(ctx, args)
+      if (args.op === 'updateWhere') return handlers.updateWhere(ctx, args)
+      if (args.op === 'deleteWhere') return handlers.deleteWhere(ctx, args)
+      throw new Error(`admin-kit: unsupported write "${String(args.op)}"`)
+    },
+  }
+}
+
+function required(where: unknown): Filter[] {
+  if (!Array.isArray(where)) throw new Error('admin-kit: a write needs a list of filters')
+  return decode(where)
+}
+
+/** @experimental */
+export type ConvexBridgeStoreOptions<Ctx, QueryRef, MutationRef> = {
+  /** Default: `ctx.runQuery(ref, args)`. */
+  runQuery?: (ctx: Ctx, ref: QueryRef, args: ConvexReadArgs) => Promise<unknown>
+  /** Default: `ctx.runMutation(ref, args)`. */
+  runMutation?: (ctx: Ctx, ref: MutationRef, args: ConvexWriteArgs) => Promise<unknown>
+  /** The internal functions, e.g. `{ query: internal.adminKit.read, mutation: internal.adminKit.write }`. */
+  refs: { query: QueryRef; mutation: MutationRef }
+}
+
+/**
+ * The store port from inside an `httpAction`: each operation is one call to the
+ * host's internal query or mutation, so a compare-and-set is atomic.
+ *
+ * @experimental
+ */
+export function createConvexBridgeStore<Ctx, QueryRef = unknown, MutationRef = unknown>(
+  options: ConvexBridgeStoreOptions<Ctx, QueryRef, MutationRef>,
+): StorePort<Ctx> {
+  const runQuery =
+    options.runQuery ?? ((ctx: Ctx, ref: QueryRef, args) => (ctx as any).runQuery(ref, args))
+  const runMutation =
+    options.runMutation ??
+    ((ctx: Ctx, ref: MutationRef, args) => (ctx as any).runMutation(ref, args))
+
+  return {
+    id: 'convex-bridge',
+    store<R>(ctx: Ctx, model: string): RecordStore<R> {
+      const read = async (args: Omit<ConvexReadArgs, 'model'>) =>
+        decode(await runQuery(ctx, options.refs.query, { ...args, model }))
+      const write = async (args: Omit<ConvexWriteArgs, 'model'>) =>
+        decode(await runMutation(ctx, options.refs.mutation, { ...args, model }))
+      return {
+        create: (data) => write({ op: 'create', data: encode(data) }),
+        findOne: (where) => read({ op: 'findOne', where: encode(where) }),
+        findMany: (query) => read({ op: 'findMany', query: encode(query) }),
+        count: (where = []) => read({ op: 'count', where: encode(where) }),
+        updateWhere: (where, patch) =>
+          write({ op: 'updateWhere', where: encode(where), patch: encode(patch) }),
+        deleteWhere: (where) => write({ op: 'deleteWhere', where: encode(where) }),
+      }
+    },
+  }
+}
+
+// --- Identity and host --------------------------------------------------------
+
+/** @experimental */
+export type ConvexIdentityOptions<Ctx> = Omit<IdentityPort<Ctx>, 'id'> & {
+  /** Default: `convex`. */
+  id?: string
+}
+
+/**
+ * An identity port from the host's own lookups: `getUser` reads
+ * `ctx.auth.getUserIdentity()` (or the request) and maps it to the kit's user,
+ * including its `role`.
+ *
+ * @experimental
+ */
+export function convexIdentity<Ctx>(options: ConvexIdentityOptions<Ctx>): IdentityPort<Ctx> {
+  return { ...options, id: options.id ?? 'convex' }
+}
+
+/** The context of one request: the `httpAction`'s context plus the request. @experimental */
+export type ConvexKitCtx<ActionCtx extends object = object> = ActionCtx & { request: Request }
+
+/** @experimental */
+export type ConvexHostOptions<Ctx> = {
+  /** `createConvexBridgeStore(...)` for the HTTP routes. */
+  store: StorePort<Ctx>
+  identity: IdentityPort<Ctx>
+  /** Signs the kit's tokens. At least 32 characters; keep it in a Convex environment variable. */
+  secret: string | ((ctx: Ctx) => string)
+  /** Default: `ctx.request`. */
+  request?: (ctx: Ctx) => Request | null
+  /** Default: `console`. */
+  logger?: Logger
+}
+
+/**
+ * The host the add-on definitions take, made from a store and an identity.
+ *
+ * @experimental
+ */
+export function convexHost<Ctx = ConvexKitCtx>(options: ConvexHostOptions<Ctx>): HostAdapter<Ctx> {
+  const { store, identity } = options
+  const logger = options.logger ?? console
+  const secretOf =
+    typeof options.secret === 'function' ? options.secret : () => options.secret as string
+  return {
+    id: `convex:${identity.id}+${store.id}`,
+    getUser: (ctx, opts) => identity.getUser(ctx, opts),
+    ...(identity.findUserById ? { findUserById: identity.findUserById.bind(identity) } : {}),
+    ...(identity.findUserByEmail
+      ? { findUserByEmail: identity.findUserByEmail.bind(identity) }
+      : {}),
+    ...(identity.findUsersByIds ? { findUsersByIds: identity.findUsersByIds.bind(identity) } : {}),
+    ...(identity.searchUsers ? { searchUsers: identity.searchUsers.bind(identity) } : {}),
+    store: (ctx, model) => store.store(ctx, model),
+    ...(store.transaction ? { transaction: store.transaction.bind(store) } : {}),
+    secret(ctx) {
+      const secret = secretOf(ctx)
+      if (!secret || secret.length < 32) {
+        throw new Error('admin-kit: the host secret must be at least 32 characters')
+      }
+      return secret
+    },
+    request: options.request ?? ((ctx) => (ctx as ConvexKitCtx).request ?? null),
+    logger: () => logger,
+  }
+}
+
+// --- HTTP ---------------------------------------------------------------------
+
+/** @experimental */
+export type ConvexHttpOptions<ActionCtx extends object> = {
+  addons: readonly AddonDefinition<ConvexKitCtx<ActionCtx>>[]
+  runtime: KitRuntime<ConvexKitCtx<ActionCtx>>
+  /** Where the routes are mounted. Default: `/api/admin-kit`. */
+  basePath?: string
+  /** An unexpected failure (never a `KitError`). Default: `runtime.logger(ctx).error`. */
+  onError?: (error: unknown, ctx: ConvexKitCtx<ActionCtx>) => void
+}
+
+/** A route's methods and full path. */
+type Mounted<Ctx> = { path: string; route: RouteDefinition<Ctx, any, any> }
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  })
+}
+
+/** Validates the options, wires the add-ons once and lists their routes. */
+function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>) {
+  type Ctx = ConvexKitCtx<ActionCtx>
+  const { runtime } = options
+  if (runtime.rateLimit && !runtime.clientIp) {
+    throw new Error(
+      'admin-kit: the Convex adapter needs clientIp with rateLimit (trustedHeaderClientIp); ' +
+        'without a trusted address every client would share one bucket',
+    )
+  }
+  if (isAccessConfig(runtime.admin)) assertValidAccess(runtime.admin)
+  else if (typeof (runtime.admin as AdminCheck<Ctx> | undefined) !== 'function') {
+    throw new Error('admin-kit: the Convex adapter needs runtime.admin, e.g. roleAdminCheck()')
+  }
+
+  const siblings = new Map<string, AddonDefinition<Ctx>>()
+  for (const addon of options.addons) {
+    if (siblings.has(addon.id)) throw new Error(`admin-kit: add-on "${addon.id}" is mounted twice`)
+    siblings.set(addon.id, addon)
+  }
+  for (const addon of options.addons) addon.wire?.(siblings)
+
+  const base = (options.basePath ?? '/api/admin-kit').replace(/\/+$/, '')
+  const routes = new Map<string, Mounted<Ctx>>()
+  for (const addon of options.addons) {
+    for (const route of addon.routes) {
+      const path = `${base}${route.path}`
+      const key = `${route.method} ${path}`
+      if (routes.has(key)) {
+        throw new Error(`admin-kit: two routes answer ${route.method} ${route.path}`)
+      }
+      routes.set(key, { path, route })
+    }
+  }
+
+  async function handle(actionCtx: ActionCtx, request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const found = routes.get(`${request.method} ${url.pathname}`)
+    if (!found) return json({ code: 'NOT_FOUND', message: 'Not found' }, 404)
+    const { route } = found
+    const ctx: Ctx = { ...actionCtx, request }
+    try {
+      const query: Record<string, string> = {}
+      // The first value of a repeated parameter wins, as on the Hono transport.
+      for (const [key, value] of url.searchParams) query[key] ??= value
+      const input = await inputOf(request, route, query)
+      // A bad body still goes through the earlier checks, then fails in place of the handler.
+      const target = input.ok
+        ? route
+        : {
+            ...route,
+            input: undefined,
+            handler: async () => {
+              throw input.error
+            },
+          }
+      const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
+      return json(output ?? null)
+    } catch (error) {
+      if (error instanceof KitError) {
+        const retryAfter = error.details?.retryAfter
+        return json(
+          { ...error.details, code: error.code, message: error.message },
+          STATUS[error.status],
+          retryAfter ? { 'retry-after': retryAfter } : {},
+        )
+      }
+      if (options.onError) options.onError(error, ctx)
+      else runtime.logger(ctx).error('admin-kit: route failed', error)
+      return json({ code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' }, 500)
+    }
+  }
+
+  return { routes: [...routes.values()], handle }
+}
+
+/**
+ * A Fetch handler serving every route of `addons` under `basePath`, for a
+ * Convex `httpAction`. Errors answer `{ code, message, ...details }` with the
+ * matching status; a 429 also sets `Retry-After`. It sets no CORS headers, so
+ * serve the panel from the same origin or through the app's proxy.
+ *
+ * Throws at construction when `rateLimit` has no `clientIp`, when two add-ons
+ * share an id, or when two routes share a method and path.
+ *
+ * @experimental
+ */
+export function createConvexHttpHandler<ActionCtx extends object = object>(
+  options: ConvexHttpOptions<ActionCtx>,
+): (ctx: ActionCtx, request: Request) => Promise<Response> {
+  return prepare(options).handle
+}
+
+/**
+ * Registers every add-on route on the host's `httpRouter` in `convex/http.ts`:
+ *
+ *   const http = httpRouter()
+ *   mountConvexHttpRoutes(http, { addons, runtime, httpAction })
+ *   export default http
+ *
+ * @experimental
+ */
+export function mountConvexHttpRoutes<ActionCtx extends object, Handler>(
+  router: ConvexHttpRouter<Handler>,
+  options: ConvexHttpOptions<ActionCtx> & {
+    /** `httpAction` from the host's `./_generated/server`. */
+    httpAction: (handler: (ctx: any, request: Request) => Promise<Response>) => Handler
+  },
+): void {
+  const { routes, handle } = prepare(options)
+  const handler = options.httpAction(handle)
+  for (const { path, route } of routes) {
+    router.route({ path, method: route.method, handler })
+  }
+}

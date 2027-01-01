@@ -77,6 +77,7 @@ describe('published package exports', () => {
       './client',
       './adapters/better-auth',
       './adapters/cloudflare-access',
+      './adapters/convex',
       './adapters/drizzle',
       './adapters/hono',
       './adapters/token',
