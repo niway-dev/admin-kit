@@ -22,6 +22,7 @@ export default defineConfig({
     'src/client.ts',
     'src/adapters-better-auth.ts',
     'src/adapters-cloudflare-access.ts',
+    'src/adapters-convex.ts',
     'src/adapters-drizzle.ts',
     'src/adapters-hono.ts',
     'src/adapters-token.ts',

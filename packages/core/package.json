@@ -9,6 +9,7 @@
     "./in-batches": "./src/in-batches.ts",
     "./adapters/better-auth": "./src/adapters/better-auth.ts",
     "./adapters/cloudflare-access": "./src/adapters/cloudflare-access.ts",
+    "./adapters/convex": "./src/adapters/convex.ts",
     "./adapters/drizzle": "./src/adapters/drizzle.ts",
     "./adapters/hono": "./src/adapters/hono.ts",
     "./adapters/token": "./src/adapters/token.ts",

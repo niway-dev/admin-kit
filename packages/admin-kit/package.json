@@ -68,6 +68,10 @@
       "types": "./dist/adapters-cloudflare-access.d.ts",
       "default": "./dist/adapters-cloudflare-access.js"
     },
+    "./adapters/convex": {
+      "types": "./dist/adapters-convex.d.ts",
+      "default": "./dist/adapters-convex.js"
+    },
     "./adapters/drizzle": {
       "types": "./dist/adapters-drizzle.d.ts",
       "default": "./dist/adapters-drizzle.js"

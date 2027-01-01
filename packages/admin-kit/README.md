@@ -75,6 +75,7 @@ const identity = composeIdentity([
 | `niway-admin-kit/client`                     | Browser client and Better Auth client plugin                                               |
 | `niway-admin-kit/adapters/better-auth`       | Better Auth host: `betterAuthHost`, `toApiError`, `toBetterAuthPlugin` and the ports       |
 | `niway-admin-kit/adapters/cloudflare-access` | Cloudflare Access identity (experimental): verifies the Access token with Web Crypto       |
+| `niway-admin-kit/adapters/convex`            | Convex schema, store and HTTP routes (experimental), no `convex` import                    |
 | `niway-admin-kit/adapters/drizzle`           | Drizzle SQLite/D1 store and schema (experimental), needs `drizzle-orm`                     |
 | `niway-admin-kit/adapters/hono`              | Hono transport and rate limiters (experimental), needs `hono`                              |
 | `niway-admin-kit/adapters/token`             | Named bearer tokens for machines (experimental): `tokenIdentity`, read-only tokens         |
