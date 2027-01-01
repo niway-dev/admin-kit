@@ -237,6 +237,33 @@ const shellStyles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
 
+  listRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: 10,
+    paddingBlock: 12,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: color.borderSubtle,
+  },
+  listRowMain: {
+    display: 'grid',
+    gap: space.s3,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+  },
+  errorText: {
+    color: color.dangerText,
+    fontFamily: font.mono,
+    fontSize: typeScale.microSize,
+    fontVariantNumeric: 'tabular-nums',
+    overflowWrap: 'anywhere',
+  },
+
   screen: {
     position: 'relative',
     isolation: 'isolate',
@@ -765,6 +792,24 @@ export function RowActions({ children }: { children: ReactNode }) {
  */
 export function DrawerBody({ children }: { children: ReactNode }) {
   return <div {...stylex.props(shellStyles.drawerBody)}>{children}</div>
+}
+
+/**
+ * One row of a drawer's list: content on the left, an action on the right.
+ * Render several inside an element with `role="list"`.
+ */
+export function ListRow({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div role="listitem" {...stylex.props(shellStyles.listRow)}>
+      <div {...stylex.props(shellStyles.listRowMain)}>{children}</div>
+      {action}
+    </div>
+  )
+}
+
+/** Monospace data in the danger tone, such as a failed hook's error. */
+export function ErrorText({ children }: { children: ReactNode }) {
+  return <span {...stylex.props(shellStyles.errorText)}>{children}</span>
 }
 
 /**

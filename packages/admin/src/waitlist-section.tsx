@@ -5,10 +5,12 @@ import {
   Card,
   ConfirmDialog,
   ButtonRow,
+  Cluster,
   DataTable,
   Drawer,
   DrawerBody,
   EmptyState,
+  ErrorText,
   FieldRow,
   FilterBar,
   FilterField,
@@ -659,7 +661,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
           </TileRow>
 
           <FilterBar>
-            <FilterField width={280}>
+            <FilterField width={270}>
               <Input
                 size="sm"
                 type="search"
@@ -673,7 +675,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 }}
               />
             </FilterField>
-            <FilterField width={156}>
+            <FilterField width={164}>
               <Select
                 size="sm"
                 aria-label={t('waitlist.filter.source')}
@@ -682,7 +684,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 onValueChange={(value) => changeFilter(() => setSource(value))}
               />
             </FilterField>
-            <FilterField width={148}>
+            <FilterField width={176}>
               <Select
                 size="sm"
                 aria-label={t('waitlist.filter.locale')}
@@ -799,11 +801,16 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
       >
         {detail ? (
           <DrawerBody>
-            <div>
+            <Cluster gap="sm">
               <Badge dot tone={STATUS_TONE[detail.status] ?? 'neutral'}>
                 {statusLabel(detail.status)}
               </Badge>
-            </div>
+              {detail.lastHookStatus === 'failed' ? (
+                <Badge tone="danger" icon="triangle-alert">
+                  {t('common.hookFailed')}
+                </Badge>
+              ) : null}
+            </Cluster>
             <div>
               <FieldRow mono label={t('waitlist.field.email')}>
                 {detail.email}
@@ -817,8 +824,8 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
                 </FieldRow>
               ))}
               <FieldRow label={t('waitlist.field.source')}>{detail.source ?? dash}</FieldRow>
-              <FieldRow label={t('waitlist.field.locale')}>
-                {detail.locale ? languageName(detail.locale, locale) : dash}
+              <FieldRow mono label={t('waitlist.field.locale')}>
+                {detail.locale ? detail.locale.toUpperCase() : dash}
               </FieldRow>
               <FieldRow label={t('waitlist.field.createdAt')}>
                 {formatDate(detail.createdAt, locale) ?? dash}
@@ -828,9 +835,13 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
               </FieldRow>
               {detail.lastHookName ? (
                 <FieldRow label={t('common.lastHook')}>
-                  {detail.lastHookStatus === 'failed'
-                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
-                    : detail.lastHookName}
+                  {detail.lastHookStatus === 'failed' ? (
+                    <ErrorText>
+                      {`${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`}
+                    </ErrorText>
+                  ) : (
+                    detail.lastHookName
+                  )}
                 </FieldRow>
               ) : null}
             </div>

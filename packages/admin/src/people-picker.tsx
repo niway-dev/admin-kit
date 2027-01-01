@@ -64,7 +64,7 @@ export function PeoplePicker({ api, current, onPick }: PeoplePickerProps) {
   // While a newer search runs, the people of the previous one are not offered.
   const shown = searching && found?.query === query ? found : null
   const status = !searching
-    ? t('features.search.hint')
+    ? null
     : shown === null
       ? t('common.loading')
       : shown.error !== null
@@ -78,7 +78,9 @@ export function PeoplePicker({ api, current, onPick }: PeoplePickerProps) {
       <Input
         type="search"
         autoComplete="off"
-        aria-label={t('features.search.label')}
+        iconLeft="search"
+        label={t('features.search.addPersonLabel')}
+        hint={!searching ? t('features.search.hint') : undefined}
         placeholder={t('features.search.label')}
         value={text}
         onChange={(event) => setText(event.target.value)}

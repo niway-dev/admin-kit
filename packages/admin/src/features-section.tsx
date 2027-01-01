@@ -16,6 +16,9 @@ import {
   EmptyState,
   Grid,
   Input,
+  ListRow,
+  PanelContent,
+  SectionHeader,
   Select,
   Skeleton,
   Stack,
@@ -26,13 +29,14 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TableSkeleton,
   Text,
   VisuallyHidden,
   useAdminKit,
   useToast,
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { formatDate } from './format'
+import { formatShortDate } from './format'
 import { PeoplePicker } from './people-picker'
 
 export type FeaturesSectionProps = { api: FeaturesApi; config: FeaturesConfig }
@@ -94,87 +98,88 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
   }))
 
   return (
-    <Stack gap="lg">
+    <PanelContent>
+      <SectionHeader title={t('features.title')} meta={t('features.meta')} />
+
       <Grid>
         <StatTile label={t('features.stats.total')} value={stats?.total ?? dash} />
         <StatTile label={t('features.stats.grants')} value={stats?.grants ?? dash} />
         <StatTile label={t('features.stats.optIns')} value={stats?.optIns ?? dash} />
       </Grid>
 
-      <Card>
-        {error ? (
+      {error ? (
+        <Card>
           <EmptyState
+            icon="cloud-off"
             title={t('panel.error.title')}
             description={error.message}
             action={<Button onClick={() => void load()}>{t('common.retry')}</Button>}
           />
-        ) : rows === null ? (
-          <Stack gap="md" aria-busy="true" aria-label={t('common.loading')}>
-            <Skeleton height={32} />
-            <Skeleton height={32} />
-          </Stack>
-        ) : rows.length === 0 ? (
+        </Card>
+      ) : rows === null ? (
+        <TableSkeleton label={t('common.loading')} />
+      ) : rows.length === 0 ? (
+        <Card>
           <EmptyState title={t('features.empty.title')} description={t('features.empty.body')} />
-        ) : (
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>{t('features.col.feature')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.col.default')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.col.mode')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.col.optIn')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.col.grants')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.col.optIns')}</TableHeaderCell>
-                <TableHeaderCell>
-                  <VisuallyHidden>{t('features.col.actions')}</VisuallyHidden>
-                </TableHeaderCell>
+        </Card>
+      ) : (
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>{t('features.col.feature')}</TableHeaderCell>
+              <TableHeaderCell>{t('features.col.default')}</TableHeaderCell>
+              <TableHeaderCell>{t('features.col.mode')}</TableHeaderCell>
+              <TableHeaderCell>{t('features.col.optIn')}</TableHeaderCell>
+              <TableHeaderCell>{t('features.col.grants')}</TableHeaderCell>
+              <TableHeaderCell>{t('features.col.optIns')}</TableHeaderCell>
+              <TableHeaderCell>
+                <VisuallyHidden>{t('features.col.actions')}</VisuallyHidden>
+              </TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.key}>
+                <TableCell mono>
+                  <Cluster gap="sm">
+                    {row.key}
+                    {row.labs ? <Badge tone="accent">{t('features.labs')}</Badge> : null}
+                  </Cluster>
+                </TableCell>
+                <TableCell muted>
+                  {t(row.default ? 'features.default.on' : 'features.default.off')}
+                </TableCell>
+                <TableCell>
+                  <Select
+                    size="sm"
+                    aria-label={t('features.modeFor', { key: row.key })}
+                    value={row.mode}
+                    options={modeOptions}
+                    onValueChange={(mode) => {
+                      if (mode !== row.mode) void save(row, { mode: mode as ListedFeature['mode'] })
+                    }}
+                  />
+                </TableCell>
+                <TableCell>
+                  <Checkbox
+                    aria-label={t('features.optInFor', { key: row.key })}
+                    checked={row.optInAllowed}
+                    disabled={!row.labs}
+                    onCheckedChange={(checked) => void save(row, { optInAllowed: checked })}
+                  />
+                </TableCell>
+                <TableCell mono>{row.grants}</TableCell>
+                <TableCell mono>{row.optIns}</TableCell>
+                <TableCell>
+                  <Button size="sm" variant="ghost" onClick={() => setManaging(row.key)}>
+                    {t('features.manage')}
+                  </Button>
+                </TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.key}>
-                  <TableCell>
-                    <Cluster gap="sm">
-                      <Text>{row.key}</Text>
-                      {row.labs ? <Badge tone="accent">{t('features.labs')}</Badge> : null}
-                    </Cluster>
-                  </TableCell>
-                  <TableCell>
-                    {t(row.default ? 'features.default.on' : 'features.default.off')}
-                  </TableCell>
-                  <TableCell>
-                    <Select
-                      size="sm"
-                      aria-label={t('features.modeFor', { key: row.key })}
-                      value={row.mode}
-                      options={modeOptions}
-                      onValueChange={(mode) => {
-                        if (mode !== row.mode)
-                          void save(row, { mode: mode as ListedFeature['mode'] })
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Checkbox
-                      aria-label={t('features.optInFor', { key: row.key })}
-                      checked={row.optInAllowed}
-                      disabled={!row.labs}
-                      onCheckedChange={(checked) => void save(row, { optInAllowed: checked })}
-                    />
-                  </TableCell>
-                  <TableCell>{row.grants}</TableCell>
-                  <TableCell>{row.optIns}</TableCell>
-                  <TableCell>
-                    <Button size="sm" variant="ghost" onClick={() => setManaging(row.key)}>
-                      {t('features.manage')}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
       <PeopleDrawer
         api={api}
@@ -183,7 +188,7 @@ export function FeaturesSection({ api, config }: FeaturesSectionProps) {
         onClose={() => setManaging(null)}
         onChanged={load}
       />
-    </Stack>
+    </PanelContent>
   )
 }
 
@@ -331,44 +336,41 @@ function PeopleDrawer({ api, canSearch, featureKey, onClose, onChanged }: People
         ) : people.length === 0 ? (
           <Text muted>{t('features.people.empty')}</Text>
         ) : (
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>{t('features.people.person')}</TableHeaderCell>
-                <TableHeaderCell>{t('features.people.source')}</TableHeaderCell>
-                <TableHeaderCell>
-                  <VisuallyHidden>{t('features.col.actions')}</VisuallyHidden>
-                </TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {people.map((person) => (
-                <TableRow key={person.id}>
-                  <TableCell>
-                    <Stack gap="xs">
-                      <Text>{person.user?.email ?? person.userId}</Text>
-                      <Text small muted>
-                        {formatDate(person.createdAt, locale) ?? ''}
-                      </Text>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
+          <div role="list">
+            {people.map((person) => {
+              const email = person.user?.email ?? person.userId
+              return (
+                <ListRow
+                  key={person.id}
+                  action={
+                    /* An opt-in is the person's own choice: only an admin grant is revoked here. */
+                    person.source === 'granted' ? (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        aria-label={t('features.revokePerson', { email })}
+                        onClick={() => void revoke(person)}
+                      >
+                        {t('features.revoke')}
+                      </Button>
+                    ) : null
+                  }
+                >
+                  <Text small mono>
+                    {email}
+                  </Text>
+                  <Cluster gap="sm">
                     <Badge tone={person.source === 'granted' ? 'accent' : 'neutral'}>
                       {t(`features.source.${person.source}`)}
                     </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {/* An opt-in is the person's own choice: only an admin grant is revoked here. */}
-                    {person.source === 'granted' ? (
-                      <Button size="sm" variant="danger" onClick={() => void revoke(person)}>
-                        {t('features.revoke')}
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    <Text small muted>
+                      {formatShortDate(person.createdAt, locale) ?? ''}
+                    </Text>
+                  </Cluster>
+                </ListRow>
+              )
+            })}
+          </div>
         )}
       </Stack>
     </Drawer>

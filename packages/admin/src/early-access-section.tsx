@@ -10,11 +10,13 @@ import {
   ButtonRow,
   Card,
   ConfirmDialog,
+  Cluster,
   DataTable,
   Dialog,
   Drawer,
   DrawerBody,
   EmptyState,
+  ErrorText,
   FieldRow,
   FilterBar,
   FilterField,
@@ -623,7 +625,7 @@ export function EarlyAccessSection({
               aria-label={t('earlyAccess.col.status')}
             />
             <FilterSpacer />
-            <FilterField width={260}>
+            <FilterField width={290}>
               <Input
                 size="sm"
                 type="search"
@@ -737,11 +739,16 @@ export function EarlyAccessSection({
       >
         {detail ? (
           <DrawerBody>
-            <div>
+            <Cluster gap="sm">
               <Badge dot tone={STATUS_TONE[detail.status] ?? 'neutral'}>
                 {statusLabel(detail.status)}
               </Badge>
-            </div>
+              {detail.lastHookStatus === 'failed' ? (
+                <Badge tone="danger" icon="triangle-alert">
+                  {t('common.hookFailed')}
+                </Badge>
+              ) : null}
+            </Cluster>
             <div>
               <FieldRow mono label={t('earlyAccess.field.email')}>
                 {emailOf(detail)}
@@ -766,9 +773,13 @@ export function EarlyAccessSection({
               </FieldRow>
               {detail.lastHookName ? (
                 <FieldRow label={t('common.lastHook')}>
-                  {detail.lastHookStatus === 'failed'
-                    ? `${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`
-                    : detail.lastHookName}
+                  {detail.lastHookStatus === 'failed' ? (
+                    <ErrorText>
+                      {`${detail.lastHookName}: ${detail.lastHookError ?? t('common.hookFailed')}`}
+                    </ErrorText>
+                  ) : (
+                    detail.lastHookName
+                  )}
                 </FieldRow>
               ) : null}
             </div>
