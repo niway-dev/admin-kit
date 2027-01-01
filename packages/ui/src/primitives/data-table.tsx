@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useAdminKit } from '../context'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
@@ -14,6 +14,7 @@ import {
   TablePagination,
   TableRow,
 } from './table'
+import { isRowClick } from './row-click'
 
 type Key<Row> = Extract<keyof Row, string>
 type RenderableKey<Row> = {
@@ -181,20 +182,6 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
     onSelectionChange(next)
   }
 
-  function rowClickHandler(row: Row, click: (row: Row) => void) {
-    return (event: ReactMouseEvent<HTMLTableRowElement>) => {
-      const target = event.target
-      const element = event.currentTarget
-      // React bubbles clicks out of portals, so a dialog or menu opened from a
-      // cell lands here although it is not inside the row.
-      if (!(target instanceof Element) || !element.contains(target)) return
-      // Only a control inside the row counts; `closest` also walks past it.
-      const control = target.closest(OWN_ACTION)
-      if (control && element.contains(control)) return
-      click(row)
-    }
-  }
-
   function defaultCell(row: Row, id: string): ReactNode {
     const value = (row as Record<string, unknown>)[id]
     if (value === null || value === undefined || value === '') return t('common.none')
@@ -265,7 +252,13 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
               selected={selected?.has(id) ?? false}
               interactive={click !== undefined}
               tabIndex={click ? 0 : undefined}
-              onClick={click ? rowClickHandler(row, click) : undefined}
+              onClick={
+                click
+                  ? (event) => {
+                      if (isRowClick(event)) click(row)
+                    }
+                  : undefined
+              }
               onKeyDown={
                 click
                   ? (event) => {
@@ -312,30 +305,3 @@ export function DataTable<Row extends object, const Columns extends ColumnsOf<Ro
     </Table>
   )
 }
-
-/**
- * A click inside one of these does its own thing and does not open the row. The
- * selection and actions cells are marked so a near miss on their controls does
- * not open it either.
- */
-const OWN_ACTION = [
-  'button, a, input, textarea, select, label, summary',
-  '[contenteditable]:not([contenteditable="false"])',
-  '[data-row-ignore]',
-  ...[
-    'button',
-    'checkbox',
-    'combobox',
-    'link',
-    'menuitem',
-    'menuitemcheckbox',
-    'menuitemradio',
-    'option',
-    'radio',
-    'slider',
-    'spinbutton',
-    'switch',
-    'tab',
-    'textbox',
-  ].map((role) => `[role="${role}"]`),
-].join(', ')

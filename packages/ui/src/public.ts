@@ -21,6 +21,7 @@ import type {
   SectionHeader,
   TableSkeleton,
   ToolbarCount,
+  TileRow,
   Truncate,
   UserCell,
 } from './primitives/shell'
@@ -74,7 +75,25 @@ export { Padded } from './primitives/layout'
 export { CodeBlock, FieldRow } from './primitives/shell'
 export type { IconName, IconSource } from './primitives/icon'
 
+// KPI tiles
+export { StatTile, type StatTileProps } from './primitives/layout'
+export { TileRow } from './primitives/shell'
+
+// People and account lists
+export { Avatar, type AvatarProps } from './primitives/avatar'
+export { Meter, type MeterProps } from './primitives/meter'
+export { CopyField, type CopyFieldProps } from './primitives/copy-field'
+export {
+  ActionBanner,
+  type ActionBannerProps,
+  EntityList,
+  type EntityListProps,
+  EntityRow,
+  type EntityRowProps,
+} from './primitives/entity-list'
+
 // Navigation and overlays
+export { ActionMenu, type ActionMenuItem, type ActionMenuProps } from './primitives/action-menu'
 export { type TabItem, TabPanel, Tabs, type TabsProps } from './primitives/tabs'
 export {
   ConfirmDialog,
@@ -162,5 +181,7 @@ export type FilterTextProps = ComponentProps<typeof FilterText>
 export type StackProps = ComponentProps<typeof Stack>
 /** @experimental */
 export type ClusterProps = ComponentProps<typeof Cluster>
+/** @experimental */
+export type TileRowProps = ComponentProps<typeof TileRow>
 /** @experimental */
 export type GridProps = ComponentProps<typeof Grid>

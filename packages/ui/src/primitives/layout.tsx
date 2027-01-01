@@ -291,6 +291,7 @@ export function Logo({ src }: { src: string }) {
   return <img src={safe} alt="" {...stylex.props(styles.logo)} />
 }
 
+/** @experimental */
 export type StatTileProps = {
   label: ReactNode
   value: ReactNode
@@ -310,7 +311,11 @@ const DOT = {
   danger: styles.dotDanger,
 }
 
-/** A number and what it counts. With `onClick` it is a toggle button. */
+/**
+ * A number and what it counts. With `onClick` it is a toggle button.
+ *
+ * @experimental
+ */
 export function StatTile({ label, value, tone, onClick, selected }: StatTileProps) {
   const content = (
     <>

@@ -300,6 +300,7 @@ import { Button, DataTable, FormField, Input, useToast } from 'niway-admin-kit/u
 | Dialogs | `Dialog`, `ConfirmDialog`, `Drawer`, `DrawerBody`, `useToast`                                                                                                                                         |
 | Layout  | `PanelContent`, `SectionHeader`, `FilterBar`, `FilterField`, `FilterSpacer`, `FilterText`, `Toolbar`, `ToolbarCount`, `ToolbarSeparator`, `ButtonRow`, `Stack`, `Cluster`, `Grid`, `Tabs`, `TabPanel` |
 | Display | `Badge`, `Card`, `EmptyState`, `Heading`, `Text`, `Padded`, `CodeBlock`, `FieldRow`, `VisuallyHidden`                                                                                                 |
+| People  | `EntityList`, `EntityRow`, `Avatar`, `Meter`, `ActionMenu`, `ActionBanner`, `CopyField`, `StatTile`, `TileRow`                                                                                        |
 
 Each component's props type is exported next to it (`DataTableProps`, `ButtonProps`, ...).
 `useToast()` returns a function that keeps its identity:

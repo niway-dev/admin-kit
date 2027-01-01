@@ -7,6 +7,8 @@ paths:
   - packages/admin/src/use-addons.ts
   - packages/ui/src/public.ts
   - packages/ui/src/primitives/data-table.tsx
+  - packages/ui/src/primitives/entity-list.tsx
+  - packages/ui/src/primitives/action-menu.tsx
   - packages/admin-kit/src/admin.ts
   - packages/admin-kit/src/ui.ts
   - packages/admin-kit/src/ui.test.tsx
@@ -31,6 +33,8 @@ their sections with the table, form controls, dialogs and layout from `niway-adm
    toasts and locale.
 5. `niway-admin-kit/ui` re-exports a named list from `packages/ui/src/public.ts`; `admin.css`
    holds the classes of both entry points.
+6. For KPIs and people or account lists the list has `StatTile`, `TileRow`, `Avatar`, `Meter`,
+   `ActionMenu`, `CopyField`, `ActionBanner`, `EntityList` and `EntityRow`.
 
 ## Contracts
 
@@ -110,6 +114,9 @@ their sections with the table, form controls, dialogs and layout from `niway-adm
 
 ## Gotchas
 
+- React bubbles events out of portals. `ActionMenu` stops its own clicks, and `DataTable` and
+  `EntityRow` ignore clicks from outside their DOM (`row-click.ts`).
+- `EntityRow` with `onClick` makes the title and subtitle a button, so neither may hold a control.
 - A wrapper around `DataTable` is generic over `Row` and `Columns` and takes
   `DataTableProps<Row, Columns>` whole. Without `Columns`, `sort.by` widens to `string`; `Omit`
   collapses the paired props (`page` with `onPageChange`) and the wrapper stops type-checking.
