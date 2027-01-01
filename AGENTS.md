@@ -7,7 +7,7 @@
 - `packages/core`, `waitlist`, `early-access`, `ui`, `admin`, `cli`: **private** workspace packages (`@admin-kit/*`). Their `exports` point at `src`.
 - `packages/admin-kit`: the **only published package**, `niway-admin-kit`. tsdown bundles the private packages into it. Its `src/*.ts` files are one-line re-exports; each is a tsdown entry and a subpath export.
 - `packages/config`: shared `tsconfig.base.json`.
-- `apps/documentation`: Astro Starlight docs. `apps/playground`: TanStack Start + Hono + Drizzle (SQLite) + Better Auth.
+- `apps/documentation`: landing page and Astro Starlight docs. `apps/playground`: TanStack Start + Hono + Drizzle (SQLite) + Better Auth.
 
 ## Rules
 

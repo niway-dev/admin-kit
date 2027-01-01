@@ -1,0 +1,41 @@
+---
+import { mainLinks, REPOSITORY } from '../links'
+import SidebarList from './SidebarList.astro'
+
+// "Docs" is the page list above, so the mobile menu only repeats the other header links.
+const headerLinks = [
+  ...mainLinks.filter(({ label }) => label !== 'Docs'),
+  { label: 'GitHub', href: REPOSITORY },
+]
+---
+
+<SidebarList entries={Astro.locals.starlightRoute.sidebar} />
+<ul class="header-links">
+  {headerLinks.map(({ label, href }) => (
+    <li>
+      <a href={href}>{label}</a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .header-links {
+    margin: 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border-subtle);
+    list-style: none;
+  }
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  @media (min-width: 50rem) {
+    .header-links {
+      display: none;
+    }
+  }
+</style>

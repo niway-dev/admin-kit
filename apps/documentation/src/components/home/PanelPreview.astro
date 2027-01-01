@@ -1,0 +1,519 @@
+---
+// The waitlist section of the panel, drawn with sample people.
+import './mock.css'
+import Icon from './Icon.astro'
+import type { IconName } from './icons'
+
+const sections: { icon: IconName; label: string; count?: number }[] = [
+  { icon: 'list', label: 'Waitlist', count: 14 },
+  { icon: 'flask', label: 'Early access', count: 6 },
+  { icon: 'sparkles', label: 'Features' },
+  { icon: 'mail', label: 'Invites', count: 3 },
+]
+
+const totals = [
+  { label: 'Total', value: 84, tone: 'neutral' },
+  { label: 'Pending', value: 14, tone: 'pending' },
+  { label: 'Approved', value: 52, tone: 'plain' },
+  { label: 'Rejected', value: 6, tone: 'rejected' },
+  { label: 'Completed', value: 12, tone: 'completed' },
+]
+
+const tones = {
+  Pending: 'pending',
+  Approved: 'plain',
+  Rejected: 'rejected',
+  Completed: 'completed',
+} as const
+
+interface Person {
+  email: string
+  status: keyof typeof tones
+  hookFailed?: boolean
+  company: string
+  size: number
+  source: string
+  language: string
+  joined: string
+}
+
+const people: Person[] = [
+  {
+    email: 'elena@kontor.example',
+    status: 'Pending',
+    company: 'Kontor',
+    size: 4,
+    source: 'landing',
+    language: 'EN',
+    joined: 'Apr 12',
+  },
+  {
+    email: 'mateo@northlane.example',
+    status: 'Approved',
+    company: 'Northlane',
+    size: 12,
+    source: 'referral',
+    language: 'ES',
+    joined: 'Apr 12',
+  },
+  {
+    email: 'priya@altamar.example',
+    status: 'Pending',
+    company: 'Altamar',
+    size: 38,
+    source: 'blog',
+    language: 'EN',
+    joined: 'Apr 12',
+  },
+  {
+    email: 'jonas@casaluz.example',
+    status: 'Pending',
+    company: 'Casa Luz',
+    size: 7,
+    source: 'pricing',
+    language: 'FR',
+    joined: 'Apr 11',
+  },
+  {
+    email: 'lucia@orbita.example',
+    status: 'Approved',
+    hookFailed: true,
+    company: 'Órbita',
+    size: 120,
+    source: 'landing',
+    language: 'EN',
+    joined: 'Apr 11',
+  },
+  {
+    email: 'sam@brightloom.example',
+    status: 'Rejected',
+    company: 'Brightloom',
+    size: 2,
+    source: 'referral',
+    language: 'ES',
+    joined: 'Apr 11',
+  },
+  {
+    email: 'hana@tidewater.example',
+    status: 'Pending',
+    company: 'Tidewater',
+    size: 55,
+    source: 'blog',
+    language: 'EN',
+    joined: 'Apr 10',
+  },
+  {
+    email: 'ada@fieldnote.example',
+    status: 'Completed',
+    company: 'Fieldnote',
+    size: 4,
+    source: 'pricing',
+    language: 'FR',
+    joined: 'Apr 10',
+  },
+]
+
+const columns: { label: string; icon: IconName; numeric?: boolean }[] = [
+  { label: 'Email', icon: 'sort' },
+  { label: 'Status', icon: 'sort' },
+  { label: '#', icon: 'arrowDown' },
+  { label: 'Company', icon: 'sort' },
+  { label: 'Team size', icon: 'sort', numeric: true },
+  { label: 'Source', icon: 'sort' },
+  { label: 'Lang', icon: 'sort' },
+  { label: 'Joined', icon: 'sort' },
+]
+
+const actions = (status: Person['status']): IconName[] =>
+  status === 'Pending' ? ['check', 'x', 'send', 'note'] : ['send', 'note']
+---
+
+<div
+  class="window"
+  role="img"
+  aria-label="The Admin Kit panel on its waitlist section, with sample people"
+>
+  <div class="mock panel" aria-hidden="true" inert data-pagefind-ignore>
+    <svg class="ridge" viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMid slice">
+      <defs>
+        <linearGradient
+          id="ridge-light"
+          gradientUnits="userSpaceOnUse"
+          x1="1040"
+          y1="430"
+          x2="1560"
+          y2="40"
+        >
+          <stop offset="0" stop-color="#a6a6a6"></stop>
+          <stop offset=".35" stop-color="#5c5c5c"></stop>
+          <stop offset="1" stop-color="#1c1c1c"></stop>
+        </linearGradient>
+        <linearGradient id="ridge-far" x1="1" y1="0" x2="0" y2=".6">
+          <stop offset="0" stop-color="#4a4a4a"></stop>
+          <stop offset=".45" stop-color="#1c1c1c"></stop>
+          <stop offset="1" stop-color="#0b0b0b"></stop>
+        </linearGradient>
+        <linearGradient id="ridge-near" x1="1" y1="0" x2=".1" y2=".5">
+          <stop offset="0" stop-color="#262626"></stop>
+          <stop offset=".6" stop-color="#0d0d0d"></stop>
+          <stop offset="1" stop-color="#020202"></stop>
+        </linearGradient>
+      </defs>
+      <rect width="1440" height="900" fill="url(#ridge-light)"></rect>
+      <path
+        d="M-20 -20H690C790 60 910 90 990 200C1070 310 1080 430 1170 540C1260 650 1330 760 1480 800V930H-20Z"
+        fill="url(#ridge-far)"
+      ></path>
+      <path
+        d="M-20 90C410 130 520 220 660 260C810 300 890 400 970 530C1050 660 1170 790 1350 930H-20Z"
+        fill="url(#ridge-near)"
+      ></path>
+    </svg>
+
+    <div class="side glass-card">
+      <div class="brand">
+        <span class="initial">A</span>
+        <span>
+          <strong>Acme</strong>
+          <small>Admin</small>
+        </span>
+      </div>
+      <div class="sections">
+        <span class="caption">Sections</span>
+        {sections.map(({ icon, label, count }, index) => (
+          <span class:list={['section', { current: index === 0 }]}>
+            <Icon name={icon} size={17} />
+            <span class="label">{label}</span>
+            {count && <span class="mono">{count}</span>}
+          </span>
+        ))}
+      </div>
+      <div class="account">
+        <div class="who">
+          <strong>Ada Lovelace</strong>
+          <span class="mono muted">ada@acme.example</span>
+        </div>
+        <span class="btn ghost sm">
+          <Icon name="arrowLeft" />
+          Back to app
+        </span>
+        <span class="btn ghost sm">
+          <Icon name="logOut" />
+          Sign out
+        </span>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="head">
+        <div>
+          <div class="title">Waitlist</div>
+          <div class="muted">84 people, 19 joined this week</div>
+        </div>
+        <span class="btn secondary sm">
+          <Icon name="download" />
+          Export CSV
+        </span>
+      </div>
+
+      <div class="tiles">
+        {totals.map(({ label, value, tone }, index) => (
+          <span class:list={['tile glass-card', tone, { pressed: index === 0 }]}>
+            <span class="tile-label">
+              <i class="dot" />
+              {label}
+            </span>
+            <span class="value">{value}</span>
+          </span>
+        ))}
+      </div>
+
+      <div class="row filters">
+        <span class="field sm search">
+          <Icon name="search" class="muted" />
+          Search by email
+        </span>
+        <span class="field sm source">
+          All sources
+          <Icon name="chevronDown" class="muted" />
+        </span>
+        <span class="field sm language">
+          All languages
+          <Icon name="chevronDown" class="muted" />
+        </span>
+        <span class="results muted">84 results</span>
+      </div>
+
+      <div class="glass-card table">
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <i class="box"></i>
+              </th>
+              {columns.map(({ label, icon, numeric }) => (
+                <th class:list={{ num: numeric }}>
+                  <span>
+                    {label}
+                    <Icon name={icon} size={13} />
+                  </span>
+                </th>
+              ))}
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((person, index) => (
+              <tr>
+                <td>
+                  <i class="box" />
+                </td>
+                <td class="mono">{person.email}</td>
+                <td>
+                  <span class:list={['badge', tones[person.status]]}>
+                    <i class="dot" />
+                    {person.status}
+                  </span>
+                  {person.hookFailed && (
+                    <span class="badge rejected">
+                      <Icon name="alert" size={15} />
+                      Hook failed
+                    </span>
+                  )}
+                </td>
+                <td class="muted mono">#{84 - index}</td>
+                <td>{person.company}</td>
+                <td class="num muted mono">{person.size}</td>
+                <td class="muted">{person.source}</td>
+                <td class="muted mono">{person.language}</td>
+                <td class="muted">{person.joined}</td>
+                <td>
+                  <span class="acts muted">
+                    {actions(person.status).map((icon) => (
+                      <span class="act">
+                        <Icon name={icon} size={17} />
+                      </span>
+                    ))}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .window {
+    height: 700px;
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.2),
+      0 50px 120px rgb(0 0 0 / 0.8);
+  }
+  .panel {
+    display: flex;
+    position: relative;
+    height: 100%;
+    container: panel / inline-size;
+    background: var(--surface-page);
+  }
+  .ridge {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 24px;
+    position: relative;
+    width: 248px;
+    margin: 12px 0 12px 12px;
+    padding: 18px 12px 12px;
+    border-radius: 24px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px;
+    line-height: 1.25;
+  }
+  .initial {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--surface-inverse);
+    color: var(--text-inverse);
+    font: 400 1.25rem/1 var(--display);
+  }
+  .brand strong,
+  .who strong {
+    display: block;
+    font-weight: 600;
+  }
+  .brand small {
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+  .sections {
+    display: grid;
+    gap: 3px;
+  }
+  .caption {
+    padding: 0 10px 6px;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+  .section {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .section.current {
+    background: var(--surface-quiet);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  .label {
+    flex: 1;
+  }
+  .account {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .account .btn.sm {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .who {
+    padding: 0 8px 8px;
+    line-height: 1.35;
+  }
+
+  .content {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 22px;
+    position: relative;
+    min-width: 0;
+    padding: 36px 24px 0;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+  .title {
+    margin-bottom: 6px;
+    font: 400 2.375rem/1.12 var(--display);
+    letter-spacing: -0.015em;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .tile {
+    padding: 14px 18px;
+  }
+  .tile.pressed {
+    border-color: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--text-primary);
+  }
+  .tile-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+  .value {
+    display: block;
+    margin-top: 4px;
+    font: 400 2.125rem/1.1 var(--display);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .search {
+    justify-content: flex-start;
+    width: 270px;
+    color: var(--text-secondary);
+  }
+  .source {
+    width: 164px;
+  }
+  .language {
+    width: 176px;
+  }
+  .results {
+    margin-left: auto;
+    font-size: 0.9375rem;
+  }
+  .badge + .badge {
+    margin-left: 6px;
+  }
+  .act {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+  }
+
+  @container panel (max-width: 899px) {
+    .side {
+      display: none;
+    }
+    .content {
+      padding-inline: 16px;
+    }
+    .ridge {
+      overflow: visible;
+      transform: translateX(44%);
+    }
+  }
+  @container panel (max-width: 560px) {
+    .content {
+      padding-top: 24px;
+    }
+    .tiles {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .tiles > :nth-child(n + 5),
+    .source,
+    .language,
+    .results {
+      display: none;
+    }
+    .search {
+      width: 100%;
+    }
+    .ridge {
+      transform: translateX(82%);
+    }
+  }
+  @media (max-width: 49.99rem) {
+    .window {
+      height: 600px;
+      border-radius: 24px;
+    }
+  }
+</style>

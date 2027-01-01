@@ -1,0 +1,12 @@
+---
+// Code blocks take their colors from the theme of the page, but the landing page is dark in both
+// themes. Expressive Code has no option for one block; its CSS does follow this attribute.
+const html = await Astro.slots.render('default')
+---
+
+<Fragment
+  set:html={html.replaceAll(
+    '<div class="expressive-code"',
+    '<div data-theme="dark" class="expressive-code"',
+  )}
+/>

@@ -1,0 +1,92 @@
+---
+// The install command for each package manager, with the switch in the header of the code frame.
+// Starlight's `Tabs` would do, but it pulls a native Markdown parser into the page bundle, which
+// then cannot be loaded from `dist` when /llms.txt renders the page.
+import { Code } from '@astrojs/starlight/components'
+
+interface Props {
+  /** The packages to install, as you would type them after `bun add`. */
+  packages: string
+}
+
+const { packages } = Astro.props
+const managers = [
+  { name: 'bun', command: 'bun add' },
+  { name: 'pnpm', command: 'pnpm add' },
+  { name: 'npm', command: 'npm install' },
+]
+---
+
+<install-packages class="not-content">
+  <div class="switch" role="group" aria-label="Package manager" data-llms-skip>
+    {managers.map(({ name }, index) => (
+      <button type="button" data-manager={name} aria-pressed={index === 0 ? 'true' : 'false'}>
+        {name}
+      </button>
+    ))}
+  </div>
+  {managers.map(({ name, command }, index) => (
+    <div data-manager={name} hidden={index !== 0} data-llms-skip={index === 0 ? undefined : ''}>
+      <Code code={`${command} ${packages}`} lang="sh" />
+    </div>
+  ))}
+</install-packages>
+
+<style>
+  install-packages {
+    display: block;
+    position: relative;
+  }
+  .switch {
+    display: none;
+    position: absolute;
+    z-index: 3; /* above the header of the code frame */
+    top: 5px;
+    right: 8px;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface-quiet);
+  }
+  /* Without JavaScript the switch cannot work, so only the default command shows. */
+  install-packages:defined .switch {
+    display: inline-flex;
+  }
+  button {
+    min-height: 30px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--text-secondary);
+    font: 400 0.9375rem/1.4 var(--sans);
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    background: var(--segment-on);
+    box-shadow: var(--shadow-sm);
+    color: var(--text-primary);
+  }
+  button:focus-visible {
+    border-radius: 999px;
+    box-shadow: var(--focus-ring);
+  }
+</style>
+
+<script>
+  class InstallPackages extends HTMLElement {
+    connectedCallback() {
+      const buttons = this.querySelectorAll('button')
+      const commands = this.querySelectorAll<HTMLElement>('div[data-manager]')
+      for (const button of buttons) {
+        button.addEventListener('click', () => {
+          for (const other of buttons) other.ariaPressed = String(other === button)
+          for (const command of commands) {
+            command.hidden = command.dataset.manager !== button.dataset.manager
+          }
+        })
+      }
+    }
+  }
+  customElements.define('install-packages', InstallPackages)
+</script>

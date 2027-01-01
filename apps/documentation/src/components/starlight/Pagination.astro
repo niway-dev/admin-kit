@@ -1,0 +1,50 @@
+---
+const { prev, next } = Astro.locals.starlightRoute.pagination
+---
+
+<div class="pages print:hidden">
+  {prev && (
+    <a class="glass-card" href={prev.href} rel="prev">
+      <span>{Astro.locals.t('page.previousLink')}</span>
+      <strong>{prev.label}</strong>
+    </a>
+  )}
+  {next && (
+    <a class="glass-card next" href={next.href} rel="next">
+      <span>{Astro.locals.t('page.nextLink')}</span>
+      <strong>{next.label}</strong>
+    </a>
+  )}
+</div>
+
+<style>
+  .pages {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 16px;
+    margin-top: 48px;
+  }
+  a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 92px;
+    padding: 14px 22px;
+    color: inherit;
+    text-decoration: none;
+  }
+  a:hover {
+    border-color: var(--border-strong);
+  }
+  .next {
+    text-align: right;
+  }
+  span {
+    color: var(--text-secondary);
+    font-size: 1rem;
+  }
+  strong {
+    font: 400 1.5625rem/1.2 var(--display);
+  }
+</style>

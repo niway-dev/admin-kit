@@ -1,6 +1,9 @@
 ---
 title: Admin Kit
 description: Opinionated product subsystems every app rebuilds, shipped as an admin panel, migrations and backend logic.
+head:
+  - tag: title
+    content: 'Admin Kit: waitlist, early access and feature flags, already built'
 ---
 
 Admin Kit packages the product subsystems every app ends up rebuilding (waitlist, early access, feature flags) as three layers that install together:

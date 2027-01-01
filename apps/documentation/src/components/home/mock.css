@@ -1,0 +1,162 @@
+/* Pictures of the kit's interface on the home page: inert, made of spans, never real controls. */
+.mock {
+  display: block;
+  color: var(--text-primary);
+  font: 400 1rem/1.5 var(--sans);
+}
+.mock .mono {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.mock .muted {
+  color: var(--text-secondary);
+}
+.mock .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mock .field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--glass-card);
+  white-space: nowrap;
+}
+.mock .field.sm {
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.mock .box {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--text-tertiary);
+  border-radius: 6px;
+  background: var(--surface-card);
+  vertical-align: middle;
+  color: var(--accent-text);
+}
+.mock .box.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.mock .box.off {
+  opacity: 0.45;
+}
+
+.mock .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--tone-quiet);
+  color: var(--tone-text);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.mock .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.mock .neutral {
+  --tone: var(--neutral);
+  --tone-quiet: var(--neutral-quiet);
+  --tone-text: var(--neutral);
+}
+.mock .plain {
+  --tone: var(--accent);
+  --tone-quiet: var(--accent-quiet);
+  --tone-text: var(--text-primary);
+}
+.mock .pending {
+  --tone: var(--warning);
+  --tone-quiet: var(--warning-quiet);
+  --tone-text: var(--warning-text);
+}
+.mock .completed {
+  --tone: var(--positive);
+  --tone-quiet: var(--positive-quiet);
+  --tone-text: var(--positive-text);
+}
+.mock .rejected {
+  --tone: var(--danger);
+  --tone-quiet: var(--danger-quiet);
+  --tone-text: var(--danger-text);
+}
+
+.mock .btn.sm {
+  min-height: 34px;
+  padding: 0 15px;
+  font-size: 0.9375rem;
+}
+.mock .btn.ghost.sm {
+  padding-inline: 12px;
+}
+.mock .btn.disabled {
+  border-color: var(--border-subtle);
+  background: var(--surface-quiet);
+  color: var(--text-secondary);
+}
+
+.mock .table {
+  overflow: hidden;
+}
+.mock .scroller {
+  overflow-x: auto;
+}
+.mock table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+.mock th,
+.mock td {
+  padding: 0 7px;
+  white-space: nowrap;
+}
+.mock th {
+  height: 46px;
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.mock th > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.mock td {
+  height: 54px;
+  border-top: 1px solid var(--border-subtle);
+}
+.mock :is(th, td):first-child {
+  padding-left: 18px;
+}
+.mock :is(th, td):last-child {
+  padding-right: 14px;
+}
+.mock .num {
+  text-align: right;
+}
+.mock .acts {
+  display: flex;
+  justify-content: flex-end;
+}

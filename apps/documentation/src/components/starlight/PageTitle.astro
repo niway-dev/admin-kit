@@ -1,0 +1,93 @@
+---
+import MobileTableOfContents from '@astrojs/starlight/components/MobileTableOfContents.astro'
+
+const { entry, toc } = Astro.locals.starlightRoute
+const { data } = entry
+---
+
+<h1 id="_top">{data.title}</h1>
+{data.description && <p>{data.description}</p>}
+{toc && (
+  <div class="toc print:hidden">
+    <MobileTableOfContents />
+  </div>
+)}
+
+<style>
+  h1 {
+    margin: 0;
+    font: 400 3.375rem/1.05 var(--display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    max-width: 36em;
+    margin: 18px 0 0;
+    color: var(--text-secondary);
+    font-size: 1.3125rem;
+    line-height: 1.5;
+  }
+
+  /* Starlight pins the small-screen contents list under its full-width header. Ours floats, so
+     the list is a panel in the page instead. */
+  .toc {
+    margin-top: 28px;
+  }
+  .toc :global(nav) {
+    position: static;
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    background: var(--glass-card);
+    overflow: hidden;
+  }
+  .toc :global(summary) {
+    height: auto;
+    min-height: 46px;
+    padding: 0 18px;
+    border: 0;
+    font-size: 1rem;
+  }
+  .toc :global(.toggle) {
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+  }
+  .toc :global(.display-current) {
+    display: none;
+  }
+  .toc :global(.dropdown) {
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    background: none;
+    box-shadow: none;
+  }
+  .toc :global(.dropdown a) {
+    min-height: 44px;
+    align-items: center;
+    border: 0;
+    font-size: 1rem;
+  }
+  /* The panel clips what leaves it, so the focus ring goes inside. */
+  .toc :global(:is(summary, a):focus-visible) {
+    border-radius: 17px;
+    box-shadow: inset var(--focus-ring);
+  }
+
+  @media (min-width: 72rem) {
+    .toc {
+      display: none;
+    }
+  }
+  @media (max-width: 49.99rem) {
+    h1 {
+      font-size: 2.625rem;
+    }
+    p {
+      font-size: 1.1875rem;
+    }
+  }
+</style>

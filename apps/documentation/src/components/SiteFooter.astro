@@ -1,0 +1,55 @@
+---
+import { footerGroups } from './links'
+---
+
+<footer class="site-footer site-wrap print:hidden">
+  <div class="inner">
+    <div>
+      <div class="logo">Admin Kit</div>
+      <p>Made by NIWAY. Apache-2.0.</p>
+    </div>
+    {footerGroups.map(({ label, links }) => (
+      <nav aria-label={label}>
+        <strong>{label}</strong>
+        {links.map((link) => (
+          <a href={link.href}>{link.label}</a>
+        ))}
+      </nav>
+    ))}
+  </div>
+</footer>
+
+<style>
+  .inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 28px 72px;
+    padding-block: 56px 64px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .logo {
+    font: 400 1.875rem/1 var(--display);
+  }
+  p {
+    margin: 10px 0 0;
+    color: var(--text-secondary);
+  }
+  nav {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+  strong {
+    font-weight: 600;
+  }
+  a {
+    min-height: 34px;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+</style>
