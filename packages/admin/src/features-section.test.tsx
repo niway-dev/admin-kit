@@ -185,11 +185,15 @@ describe('Features section', () => {
     )
 
     expect(within(drawer).getAllByRole('listitem')).toHaveLength(2)
-    const adaRow = within(drawer).getByText('ada@example.com').closest('[role="listitem"]')!
+    const adaRow = within(drawer)
+      .getByText('ada@example.com')
+      .closest<HTMLElement>('[role="listitem"]')!
     await userEvent.click(within(adaRow).getByRole('button', { name: 'Revoke ada@example.com' }))
     await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('new-editor', 'u1'))
     // an opt-in is the person's own choice: no revoke button on that row
-    const bobRow = within(drawer).getByText('bob@example.com').closest('[role="listitem"]')!
+    const bobRow = within(drawer)
+      .getByText('bob@example.com')
+      .closest<HTMLElement>('[role="listitem"]')!
     expect(within(bobRow).queryByRole('button', { name: /Revoke/ })).toBeNull()
   })
 
