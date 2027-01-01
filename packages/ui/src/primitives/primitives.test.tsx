@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Mail } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AdminKitContext } from '../context'
 import { createTranslator } from '../i18n'
@@ -329,7 +329,7 @@ describe('navigation and toolbar', () => {
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy()
   })
 
-  it('portals a toolbar inside a Card out to the themed root', () => {
+  it('portals a toolbar inside a Card out to the themed root', async () => {
     const { container } = render(
       <ThemeRoot>
         <Card data-testid="card">
@@ -337,9 +337,36 @@ describe('navigation and toolbar', () => {
         </Card>
       </ThemeRoot>,
     )
-    const toolbar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+    const toolbar = await screen.findByRole('toolbar', { name: 'Bulk actions' })
     expect(screen.getByTestId('card').contains(toolbar)).toBe(false)
     expect(container.querySelector('[data-admin-kit]')!.contains(toolbar)).toBe(true)
+  })
+
+  it('mounts a toolbar child once while the theme root portal appears', async () => {
+    const mount = vi.fn()
+    function Counter() {
+      const [count, setCount] = useState(0)
+      useEffect(() => {
+        mount()
+      }, [])
+      return (
+        <button type="button" onClick={() => setCount((value) => value + 1)}>
+          {count}
+        </button>
+      )
+    }
+    render(
+      <ThemeRoot>
+        <Toolbar label="Bulk actions">
+          <Counter />
+        </Toolbar>
+      </ThemeRoot>,
+    )
+    const button = await screen.findByRole('button')
+    expect(mount).toHaveBeenCalledTimes(1)
+    await userEvent.click(button)
+    expect(button.textContent).toBe('1')
+    expect(mount).toHaveBeenCalledTimes(1)
   })
 
   it('lets Grid change its minimum column width, 150 by default', () => {

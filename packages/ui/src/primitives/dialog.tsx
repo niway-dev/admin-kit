@@ -43,7 +43,6 @@ const styles = stylex.create({
   modal: {
     top: '50%',
     insetInlineStart: '50%',
-    width: 'min(460px, calc(100vw - 32px))',
     maxWidth: 'calc(100vw - 32px)',
     maxHeight: 'calc(100vh - 32px)',
     overflowY: 'auto',
@@ -76,6 +75,7 @@ const styles = stylex.create({
       '[data-starting-style]': 'translateX(100%)',
       '[data-ending-style]': 'translateX(100%)',
     },
+    '@media (max-width: 480px)': { borderRadius: 0 },
   },
   drawerWidth: (width: number) => ({ width }),
   mark: {
@@ -151,7 +151,7 @@ type SurfaceProps = {
   footer?: ReactNode
   /** Accessible name of the close button. Defaults to the translated "Close". */
   closeLabel?: string
-  /** Width in px. Defaults to 440 for a dialog and 400 for a drawer. */
+  /** Width in px. Defaults to 460 for a dialog and a drawer. */
   width?: number
 }
 
@@ -223,7 +223,7 @@ function Surface({
 
 /** @experimental */
 export type DialogProps = SurfaceProps & {
-  /** A 36px mark above the title. */
+  /** A 42px mark above the title. */
   icon?: IconSource
   tone?: DialogTone
 }

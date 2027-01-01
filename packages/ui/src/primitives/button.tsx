@@ -72,6 +72,7 @@ const styles = stylex.create({
   },
   disabled: {
     backgroundColor: color.surfaceQuiet,
+    backdropFilter: 'none',
     borderColor: 'transparent',
     color: color.textSecondary,
   },

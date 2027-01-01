@@ -198,10 +198,11 @@ const shellStyles = stylex.create({
   meta: { fontSize: typeScale.bodySmSize, color: color.textSecondary, lineHeight: 1.4 },
 
   filters: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  filterField: (width: number) => ({ width, maxWidth: '100%', minWidth: 0 }),
-  filterFieldNarrow: {
-    width: { default: null, '@media (max-width: 560px)': '100%' },
-  },
+  filterField: (width: number) => ({
+    width: { default: width, '@media (max-width: 560px)': '100%' },
+    maxWidth: '100%',
+    minWidth: 0,
+  }),
   filterSpacer: {
     flexGrow: 1,
     '@media (max-width: 560px)': { flexGrow: 0, flexBasis: '100%', height: 0 },
@@ -618,11 +619,7 @@ export function FilterBar({ children, ...rest }: { children: ReactNode } & Shell
  * @experimental
  */
 export function FilterField({ width, children }: { width: number; children: ReactNode }) {
-  return (
-    <div {...stylex.props(shellStyles.filterField(width), shellStyles.filterFieldNarrow)}>
-      {children}
-    </div>
-  )
+  return <div {...stylex.props(shellStyles.filterField(width))}>{children}</div>
 }
 
 /** @experimental */

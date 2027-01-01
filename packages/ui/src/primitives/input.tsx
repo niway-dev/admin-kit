@@ -22,7 +22,7 @@ const styles = stylex.create({
   },
   md: { height: 42 },
   sm: { height: 36, paddingInline: 12 },
-  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4 },
+  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4, backdropFilter: 'none' },
   invalid: {
     borderColor: {
       default: color.danger,

@@ -26,7 +26,7 @@ const styles = stylex.create({
     cursor: { default: 'text', ':disabled': 'not-allowed' },
   },
   mono: { fontFamily: font.mono, fontVariantNumeric: 'tabular-nums' },
-  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4 },
+  disabled: { backgroundColor: color.surfaceSecondary, opacity: 0.4, backdropFilter: 'none' },
   invalid: {
     borderColor: {
       default: color.danger,

@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import { color, font, layer, radius, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
-import { usePortalContainer } from '../theme'
+import { useInsidePortalRoot, usePortalContainer } from '../theme'
 import { isSafeUrl, safeUrl } from '../url'
 import { shared } from './shared'
 
@@ -364,7 +364,12 @@ export type ToolbarProps = {
 export function Toolbar({ label, offset, children }: ToolbarProps) {
   const inherited = useContext(ToolbarOffsetContext)
   const container = usePortalContainer()
+  const insideRoot = useInsidePortalRoot()
   const shift = offset ?? inherited
+  // Inside a ThemeRoot the portal node is set after the first commit. Return
+  // nothing for that pass instead of rendering inline and then remounting into
+  // the portal, which would throw away the children's state.
+  if (insideRoot && !container) return null
   const toolbar = (
     <div
       role="toolbar"

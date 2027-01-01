@@ -76,7 +76,7 @@ export type AdminPanelProps<Id extends string = string> = {
   backHref?: string
   /** Where "Sign in" goes on the signed-out screen. Without it the button is not shown. */
   signInHref?: string
-  /** The signed-in admin, shown at the bottom of the sidebar. */
+  /** The signed-in admin, shown at the bottom of the sidebar. Hidden below 900px. */
   user?: { name?: string; email: string }
   /**
    * The host's own sections. A section is not an authorization boundary: every
@@ -419,7 +419,7 @@ export function AdminPanel<const Id extends string = never>({
             <SidebarNav title={t('panel.nav')}>{items}</SidebarNav>
           )}
           <PanelSpacer />
-          {user || back || signOutButton ? (
+          {(!narrow && user) || back || signOutButton ? (
             <SidebarFooter>
               {!narrow && user ? <SidebarUser name={user.name} email={user.email} /> : null}
               {back || signOutButton ? (
