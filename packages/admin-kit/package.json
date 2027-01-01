@@ -131,7 +131,7 @@
     "@admin-kit/people": "workspace:*",
     "@admin-kit/ui": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",
-    "@babel/core": "^7.29.0",
+    "@babel/core": "^8.1.9",
     "@babel/plugin-syntax-jsx": "^7.29.0",
     "@babel/plugin-syntax-typescript": "^7.29.0",
     "@fontsource-variable/commissioner": "^6.0.3",
