@@ -18,6 +18,10 @@
   admin-kit-theme-toggle {
     display: contents;
   }
+  /* Without JavaScript the button would do nothing. */
+  admin-kit-theme-toggle:not(:defined) {
+    display: none;
+  }
   :global([data-theme='light']) .to-light,
   :global([data-theme='dark']) .to-dark {
     display: none;

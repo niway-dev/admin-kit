@@ -4,6 +4,7 @@ import SiteFooter from '../SiteFooter.astro'
 import { REPOSITORY } from '../links'
 import AccentPicker from './AccentPicker.astro'
 import AddOns from './AddOns.astro'
+import DarkCode from './DarkCode.astro'
 import InstallCommand from './InstallCommand.astro'
 import LayersFigure from './LayersFigure.astro'
 import PanelPreview from './PanelPreview.astro'
@@ -143,10 +144,14 @@ export function AdminRoute() {
       </p>
       <div class="split code">
         <div>
-          <Code code={setup} lang="sh" />
-          <Code code={operate} lang="sh" title="Work from the terminal too" />
+          <DarkCode>
+            <Code code={setup} lang="sh" />
+            <Code code={operate} lang="sh" title="Work from the terminal too" />
+          </DarkCode>
         </div>
-        <Code code={route} lang="tsx" title="src/routes/admin.tsx" />
+        <DarkCode>
+          <Code code={route} lang="tsx" title="src/routes/admin.tsx" />
+        </DarkCode>
       </div>
       <div class="split notes">
         <div>

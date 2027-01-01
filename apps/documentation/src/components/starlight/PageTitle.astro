@@ -1,14 +1,17 @@
 ---
 import MobileTableOfContents from '@astrojs/starlight/components/MobileTableOfContents.astro'
 
-const { data } = Astro.locals.starlightRoute.entry
+const { entry, toc } = Astro.locals.starlightRoute
+const { data } = entry
 ---
 
 <h1 id="_top">{data.title}</h1>
 {data.description && <p>{data.description}</p>}
-<div class="toc print:hidden">
-  <MobileTableOfContents />
-</div>
+{toc && (
+  <div class="toc print:hidden">
+    <MobileTableOfContents />
+  </div>
+)}
 
 <style>
   h1 {
@@ -67,6 +70,11 @@ const { data } = Astro.locals.starlightRoute.entry
     align-items: center;
     border: 0;
     font-size: 1rem;
+  }
+  /* The panel clips what leaves it, so the focus ring goes inside. */
+  .toc :global(:is(summary, a):focus-visible) {
+    border-radius: 17px;
+    box-shadow: inset var(--focus-ring);
   }
 
   @media (min-width: 72rem) {

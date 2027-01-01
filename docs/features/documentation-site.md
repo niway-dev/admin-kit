@@ -57,3 +57,7 @@ and a light theme; the landing page is dark in both.
 
 - Starlight gives the root `index.md` an empty id, not `index`.
 - `starlight-llms-txt` takes only simple selectors in `customSelectors`; a nested one fails the build.
+- Our sidebar list ignores Starlight's `badge` and `attrs` on sidebar entries. Add them to
+  `SidebarList.astro` before using them in the config.
+- The landing page is dark inside a page that may be light. Anything there that reads the theme from
+  `<html>` needs pinning, as `DarkCode.astro` does for code blocks. Check the page in both themes.
