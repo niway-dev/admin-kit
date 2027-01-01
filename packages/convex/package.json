@@ -1,0 +1,72 @@
+{
+  "name": "niway-admin-kit-convex",
+  "version": "1.4.0",
+  "description": "niway-admin-kit as a Convex component: the kit's tables and store in their own isolated namespace.",
+  "keywords": [
+    "convex",
+    "convex-component"
+  ],
+  "homepage": "https://admin-kit.niway.dev",
+  "license": "Apache-2.0",
+  "author": "Cristian Sotomayor (https://github.com/csdev19)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/niway-dev/admin-kit.git",
+    "directory": "packages/convex"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./convex.config": {
+      "types": "./dist/component/convex.config.d.ts",
+      "default": "./dist/component/convex.config.js"
+    },
+    "./convex.config.js": {
+      "types": "./dist/component/convex.config.d.ts",
+      "default": "./dist/component/convex.config.js"
+    },
+    "./_generated/component.js": {
+      "types": "./dist/component/_generated/component.d.ts",
+      "default": "./dist/component/_generated/component.js"
+    },
+    "./test": {
+      "types": "./dist/test.d.ts",
+      "default": "./dist/test.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build:codegen": "convex codegen --component-dir ./src/component",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp ../../LICENSE ./LICENSE",
+    "check-types": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "niway-admin-kit": "workspace:^"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^26.6.12",
+    "convex": "^1.52.0",
+    "convex-test": "^0.0.76",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "convex": "^1.24.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

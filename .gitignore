@@ -15,8 +15,9 @@ dist
 .output/
 .nitro/
 
-# Copied into the published package by its build; the source is the root file.
+# Copied into the published packages by their builds; the source is the root file.
 packages/admin-kit/LICENSE
+packages/convex/LICENSE
 
 # Local databases
 *.db
