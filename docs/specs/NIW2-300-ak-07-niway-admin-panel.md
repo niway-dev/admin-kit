@@ -28,7 +28,7 @@ browser.**
 | Decision                                                                                                       | Why                                                                                                                                                                                     | ADR                                                                      |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | UI-only scope: no change to `core`, `waitlist`, `early-access`                                                 | Keeps the review to one layer and lets the backend tickets (AK-09, AK-10) move independently; the panel renders what the backend already exposes                                        | none                                                                     |
-| Self-host Geist and Geist Mono under the kit's own family names; bundle `lucide-react` into the package        | An embeddable panel must not make third-party requests from the host's page, and must not ask the host to install UI dependencies; own family names prevent collisions with a host font | [ADR-0401](../adr/0401-self-hosted-fonts-and-bundled-icons.md) (created) |
+| Self-host Geist and Geist Mono under the kit's own family names; bundle `lucide-react` into the package        | An embeddable panel must not make third-party requests from the host's page, and must not ask the host to install UI dependencies; own family names prevent collisions with a host font | [admin panel feature doc](../features/admin-panel.md#decisions) (migrated) |
 | WCAG AA (4.5:1) wins over exact Niway token values                                                             | Status text on tints and the solid danger button were below 4.5:1 with the design's values; `tokens.test.ts` enforces the ratio in both schemes                                         | none                                                                     |
 | One TypeScript program for the whole workspace in `packages/admin-kit/tsconfig.json`                           | The old `include` used brace globs, which TypeScript does not expand, so the declaration bundler opened a program per module (16 programs, 8 GB); one program builds in under 1 GB      | none (build detail, reversible)                                          |
 | Early access lists client-side, up to 5,000 rows (25 pages of 200)                                             | The early-access `list` endpoint has no search; a UI-only change cannot add it. Loading everything keeps search, filters and sort consistent in the browser                             | none (follow-up noted)                                                   |
@@ -68,7 +68,7 @@ CSS, backend-declared fields and actions). What a host may change in the UI is r
   `theme`, `backHref`, `signInHref` and `user`. None of them customizes the look beyond the color
   scheme.
 - **Fonts and icons.** AK-04 said nothing about them. The panel now self-hosts its fonts and
-  bundles its icons (ADR-0401).
+  bundles its icons (now in the [admin panel feature doc](../features/admin-panel.md#decisions)).
 - **Sections.** AK-04 listed the waitlist. The panel now has a waitlist and an early-access
   section, with a sidebar instead of a single page.
 - **Design source.** AK-04 referenced `shadcn-cssinjs` and `blenx-ui` as styling references. The
@@ -159,7 +159,7 @@ Commits on the branch, oldest first (all 2026-10-11, merged with the base on 202
 1. **UI-only scope.** The early-access screen needed the add-on from NIW2-248, so the branch is
    stacked on it, but no backend file changed. Every limitation below follows from this choice,
    and each is a backend follow-up rather than a UI bug.
-2. **Self-hosted fonts, bundled icons** (ADR-0401). A panel that lives inside a customer's app
+2. **Self-hosted fonts, bundled icons** (now in the [admin panel feature doc](../features/admin-panel.md#decisions)). A panel that lives inside a customer's app
    must not phone Google Fonts or a CDN from that page (privacy, CSP, offline builds), and must
    not make the host install `lucide-react`. The fonts are registered under the kit's own family
    names so a host that loads its own Geist cannot replace the panel's and vice versa.

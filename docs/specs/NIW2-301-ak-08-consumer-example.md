@@ -217,7 +217,8 @@ Items marked "owned" are covered by the smoke test, the workflow or a script on 
    in the example fails to resolve it.
 3. `admin.css` or a font file does not ship, or the stylesheet references a path that does not
    exist after install. Partly owned: the build fails on a missing stylesheet import; a missing
-   font file is not detected over HTTP (ADR-0401's `exports.test.ts` owns it in the workspace).
+   font file is not detected over HTTP (the admin panel feature doc's `exports.test.ts` guard owns it
+   in the workspace).
 4. The `bin` does not ship or is not executable. Owned: `bunx admin-kit --help` in CI.
 5. The server starts in production without a secret. Owned: `scripts/start.ts` exits 1; the smoke
    step would never reach `/api/health`.
@@ -247,8 +248,8 @@ Items marked "owned" are covered by the smoke test, the workflow or a script on 
 - "TanStack Start builds only a fetch handler" is taken from the PR and the `start.ts` comment; the
   TanStack Start documentation was not re-read.
 - ADR numbering starts at 0401 for the ADRs created by this stack of retroactive specs because
-  other agents are creating ADRs on sibling branches in parallel. ADR-0401 (fonts and icons) is on
-  the AK-07 branch and reaches this branch through the stack.
+  other agents are creating ADRs on sibling branches in parallel. ADR-0401 (fonts and icons) was
+  later folded into the [admin panel feature doc](../features/admin-panel.md#decisions).
 
 ## Change log
 

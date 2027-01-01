@@ -1,7 +1,7 @@
 ---
 title: Admin panel
-description: The admin panel, the sections a host adds to it, and the experimental controls it exports to build them.
-lastVerified: 2026-12-28
+description: The black glass admin panel, the sections a host adds to it, and the experimental controls it exports to build them.
+lastVerified: 2027-01-01
 paths:
   - packages/admin/src/panel.tsx
   - packages/admin/src/use-addons.ts
@@ -17,8 +17,10 @@ paths:
 
 An operator opens one full-screen panel with a section per add-on the backend has installed
 (waitlist, early access, features), followed by the host's own sections. The built-in sections
-render what the backend declares. A host writes its sections with the table, form controls,
-dialogs and layout from `niway-admin-kit/ui`, so they look like the rest of the panel.
+render what the backend declares, in the black glass design: translucent surfaces over one drawn
+backdrop, Newsreader titles, Commissioner text, Geist Mono data and a monochrome accent. A host
+writes its sections with the table, form controls, dialogs and layout from `niway-admin-kit/ui`,
+so they look like the rest of the panel.
 
 ## How it works
 
@@ -40,6 +42,36 @@ dialogs and layout from `niway-admin-kit/ui`, so they look like the rest of the 
 
 ## Decisions
 
+- **The default accent is monochrome:** near-black in light, near-white in dark. `branding.accent`
+  keeps overriding it exactly as before.
+  _Rejected:_ keeping the old purple default.
+  _Reopen when:_ the owner picks another default accent or host feedback asks for a colour.
+- **Glass belongs to `AdminPanel` only.** `WaitlistForm` and `EarlyAccessButton` share the tokens,
+  fonts and pill buttons but sit on a host's page, so their surfaces stay opaque and they get no
+  backdrop; `surface` resolves to opaque outside the panel's glass theme.
+  _Rejected:_ glass on the public components, or the backdrop in `ThemeRoot`.
+  _Reopen when:_ a host asks for glass on its own page or the public components need the backdrop.
+- **The dark backdrop is dimmer than drawn.** Bare text on the dark drawing measured 1.5:1
+  (secondary) and 2.5:1 (title) at 1024 px, below the kit's WCAG AA 4.5:1, so dark stops cap at
+  `#4d4d4d` (`#a6a6a6` and `#5c5c5c` change) and the light `#c9c9c7` becomes `#cccccc` (4.43:1 to
+  4.57:1); shapes stay as drawn.
+  _Rejected:_ matching the drawing exactly and failing AA on bare text over the backdrop.
+  _Reopen when:_ the drawing changes, text leaves the backdrop or the contrast target changes.
+- **Fonts ship inside the package under the kit's own family names, and icons are bundled.** The
+  panel uses Newsreader for titles, Commissioner for text and Geist Mono for data. `admin.css`
+  carries self-hosted Latin and Latin Extended faces as `AdminKit Newsreader`,
+  `AdminKit Commissioner` and `AdminKit Geist Mono` with relative `url(./fonts/...)` references
+  and licence files; `lucide-react` is a dev dependency bundled and tree-shaken, never a peer or a
+  remote request.
+  _Rejected:_ a Google Fonts link, `lucide-react` as a peer dependency, a system font stack with no
+  icon set, hand-copied icons, or bare family names a host's own font could replace.
+  _Reopen when:_ a host reports a measurable bundle or install problem, needs a script beyond
+  Latin/Latin Extended, the `@fontsource-variable` packages change layout or licence, or
+  `lucide-react` stops shipping an ES build `noExternal` can shake.
+- **Tests guard the font and icon decisions.** `exports.test.ts` fails on a remote or missing
+  `url()` in `admin.css`, a bare `Geist` family or any built JS import of `lucide-react`.
+  _Rejected:_ relying on review to catch a CDN font or a runtime icon import.
+  _Reopen when:_ the CSS or font/icon pipeline changes.
 - **Built-in sections stay static; hosts may add sections after them.** Hosts need pages of their
   own and a sign-out, and without them had to override the panel's layout with CSS.
   _Rejected:_ eject or copy-in of the panel, which forks it.
