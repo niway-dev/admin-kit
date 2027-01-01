@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { run } from './index'
 import { detect } from './detect'
 import {
   AUTH_SOURCE,
+  cleanupTempDirs,
   fakeIo,
   nextPrismaApp,
   read,
@@ -13,6 +14,8 @@ import {
 } from './test-app'
 
 const text = (io: { output: string[] }) => io.output.join('\n')
+
+afterEach(cleanupTempDirs)
 
 /** What `drizzle-kit generate` would leave behind for the generated schema. */
 const migrate = (root: string) =>

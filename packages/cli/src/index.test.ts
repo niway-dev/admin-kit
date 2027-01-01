@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { run, USAGE } from './index'
-import { tanstackDrizzleApp, writeFiles } from './test-app'
+import { cleanupTempDirs, tanstackDrizzleApp, writeFiles } from './test-app'
+
+afterEach(cleanupTempDirs)
 
 describe('cli run', () => {
   it('prints usage and exits 0 without arguments', async () => {

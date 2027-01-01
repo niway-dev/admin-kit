@@ -24,6 +24,12 @@ import { describe, expect, it, vi } from 'vitest'
 // Cloudflare Access for identity, and the kit's email, captcha and rate-limit
 // providers. Importing any Better Auth entry the kit's sources use fails the
 // file; exports.test.ts blocks the whole package for the built bundle.
+
+// Under `isolate: false` a source module that an earlier file already imported is
+// reused, and its imports never reach the mocks below. Runs before the imports.
+vi.hoisted(() => {
+  vi.resetModules()
+})
 vi.mock('better-auth', () => {
   throw new Error('better-auth was loaded on a host without Better Auth')
 })

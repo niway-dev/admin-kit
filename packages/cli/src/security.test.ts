@@ -1,22 +1,23 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { authCliPackage } from './add'
 import { getAddon } from './addons'
 import { isSafeRelativePath, resolveInside } from './paths'
 import { run } from './index'
-import { fakeIo, read, tanstackDrizzleApp, writeFiles } from './test-app'
+import {
+  cleanupTempDirs,
+  fakeIo,
+  makeTempDir,
+  read,
+  tanstackDrizzleApp,
+  writeFiles,
+} from './test-app'
 
 const text = (io: { output: string[] }) => io.output.join('\n')
-const outside = () => mkdtempSync(join(tmpdir(), 'admin-kit-outside-'))
+const outside = () => makeTempDir('admin-kit-outside-')
+
+afterEach(cleanupTempDirs)
 
 describe('add-on lookup', () => {
   it('does not resolve inherited object keys to an add-on', async () => {

@@ -81,6 +81,10 @@ describe('ThemeRoot', () => {
 
   it('never touches the host document', () => {
     const html = document.documentElement
+    // Under `isolate: false` earlier test files used this document, and a dialog's
+    // scroll lock can leave a `style` behind: start from a clean one.
+    html.removeAttribute('style')
+    document.body.removeAttribute('style')
     const before = html.outerHTML
     render(
       <ThemeRoot theme="dark" accent="#f97316">
