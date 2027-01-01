@@ -300,6 +300,13 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     }
   }
 
+  /** Whether the directory still holds an account with this email. */
+  async function accountExists(ctx: Ctx, email: string): Promise<boolean> {
+    if (await host.findUserByEmail?.(ctx, email)) return true
+    const { users } = await directory.listUsers(ctx, { search: email, limit: MAX_LIMIT })
+    return users.some((user) => normalizeEmail(user.email) === email)
+  }
+
   async function invite(ctx: Ctx, emails: string[], actor: HostUser): Promise<InviteResult> {
     await expireDue(ctx)
     const result: InviteResult = { created: [], skipped: [], hookFailures: [] }
@@ -317,8 +324,13 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
       }
       seen.add(email)
       const existing = await invitations(ctx).findOne([{ field: 'email', value: email }])
-      if (existing?.status === 'pending' || existing?.status === 'accepted') {
-        skip(existing.status)
+      if (existing?.status === 'pending') {
+        skip('pending')
+        continue
+      }
+      // An accepted invitation whose account was deleted is reopened below.
+      if (existing?.status === 'accepted' && (await accountExists(ctx, email))) {
+        skip('accepted')
         continue
       }
       if (await host.findUserByEmail?.(ctx, email)) {

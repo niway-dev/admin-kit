@@ -24,9 +24,11 @@ export async function createHarness<
   authOptions: Omit<BetterAuthOptions, 'plugins' | 'database'> & {
     /** More plugins installed next to the one under test (the early-access agreement test). */
     extraPlugins?: X
+    /** Leaves the `admin` plugin out. */
+    withoutAdmin?: boolean
   } = {},
 ) {
-  const { extraPlugins = [] as unknown as X, ...rest } = authOptions
+  const { extraPlugins = [] as unknown as X, withoutAdmin, ...rest } = authOptions
   const sqlite = new DatabaseSync(':memory:')
   const options = {
     baseURL: ORIGIN,
@@ -35,7 +37,11 @@ export async function createHarness<
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: false },
     logger: { disabled: true },
-    plugins: [admin(), plugin, ...extraPlugins] as [ReturnType<typeof admin>, P, ...X],
+    plugins: [...(withoutAdmin ? [] : [admin()]), plugin, ...extraPlugins] as [
+      ReturnType<typeof admin>,
+      P,
+      ...X,
+    ],
     ...rest,
   }
   const { runMigrations } = await getMigrations(options)

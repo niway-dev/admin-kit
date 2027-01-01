@@ -205,6 +205,61 @@ describe('People section', () => {
     )
   })
 
+  it('stops at a full last page when paging by cursor', async () => {
+    const page = Array.from({ length: 25 }, (_, i) => ({
+      ...users[0]!,
+      id: `p${i}`,
+      name: i === 0 ? 'Ada' : `Person ${i}`,
+    }))
+    const list = vi.fn((query?: { cursor?: string }) =>
+      ok({ users: page, total: null, nextCursor: query?.cursor ? null : 'c1', enrichError: false }),
+    )
+    await renderPanel(fakeApi({ list }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true),
+    )
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c1', offset: 0 }))
+  })
+
+  it('goes back to the last page when the one shown empties', async () => {
+    let total = 26
+    const list = vi.fn((query?: { offset?: number }) =>
+      ok({
+        users: (query?.offset ?? 0) < total ? users : [],
+        total,
+        nextCursor: null,
+        enrichError: false,
+      }),
+    )
+    await renderPanel(fakeApi({ list }))
+    total = 25
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ offset: 25 })))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })),
+    )
+    expect(await screen.findByText('Ada')).toBeDefined()
+  })
+
+  it('reloads the counts when the section opens', async () => {
+    const api = await renderPanel()
+    // Once to find the add-on, once for the section.
+    await waitFor(() => expect(api.config).toHaveBeenCalledTimes(2))
+  })
+
+  it('retries the pending invitations', async () => {
+    const invitations = vi
+      .fn()
+      .mockImplementationOnce(() => failure(500, 'mail store down'))
+      .mockImplementation(() => ok({ invitations: [invitation], total: 1 }))
+    await renderPanel(fakeApi({ invitations }))
+    await userEvent.click(screen.getByRole('button', { name: 'Pending (1)' }))
+    expect(await screen.findByText('mail store down')).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('new@example.com')).toBeDefined()
+  })
+
   it('shows the error with a retry', async () => {
     const api = fakeApi({ list: vi.fn(() => failure(500, 'directory down')) })
     render(<AdminPanel client={{ people: api as unknown as PeopleApi }} />)

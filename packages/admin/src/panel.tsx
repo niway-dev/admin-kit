@@ -52,7 +52,10 @@ export type Branding = {
 
 /** A page of the host's own, listed in the sidebar after the add-ons. */
 export type AdminSection<Id extends string = string> = {
-  /** Unique. `waitlist`, `earlyAccess`, `features`, `people` and anything starting `kit-` are reserved. */
+  /**
+   * Unique. `waitlist`, `earlyAccess`, `features` and anything starting `kit-` are reserved.
+   * `people` is yours if you use it: the panel then leaves out its own People section.
+   */
   id: Id
   title: string
   icon?: IconSource
@@ -141,11 +144,17 @@ const SNIPPET = `betterAuth({
   plugins: [waitlist(), earlyAccess()],
 })`
 
+/**
+ * Add-on ids a host section may not take. `people` is not one: hosts had a section
+ * of that id before the add-on existed, so theirs wins.
+ */
+const RESERVED_IDS: readonly string[] = ['waitlist', 'earlyAccess', 'features']
+
 /** Host ids must not collide with the add-ons' or with the kit's own, nor each other. */
 function checkSectionIds(sections: readonly AdminSection[]) {
   const seen = new Set<string>()
   for (const { id } of sections) {
-    if (Object.hasOwn(SECTION_TITLE, id) || id.startsWith('kit-'))
+    if (RESERVED_IDS.includes(id) || id.startsWith('kit-'))
       throw new Error(`AdminPanel: the section id "${id}" is reserved`)
     if (seen.has(id)) throw new Error(`AdminPanel: the section id "${id}" is used twice`)
     seen.add(id)
@@ -267,7 +276,10 @@ export function AdminPanel<const Id extends string = never>({
   const [pendingCounts, setPendingCounts] = useState<Partial<Record<AddonId, number>>>({})
 
   const appName = branding.appName ?? 'Admin Kit'
-  const addons = state.status === 'ready' ? state.addons : []
+  const hostOwnsPeople = sections.some((section) => section.id === 'people')
+  const addons = (state.status === 'ready' ? state.addons : []).filter(
+    (addon) => !(hostOwnsPeople && addon.id === 'people'),
+  )
   const ids: (Id | AddonId)[] = [...addons, ...sections].map((entry) => entry.id)
   const wanted = sectionProp ?? picked
   const activeId = ids.find((id) => id === wanted) ?? ids[0]

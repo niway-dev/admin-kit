@@ -18,7 +18,7 @@ The host adds its own plan, subscription or usage data to each row. Experimental
 1. A `UserDirectoryPort` reads the accounts; `betterAuthUserDirectory()` reads Better Auth's.
 2. `enrich` is called once per page with its users. When it fails, the page is still listed and
    says so.
-3. Invitations live in the kit's `invitation` model. A new account with an invited address marks
+3. Invitations live in the kit's `peopleInvitation` model. A new account with an invited address marks
    its invitation accepted.
 4. `PeopleSection` renders the list; `AdminPanel`'s `people` prop fills the host slots.
 
@@ -37,8 +37,17 @@ The host adds its own plan, subscription or usage data to each row. Experimental
   without it the service scans pages. _Rejected:_ making it required. _Reopen when:_ a directory
   is too large to scan.
 
+- **The invitations model is `peopleInvitation`**, so it lives beside the `organization` plugin's
+  `invitation`. _Rejected:_ the shorter name, which Better Auth would merge with that one.
+  _Reopen when:_ the kit builds on the organization plugin's invitations.
+- **A status changes only with the `admin` plugin or `allowStatusUpdate: true`**, because the
+  plugin is what makes a ban stop sign-ins. _Rejected:_ writing any `banned` column.
+- **A host section with the id `people` wins over the built-in one.** _Rejected:_ reserving the
+  id, which breaks hosts that had that section first. _Reopen when:_ a major release.
+
 ## Gotchas
 
-- The `invitation` model has the same name as the one of Better Auth's `organization` plugin. With
-  that plugin installed, `people()` fails at startup unless `invitations: false`.
-- `createAdminKitClient()` always includes `people`, and `people` is now a reserved section id.
+- Status filters and counts read the ids of every banned account and pass them to the query, so
+  an expired ban counts as active. A very large ban list (tens of thousands) would pass the
+  database's parameter limit.
+- `createAdminKitClient()` always includes `people`.

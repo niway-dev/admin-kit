@@ -28,8 +28,9 @@ type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string>
 
 export type BetterAuthUserDirectoryOptions = {
   /**
-   * `false` makes the directory read-only. By default a status can be changed
-   * when the user table has `banned` (the `admin` plugin); `true` skips that check.
+   * By default a status can be changed only with the `admin` plugin, which is what
+   * makes `banned` stop sign-ins. `true` allows it without the plugin, when your own
+   * code enforces the column; `false` makes the directory read-only.
    */
   allowStatusUpdate?: boolean
   /**
@@ -58,6 +59,18 @@ function hasBannedField(options: BetterAuthCtx['options']) {
   )
 }
 
+const hasAdminPlugin = (options: BetterAuthCtx['options']) =>
+  options.plugins?.some((plugin) => plugin.id === 'admin') === true
+
+/** A filter of Better Auth's, which also has `not_in`. */
+type Where = Omit<Filter, 'operator'> & { operator?: Filter['operator'] | 'not_in' }
+
+/** How many banned rows are read at a time. */
+const BANNED_PAGE = 500
+
+/** Whether each directory built here may change a status under the host's options. */
+const statusWritable = new WeakMap<object, (options: BetterAuthCtx['options']) => boolean>()
+
 /**
  * Better Auth's `user` table as a user directory. `banned` is `blocked` (an
  * expired ban is not), and blocking someone also ends their sessions.
@@ -68,41 +81,51 @@ export function betterAuthUserDirectory(
   const { inactive } = options
   const canBlock = (ctx: BetterAuthCtx) =>
     options.allowStatusUpdate === true || hasBannedField(ctx.options)
+  const writable = (auth: BetterAuthCtx['options']) =>
+    options.allowStatusUpdate ?? hasAdminPlugin(auth)
+  const isBlocked = (row: UserRow) =>
+    Boolean(row.banned) && (!row.banExpires || new Date(row.banExpires).getTime() > Date.now())
 
-  const toUser = (row: UserRow): DirectoryUser => {
-    const banned =
-      Boolean(row.banned) && (!row.banExpires || new Date(row.banExpires).getTime() > Date.now())
-    return {
-      id: String(row.id),
-      email: row.email,
-      name: row.name ?? null,
-      avatarUrl: row.image ?? null,
-      status: banned ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
-      createdAt: new Date(row.createdAt),
+  /**
+   * The accounts banned right now. Filtering by their ids treats an expired ban and a
+   * NULL `banned` alike everywhere, which one `where` with a search cannot express.
+   */
+  async function blockedIds(ctx: BetterAuthCtx) {
+    if (!canBlock(ctx)) return []
+    const ids: string[] = []
+    for (let offset = 0; ; offset += BANNED_PAGE) {
+      const rows = await ctx.adapter.findMany<UserRow>({
+        model: 'user',
+        where: [{ field: 'banned', value: true }],
+        sortBy: { field: 'createdAt', direction: 'asc' },
+        limit: BANNED_PAGE,
+        offset,
+      })
+      for (const row of rows) if (isBlocked(row)) ids.push(String(row.id))
+      if (rows.length < BANNED_PAGE) return ids
     }
   }
 
-  const eq = (field: string, value: boolean | null) => ({
-    field,
-    operator: 'eq' as const,
-    value,
+  const toUser = (row: UserRow): DirectoryUser => ({
+    id: String(row.id),
+    email: row.email,
+    name: row.name ?? null,
+    avatarUrl: row.image ?? null,
+    status: isBlocked(row) ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
+    createdAt: new Date(row.createdAt),
   })
 
   /** The filters of one status, or null when no row can have it. */
-  function statusWhere(ctx: BetterAuthCtx, status: UserStatus, searching: boolean) {
-    if (status === 'blocked') return canBlock(ctx) ? [eq('banned', true)] : null
-    if (status === 'inactive') return inactive ? [eq(inactive.field, true)] : null
-    const where: (ReturnType<typeof eq> & { connector?: 'OR' })[] = []
-    if (canBlock(ctx)) {
-      // A row that predates the column holds NULL. Better Auth has one OR group,
-      // which a search needs for email or name.
-      if (searching) where.push(eq('banned', false))
-      else {
-        where.push({ ...eq('banned', false), connector: 'OR' })
-        where.push({ ...eq('banned', null), connector: 'OR' })
-      }
+  async function statusWhere(ctx: BetterAuthCtx, status: UserStatus): Promise<Where[] | null> {
+    if (status === 'inactive' && !inactive) return null
+    const blocked = await blockedIds(ctx)
+    if (status === 'blocked') {
+      return blocked.length > 0 ? [{ field: 'id', operator: 'in', value: blocked }] : null
     }
-    if (inactive) where.push(eq(inactive.field, false))
+    // `inactive` and `active` both leave out whoever is blocked.
+    const where: Where[] =
+      blocked.length > 0 ? [{ field: 'id', operator: 'not_in', value: blocked }] : []
+    if (inactive) where.push({ field: inactive.field, value: status === 'inactive' })
     return where
   }
 
@@ -128,7 +151,7 @@ export function betterAuthUserDirectory(
         where.push({ ...contains, field: 'email' }, { ...contains, field: 'name' })
       }
       if (query.status && query.status !== 'all') {
-        const filters = statusWhere(ctx, query.status, Boolean(search))
+        const filters = await statusWhere(ctx, query.status)
         if (!filters) return { users: [], total: 0 }
         where.push(...filters)
       }
@@ -157,30 +180,36 @@ export function betterAuthUserDirectory(
     },
 
     async countByStatus(ctx) {
-      const blockable = canBlock(ctx)
-      const [total, blocked, marked, markedAndBlocked] = await Promise.all([
+      const blocked = await blockedIds(ctx)
+      const [total, marked, markedAndBlocked] = await Promise.all([
         count(ctx),
-        blockable ? count(ctx, [{ field: 'banned', value: true }]) : 0,
         inactive ? count(ctx, [{ field: inactive.field, value: true }]) : 0,
-        inactive && blockable
+        inactive && blocked.length > 0
           ? count(ctx, [
               { field: inactive.field, value: true },
-              { field: 'banned', value: true },
+              { field: 'id', operator: 'in', value: blocked },
             ])
           : 0,
       ])
       const idle = marked - markedAndBlocked
       return {
         total,
-        active: total - blocked - idle,
+        active: total - blocked.length - idle,
         ...(inactive ? { inactive: idle } : {}),
-        ...(blockable ? { blocked } : {}),
+        ...(canBlock(ctx) ? { blocked: blocked.length } : {}),
       }
     },
   }
 
   if (options.allowStatusUpdate !== false) {
     directory.setUserStatus = async (ctx, { userId, status, reason }) => {
+      if (!writable(ctx.options)) {
+        throw new KitError(
+          'BAD_REQUEST',
+          'STATUS_CHANGE_UNAVAILABLE',
+          'Changing a status needs the admin plugin or allowStatusUpdate: true',
+        )
+      }
       const blockable = canBlock(ctx)
       if ((status === 'blocked' && !blockable) || (status === 'inactive' && !inactive)) {
         throw new KitError(
@@ -212,6 +241,7 @@ export function betterAuthUserDirectory(
     }
   }
 
+  statusWritable.set(directory, writable)
   return directory
 }
 
@@ -222,7 +252,7 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
   /** Default: `betterAuthUserDirectory()`, the `user` table. */
   directory?: UserDirectoryPort<BetterAuthCtx>
   /** Renames the invitations model and its columns, Better Auth's `modelName` / `fields`. */
-  schema?: { invitation?: ModelSchemaOverride }
+  schema?: { peopleInvitation?: ModelSchemaOverride }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
   /** A policy chain that decides who is an admin. Not combinable with `isAdmin`. */
@@ -248,9 +278,10 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     throw new Error('people: pass either access or isAdmin, not both')
   }
   const host = options.identity ? withIdentity(betterAuthHost, options.identity) : betterAuthHost
-  const directory = options.directory ?? betterAuthUserDirectory()
-  // The default directory only offers a status change the user table can hold.
-  const isDefaultDirectory = options.directory === undefined
+  const given = options.directory ?? betterAuthUserDirectory()
+  // A directory of the kit's may lose its status change in `init`, so take a copy.
+  const writable = statusWritable.get(given)
+  const directory = writable ? { ...given } : given
   const definition = peopleDefinition<BetterAuthCtx, Extra>({ ...options, directory, host })
   const { route, schemas, service } = definition
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
@@ -297,15 +328,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
 
     init(context: AuthContextArg) {
-      // Both plugins would own the `invitation` model, and one would break the other.
-      if (invitationsEnabled && context.options.plugins?.some((p) => p.id === 'organization')) {
-        throw new Error(
-          'people: the organization plugin also has an "invitation" model; pass invitations: false',
-        )
-      }
-      if (isDefaultDirectory && !hasBannedField(context.options)) {
-        delete directory.setUserStatus
-      }
+      if (writable && !writable(context.options)) delete directory.setUserStatus
       provideContext(context)
       if (!invitationsEnabled) return
       return {

@@ -256,6 +256,9 @@ A section has:
 | `badge`  | Optional. A count or short text on the right of the sidebar entry                                             |
 | `render` | Returns the page. It runs as a component of its own, so it may use hooks; its state is lost when you leave it |
 
+A section of your own with the id `people` takes the place of the built-in People section, which
+the panel then leaves out, even with the `people` add-on installed.
+
 Return a `<PanelContent>` with a `<SectionHeader>` to get the same frame as the built-in sections.
 
 **The section in the URL.** `section` and `onSectionChange` are optional. Without them the panel

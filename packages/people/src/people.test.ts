@@ -1,3 +1,4 @@
+import { organization } from 'better-auth/plugins'
 import { describe, expect, it, vi } from 'vitest'
 import { betterAuthUserDirectory, people } from './adapters/better-auth'
 import { createHarness } from './test-harness'
@@ -93,6 +94,78 @@ describe('people() on Better Auth', () => {
     expect(emails(await call('/people/list?status=active'))).toContain('ada@example.com')
   })
 
+  it('keeps a NULL banned column active while searching', async () => {
+    const { call, sqlite } = await setup()
+    sqlite.exec("UPDATE user SET banned = NULL WHERE email = 'ada@example.com'")
+    expect(emails(await call('/people/list?status=active&search=ada'))).toEqual(['ada@example.com'])
+  })
+
+  it('treats an expired ban as active in rows, filters and counts', async () => {
+    const { call, sqlite } = await setup()
+    sqlite.exec(
+      "UPDATE user SET banned = 1, banExpires = '2020-01-01T00:00:00.000Z' WHERE email = 'ada@example.com'",
+    )
+    sqlite.exec("UPDATE user SET banned = 1 WHERE email = 'bob@example.com'")
+
+    expect(emails(await call('/people/list?status=blocked'))).toEqual(['bob@example.com'])
+    expect(emails(await call('/people/list?status=active&search=ada'))).toEqual(['ada@example.com'])
+    expect((await call('/people/list?status=active')).body.total).toBe(2)
+    expect((await call('/people/list?search=ada')).body.users[0].status).toBe('active')
+    expect((await call('/people/config')).body.counts).toMatchObject({
+      activeUsers: 2,
+      blockedUsers: 1,
+    })
+  })
+
+  it.each([
+    [undefined, false],
+    [true, true],
+  ])(
+    'without the admin plugin, allowStatusUpdate %s offers a status change: %s',
+    async (allowStatusUpdate, offered) => {
+      const plugin = people({
+        isAdmin: () => true,
+        directory: betterAuthUserDirectory({ allowStatusUpdate }),
+      })
+      const { auth, signUp, ORIGIN } = await createHarness(plugin, {
+        withoutAdmin: true,
+        user: { additionalFields: { banned: { type: 'boolean', required: false, input: false } } },
+      })
+      const cookie = (await signUp('ada@example.com'))
+        .getSetCookie()
+        .map((c: string) => c.split(';')[0])
+        .join('; ')
+      const response = await auth.handler(
+        new Request(`${ORIGIN}/api/auth/people/config`, { headers: { cookie } }),
+      )
+      expect(((await response.json()) as any).canSetStatus).toBe(offered)
+    },
+  )
+
+  it('lives beside the organization plugin', async () => {
+    const { sqlite, signUp } = await createHarness(people(), { extraPlugins: [organization()] })
+    await signUp('ada@example.com')
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+    expect(tables.map((t: any) => t.name)).toEqual(
+      expect.arrayContaining(['invitation', 'peopleInvitation']),
+    )
+  })
+
+  it('invites a deleted account again', async () => {
+    const { call, signUp, sqlite } = await setup()
+    const invite = () => call('/people/invitations/create', { emails: ['new@example.com'] })
+    await invite()
+    await signUp('new@example.com', 'New')
+    expect((await invite()).body.skipped).toEqual([
+      { email: 'new@example.com', reason: 'accepted' },
+    ])
+
+    sqlite.exec("DELETE FROM user WHERE email = 'new@example.com'")
+
+    expect((await invite()).body.created).toHaveLength(1)
+    expect((await call('/people/invitations')).body).toMatchObject({ total: 1, pending: 1 })
+  })
+
   it('supports an inactive column', async () => {
     const { call, idOf } = await setup(
       { directory: betterAuthUserDirectory({ inactive: { field: 'deactivated' } }) },
@@ -150,7 +223,7 @@ describe('people() on Better Auth', () => {
   it('mounts no invitation table or endpoint when they are off', async () => {
     const { call, sqlite } = await setup({ invitations: false })
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
-    expect(tables.map((t: any) => t.name)).not.toContain('invitation')
+    expect(tables.map((t: any) => t.name)).not.toContain('peopleInvitation')
     expect((await call('/people/list')).status).toBe(200)
     const response = await call('/people/invitations').catch(() => ({ status: 404 }))
     expect(response.status).toBe(404)

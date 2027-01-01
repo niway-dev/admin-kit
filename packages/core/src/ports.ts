@@ -71,7 +71,12 @@ export type UserDirectoryQuery = {
   cursor?: string
 }
 
-/** One page. A directory reports `total`, or pages with `nextCursor`. @experimental */
+/**
+ * One page. A directory pages by offset and reports `total`, or pages by `nextCursor`;
+ * without a `total`, only `nextCursor` says there is more.
+ *
+ * @experimental
+ */
 export type UserDirectoryPage = {
   users: DirectoryUser[]
   total?: number

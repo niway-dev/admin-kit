@@ -152,6 +152,12 @@ export function PeopleSection({
       return
     }
     setError(null)
+    // A change can empty the page being shown: go back to the last one there is.
+    const { total: found } = result.data
+    if (found !== null && offset > 0 && offset >= found) {
+      setOffset(Math.max(0, Math.floor((found - 1) / PAGE) * PAGE))
+      return
+    }
     setList(result.data)
     // The open drawer follows the fresh row; one that left the filter keeps its snapshot.
     setDetail((current) =>
@@ -170,6 +176,10 @@ export function PeopleSection({
     const pending = result.data.counts.pendingInvitations
     if (pending !== null) notifyPending.current?.(pending)
   }, [api])
+
+  useEffect(() => {
+    void loadConfig()
+  }, [loadConfig])
 
   const loadInvitations = useCallback(async () => {
     const result = await api.invitations({ status: 'pending', limit: PENDING_LIMIT })
@@ -345,7 +355,8 @@ export function PeopleSection({
 
   const users = list?.users ?? []
   const total = list?.total ?? null
-  const hasNext = list ? list.nextCursor !== null || users.length === PAGE : false
+  // With a total and no cursor, pages are offsets; otherwise only cursors move.
+  const byOffset = total !== null && !cursor && list?.nextCursor === null
   const filtered = search !== '' || status !== 'all'
   const pendingCount = counts.pendingInvitations ?? 0
 
@@ -505,32 +516,28 @@ export function PeopleSection({
           </EntityList>
         )}
 
-        {!list || error ? null : total !== null && list.nextCursor === null && !cursor ? (
+        {!list || error ? null : byOffset ? (
           total > PAGE ? (
             <Cluster gap="sm">
               <TablePagination page={{ offset, limit: PAGE, total }} onPageChange={setOffset} />
             </Cluster>
           ) : null
-        ) : hasNext || offset > 0 || cursors.length > 0 ? (
+        ) : list.nextCursor !== null || cursors.length > 0 ? (
           <ButtonRow>
             <Button
               size="sm"
               iconLeft="chevron-left"
-              disabled={cursors.length === 0 && offset === 0}
-              onClick={() => {
-                if (cursors.length > 0) setCursors(cursors.slice(0, -1))
-                else setOffset(Math.max(0, offset - PAGE))
-              }}
+              disabled={cursors.length === 0}
+              onClick={() => setCursors(cursors.slice(0, -1))}
             >
               {t('common.previous')}
             </Button>
             <Button
               size="sm"
               iconRight="chevron-right"
-              disabled={!hasNext}
+              disabled={list.nextCursor === null}
               onClick={() => {
                 if (list.nextCursor !== null) setCursors([...cursors, list.nextCursor])
-                else setOffset(offset + PAGE)
               }}
             >
               {t('common.next')}
@@ -625,7 +632,11 @@ export function PeopleSection({
       >
         <DrawerBody>
           {invitationsError ? (
-            <Text>{invitationsError}</Text>
+            <EmptyState
+              icon="cloud-off"
+              title={invitationsError}
+              action={<Button onClick={() => void loadInvitations()}>{t('common.retry')}</Button>}
+            />
           ) : invitations !== null && invitations.length === 0 ? (
             <EmptyState icon="mail" title={t('people.pending.empty')} />
           ) : (

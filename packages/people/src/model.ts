@@ -17,7 +17,7 @@ export const PEOPLE_CONTRACT_VERSION = 1
  * The schema key of the invitations model, the only model this add-on owns: the
  * accounts stay in the host's own user table.
  */
-export const INVITATION_MODEL = 'invitation'
+export const INVITATION_MODEL = 'peopleInvitation'
 
 export const USER_STATUSES = [
   'active',
@@ -114,7 +114,7 @@ export function resolveInvitations(option: boolean | InvitationOptions | undefin
 export function buildModels({ invitations = true }: { invitations?: boolean } = {}) {
   const invitation: ModelDefinition = {
     key: INVITATION_MODEL,
-    defaultName: 'invitation',
+    defaultName: INVITATION_MODEL,
     fields: {
       email: { type: 'string', required: true, unique: true, index: true, input: false },
       status: { type: [...INVITATION_STATUSES], required: true, index: true, input: false },

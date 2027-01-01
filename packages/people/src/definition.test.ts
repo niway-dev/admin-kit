@@ -81,7 +81,7 @@ describe('peopleDefinition', () => {
   it('owns only the invitation model, with a unique email', () => {
     const [model, ...rest] = setup().definition.models
     expect(rest).toEqual([])
-    expect(model?.key).toBe('invitation')
+    expect(model?.key).toBe('peopleInvitation')
     expect(model?.fields.email).toMatchObject({ unique: true, required: true })
   })
 

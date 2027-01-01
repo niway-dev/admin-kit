@@ -126,9 +126,9 @@ export const earlyAccess = sqliteTable(
   ],
 )
 
-// The kit's people model. Physical table `invitation`, one row per address.
-export const invitation = sqliteTable(
-  'invitation',
+// The kit's people model, one row per invited address.
+export const peopleInvitation = sqliteTable(
+  'peopleInvitation',
   {
     id: text('id').primaryKey(),
     email: text('email').notNull().unique(),
@@ -140,8 +140,8 @@ export const invitation = sqliteTable(
     revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
-    index('invitation_status_createdAt_idx').on(table.status, table.createdAt),
-    index('invitation_createdAt_idx').on(table.createdAt),
+    index('peopleInvitation_status_createdAt_idx').on(table.status, table.createdAt),
+    index('peopleInvitation_createdAt_idx').on(table.createdAt),
   ],
 )
 

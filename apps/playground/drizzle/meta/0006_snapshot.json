@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "340924eb-3c00-49d5-8987-1c59aa74ed81",
+  "id": "e47257b0-c673-4b5f-a899-11917d7d64f2",
   "prevId": "42f06ec2-92d1-4a9d-9ae2-5a8f736d53ee",
   "tables": {
     "account": {
@@ -392,8 +392,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "invitation": {
-      "name": "invitation",
+    "peopleInvitation": {
+      "name": "peopleInvitation",
       "columns": {
         "id": {
           "name": "id",
@@ -454,18 +454,18 @@
         }
       },
       "indexes": {
-        "invitation_email_unique": {
-          "name": "invitation_email_unique",
+        "peopleInvitation_email_unique": {
+          "name": "peopleInvitation_email_unique",
           "columns": ["email"],
           "isUnique": true
         },
-        "invitation_status_createdAt_idx": {
-          "name": "invitation_status_createdAt_idx",
+        "peopleInvitation_status_createdAt_idx": {
+          "name": "peopleInvitation_status_createdAt_idx",
           "columns": ["status", "created_at"],
           "isUnique": false
         },
-        "invitation_createdAt_idx": {
-          "name": "invitation_createdAt_idx",
+        "peopleInvitation_createdAt_idx": {
+          "name": "peopleInvitation_createdAt_idx",
           "columns": ["created_at"],
           "isUnique": false
         }
