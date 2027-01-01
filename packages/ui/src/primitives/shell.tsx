@@ -677,7 +677,11 @@ export function FilterText({
   )
 }
 
-/** The row of selectable tiles above a table. `wide` suits longer labels. */
+/**
+ * The row of selectable tiles above a table. `wide` suits longer labels.
+ *
+ * @experimental
+ */
 export function TileRow({
   wide,
   children,

@@ -166,6 +166,33 @@ function InvitesSection() {
           <ui.Switch label="Enabled" defaultChecked />
         </ui.FormStack>
       </ui.Stack>
+      <ui.TileRow wide>
+        <ui.StatTile label="Total" value={2} tone="accent" />
+        <ui.StatTile label="Open" value={1} onClick={() => {}} selected />
+      </ui.TileRow>
+      <ui.ActionBanner title="Invite people" description="Share the link" tone="accent" />
+      <ui.CopyField label="Sign-up link" value="https://example.com/join" mono />
+      <ui.EntityList aria-label="People">
+        <ui.EntityRow
+          leading={<ui.Avatar name="Ada Lovelace" />}
+          title="Ada Lovelace"
+          subtitle="ada@example.com"
+          badge={<ui.Badge>Active</ui.Badge>}
+          meta={<ui.Meter value={1} max={4} label="Seats" detail="1 of 4" compact />}
+          actions={
+            <ui.ActionMenu
+              label="Actions for Ada"
+              items={[
+                { id: 'view', label: 'View', icon: 'eye', onSelect: () => {} },
+                { id: 'remove', label: 'Remove', tone: 'danger', onSelect: () => {} },
+              ]}
+            />
+          }
+          onClick={() => {}}
+          selected
+        />
+      </ui.EntityList>
+      <ui.EntityList loading>{null}</ui.EntityList>
       <ui.Toolbar label="Bulk actions">
         <ui.ToolbarCount count={selection.size} label="selected" />
         <ui.ToolbarSeparator />
@@ -217,7 +244,16 @@ describe('the built ./ui inside the built AdminPanel', () => {
   it('exports exactly the public list', () => {
     expect(Object.keys(ui).toSorted()).toEqual(
       [
+        'ActionBanner',
+        'ActionMenu',
+        'Avatar',
         'Badge',
+        'CopyField',
+        'EntityList',
+        'EntityRow',
+        'Meter',
+        'StatTile',
+        'TileRow',
         'Button',
         'ButtonRow',
         'Card',
@@ -280,6 +316,12 @@ describe('the built ./ui inside the built AdminPanel', () => {
     expect(within(dialog).getByRole('button', { name: 'Cerrar' })).toBeDefined()
   })
 
+  it('mounts an action menu inside the panel root, where the theme is', async () => {
+    const { root } = renderPanel()
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Ada' }))
+    expect(root.contains(await screen.findByRole('menu'))).toBe(true)
+  })
+
   it('translates DataTable with the panel locale', async () => {
     renderPanel()
     const table = await screen.findByRole('table', { name: 'Invites' })
@@ -310,6 +352,9 @@ describe('the built ./ui inside the built AdminPanel', () => {
     }
     await userEvent.click(screen.getByRole('combobox', { name: 'Status' }))
     expect(unstyled((await screen.findByRole('listbox')).parentElement!)).toEqual([])
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Ada' }))
+    expect(unstyled((await screen.findByRole('menu')).parentElement!)).toEqual([])
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(unstyled(root)).toEqual([])
