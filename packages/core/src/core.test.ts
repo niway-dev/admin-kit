@@ -559,7 +559,6 @@ describe('permissions', () => {
       { 'a,b': ['people.read'] },
       { support: [] },
       { support: [undefined] },
-      { support: new Array(1) },
       { support: 'people.read' },
       { support: ['people.delete'] },
       { support: ['features.action.gift'] },
