@@ -1,0 +1,134 @@
+---
+// What `branding.accent` changes, live. The text colors are the ones the kit would pick.
+const accents = [
+  { name: 'Diamond', accent: '#F4F4F4', text: '#111111' },
+  { name: 'Indigo', accent: '#6C2BFF', text: '#FFFFFF' },
+  { name: 'Teal', accent: '#0F766E', text: '#FFFFFF' },
+  { name: 'Rose', accent: '#E11D48', text: '#FFFFFF' },
+  { name: 'Amber', accent: '#F59E0B', text: '#111111' },
+]
+const [initial] = accents
+---
+
+<accent-picker
+  class="glass-card"
+  style={`--picked: ${initial?.accent}; --picked-text: ${initial?.text}`}
+>
+  <div class="swatches" role="group" aria-label="Accent">
+    {accents.map(({ name, accent, text }, index) => (
+      <button
+        type="button"
+        aria-label={name}
+        aria-pressed={index === 0 ? 'true' : 'false'}
+        data-accent={accent}
+        data-text={text}
+        style={`background: ${accent}`}
+      />
+    ))}
+  </div>
+  <div class="mock sample" aria-hidden="true">
+    <span class="btn approve">Approve access</span>
+    <span class="status">
+      <span class="badge">
+        <i class="dot"></i>Approved
+      </span>
+      <span class="switch">
+        <i></i>
+      </span>
+    </span>
+  </div>
+  <pre><code>{'branding={{ accent: \''}<span class="value">{initial?.accent}</span>{'\' }}'}</code></pre>
+</accent-picker>
+
+<style>
+  accent-picker {
+    display: grid;
+    gap: 22px;
+    padding: 28px;
+  }
+  .swatches,
+  .sample,
+  .status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid var(--surface-card);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--border-strong);
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    box-shadow: 0 0 0 2px var(--text-primary);
+  }
+  button:focus-visible {
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 2px var(--text-primary),
+      0 0 0 6px rgb(255 255 255 / 0.32);
+  }
+  .approve {
+    background: var(--picked);
+    color: var(--picked-text);
+    cursor: default;
+  }
+  .badge {
+    background: var(--surface-quiet);
+    color: var(--text-primary);
+  }
+  .dot {
+    background: var(--picked);
+  }
+  .switch {
+    display: inline-block;
+    width: 46px;
+    height: 28px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--picked);
+  }
+  .switch i {
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin-left: 18px;
+    border-radius: 50%;
+    background: var(--picked-text);
+  }
+  pre {
+    margin: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--surface-secondary);
+    font: 400 0.90625rem/1.6 var(--mono);
+    overflow-x: auto;
+  }
+  code {
+    font: inherit;
+  }
+</style>
+
+<script>
+  class AccentPicker extends HTMLElement {
+    connectedCallback() {
+      const buttons = this.querySelectorAll('button')
+      const value = this.querySelector('.value')
+      for (const button of buttons) {
+        button.addEventListener('click', () => {
+          const { accent = '', text = '' } = button.dataset
+          this.style.setProperty('--picked', accent)
+          this.style.setProperty('--picked-text', text)
+          if (value) value.textContent = accent
+          for (const other of buttons) other.ariaPressed = String(other === button)
+        })
+      }
+    }
+  }
+  customElements.define('accent-picker', AccentPicker)
+</script>

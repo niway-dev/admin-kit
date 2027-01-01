@@ -1,0 +1,244 @@
+/*
+ * "Black glass": the Admin Kit site theme.
+ *
+ * Starlight puts all of its CSS in cascade layers, so the unlayered rules here win without
+ * `!important`. Colors are declared once as tokens and then mapped onto Starlight's variables.
+ */
+@import '@fontsource-variable/commissioner/flar.css';
+@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/geist-mono/index.css';
+
+:root,
+.theme-dark {
+  color-scheme: dark;
+  --surface-page: #000;
+  --surface-card: #131313;
+  --surface-secondary: #0c0c0c;
+  --surface-quiet: #242424;
+  --surface-hover: #1d1d1d;
+  --surface-inverse: #f4f4f4;
+  --segment-on: #454545;
+  --scrim: rgb(0 0 0 / 0.62);
+  --text-primary: #f4f4f4;
+  --text-secondary: #c2c2c2;
+  --text-tertiary: #858585;
+  --text-inverse: #0a0a0a;
+  --border-subtle: rgb(255 255 255 / 0.11);
+  --border-strong: rgb(255 255 255 / 0.24);
+  --accent: #f4f4f4;
+  --accent-hover: #d9d9d9;
+  --accent-quiet: rgb(255 255 255 / 0.12);
+  --accent-text: #0a0a0a;
+  --positive: #7fd6ad;
+  --positive-quiet: rgb(127 214 173 / 0.14);
+  --positive-text: #9be3c1;
+  --warning: #e0bd7a;
+  --warning-quiet: rgb(224 189 122 / 0.14);
+  --warning-text: #ecd09a;
+  --danger: #ff9b90;
+  --danger-quiet: rgb(255 155 144 / 0.15);
+  --danger-text: #ffb3aa;
+  --neutral: #c2c2c2;
+  --neutral-quiet: #262626;
+  --focus-ring: 0 0 0 3px rgb(255 255 255 / 0.32);
+  --shadow-xs: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-overlay: inset 0 1px 0 rgb(255 255 255 / 0.34), 0 32px 80px rgb(0 0 0 / 0.7);
+  --glass-card: rgb(14 14 14 / 0.72);
+  --glass-overlay: rgb(26 26 26 / 0.86);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface-page: #f1f1f0;
+  --surface-card: #fff;
+  --surface-secondary: #f6f6f5;
+  --surface-quiet: #e9e9e8;
+  --surface-hover: #f4f4f3;
+  --surface-inverse: #111;
+  --segment-on: #fff;
+  --scrim: rgb(17 17 17 / 0.34);
+  --text-primary: #111;
+  --text-secondary: #565656;
+  --text-tertiary: #8a8a8a;
+  --text-inverse: #fff;
+  --border-subtle: #dededd;
+  --border-strong: #bcbcba;
+  --accent: #111;
+  --accent-hover: #333;
+  --accent-quiet: #ebebea;
+  --accent-text: #fff;
+  --positive: #1f8f63;
+  --positive-quiet: #e3f3ec;
+  --positive-text: #12633f;
+  --warning: #b9852a;
+  --warning-quiet: #f7eedc;
+  --warning-text: #73500c;
+  --danger: #d6493f;
+  --danger-quiet: #fcebe9;
+  --danger-text: #a62a21;
+  --neutral: #565656;
+  --neutral-quiet: #ebebea;
+  --focus-ring: 0 0 0 3px rgb(17 17 17 / 0.24);
+  --shadow-xs: inset 0 1px 0 #fff, 0 1px 2px rgb(17 17 17 / 0.05);
+  --shadow-sm: 0 1px 3px rgb(17 17 17 / 0.1);
+  --shadow-overlay: inset 0 1px 0 #fff, 0 32px 80px rgb(17 17 17 / 0.22);
+  --glass-card: rgb(255 255 255 / 0.74);
+  --glass-overlay: rgb(255 255 255 / 0.88);
+}
+
+:root {
+  --display: 'Newsreader Variable', Georgia, serif;
+  --sans: 'Commissioner Variable', Optima, system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+  --glass-blur: 32px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme='light'],
+  .theme-dark {
+    --glass-card: var(--surface-card);
+    --glass-overlay: var(--surface-card);
+  }
+}
+
+/* Starlight's own variables, read by the parts we do not override: search, badges, code frames. */
+:root,
+:root[data-theme='light'] {
+  --sl-font: var(--sans);
+  --sl-font-mono: var(--mono);
+  --sl-color-white: var(--text-primary);
+  --sl-color-gray-1: var(--text-primary);
+  --sl-color-gray-2: var(--text-secondary);
+  --sl-color-gray-3: var(--text-secondary);
+  --sl-color-gray-4: var(--text-tertiary);
+  --sl-color-gray-5: var(--border-strong);
+  --sl-color-gray-6: var(--surface-quiet);
+  --sl-color-gray-7: var(--surface-secondary);
+  --sl-color-black: var(--surface-page);
+  --sl-color-accent-low: var(--surface-quiet);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-text: var(--text-primary);
+  --sl-color-text-accent: var(--text-primary);
+  --sl-color-text-invert: var(--text-inverse);
+  --sl-color-bg: var(--surface-page);
+  --sl-color-bg-nav: var(--surface-page);
+  --sl-color-bg-sidebar: var(--surface-page);
+  --sl-color-bg-inline-code: var(--surface-quiet);
+  --sl-color-bg-accent: var(--accent);
+  --sl-color-hairline-light: var(--border-subtle);
+  --sl-color-hairline: var(--border-subtle);
+  --sl-color-hairline-shade: var(--border-subtle);
+  --sl-color-backdrop-overlay: var(--scrim);
+  --sl-shadow-lg: var(--shadow-overlay);
+
+  --sl-text-base: 1.0625rem;
+  --sl-text-code: 0.9375rem;
+  --sl-line-height: 1.6;
+
+  /* The header floats 12px from the top; anchors and the contents list clear it. */
+  --sl-nav-height: 5rem;
+  --sl-mobile-toc-height: 0rem;
+}
+
+body {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-variation-settings: 'FLAR' 100;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+kbd,
+pre {
+  font-variation-settings: normal;
+}
+
+:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Primitives shared by the home page and the docs. */
+.site-wrap {
+  position: relative;
+  max-width: var(--site-width, 77.5rem);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.glass-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  background: var(--glass-card);
+  box-shadow: var(--shadow-xs);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-primary);
+  font: 600 1rem/1.4 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+}
+.btn:focus-visible {
+  border-radius: 999px;
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+.btn.secondary {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-card) 60%, transparent);
+}
+.btn.secondary:hover {
+  background: var(--surface-hover);
+}
+.btn.ghost {
+  padding-inline: 12px;
+}
+.btn.ghost:hover {
+  background: var(--surface-quiet);
+}
+.btn.big {
+  min-height: 50px;
+  padding: 0 26px;
+  font-size: 1.0625rem;
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,137 @@
+---
+import Home from '../home/Home.astro'
+import SiteFooter from '../SiteFooter.astro'
+
+// The home page keeps its Markdown source, which feeds /llms.txt, but renders as the landing page.
+const { entry, hasSidebar } = Astro.locals.starlightRoute
+// Starlight turns the id of the root `index.md` into an empty string.
+const isHome = entry.id === ''
+---
+
+{isHome ? (
+  <Home>
+    <slot name="header" slot="header" />
+  </Home>
+) : (
+  <div class="docs">
+    <header class="top site-wrap print:hidden">
+      <slot name="header" />
+    </header>
+    <div class="columns site-wrap">
+      {hasSidebar && (
+        <nav class="print:hidden" aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
+          <docs-menu popover="" id="starlight__sidebar">
+            <slot name="sidebar" />
+          </docs-menu>
+        </nav>
+      )}
+      <div class="main-frame">
+        <slot />
+      </div>
+    </div>
+    <SiteFooter />
+  </div>
+)}
+
+<script>
+  // The menu opens and closes as a popover without JavaScript. This keeps keyboard focus in the
+  // header and the menu while it is open, and turns the popover off where the menu is a column.
+  class DocsMenu extends HTMLElement {
+    connectedCallback() {
+      const desktop = matchMedia('(min-width: 50em)')
+      const sync = () => {
+        this.popover = desktop.matches ? null : 'auto'
+        if (desktop.matches) this.trapFocus(false)
+      }
+      sync()
+      desktop.addEventListener('change', sync)
+      this.addEventListener('toggle', ({ newState }) => this.trapFocus(newState === 'open'))
+      // A link to a section of the current page does not reload it, so close the menu by hand.
+      this.addEventListener('click', ({ target }) => {
+        if (this.popover && target instanceof Element && target.closest('a')) this.hidePopover()
+      })
+    }
+    trapFocus(trap: boolean) {
+      for (const element of document.querySelectorAll('.main-frame, .site-footer, .sl-skip-link')) {
+        element.toggleAttribute('inert', trap)
+      }
+    }
+  }
+  customElements.define('docs-menu', DocsMenu)
+</script>
+
+<style>
+  .docs {
+    --site-width: 87.5rem;
+  }
+  .top {
+    position: sticky;
+    z-index: var(--sl-z-index-navbar);
+    top: 12px;
+    padding-top: 16px;
+  }
+  .columns {
+    padding-block: 44px 96px;
+  }
+  .main-frame {
+    flex: 1;
+    min-width: 0;
+  }
+
+  docs-menu {
+    position: fixed;
+    inset: 92px 12px auto;
+    width: auto;
+    height: auto;
+    max-height: calc(100dvh - 104px);
+    margin: 0;
+    padding: 20px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--glass-overlay);
+    color: inherit;
+    box-shadow: var(--shadow-overlay);
+    -webkit-backdrop-filter: blur(48px);
+    backdrop-filter: blur(48px);
+  }
+
+  @media (min-width: 50rem) {
+    .columns {
+      display: flex;
+      align-items: flex-start;
+      gap: 40px;
+    }
+    .columns > nav {
+      position: sticky;
+      top: 108px;
+      flex: 0 0 220px;
+    }
+    docs-menu {
+      display: block;
+      position: static;
+      max-height: calc(100dvh - 120px);
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  @media (min-width: 80rem) {
+    .columns {
+      gap: 56px;
+    }
+  }
+</style>
+
+<style is:global>
+  @media (max-width: 49.99rem) {
+    body:has(#starlight__sidebar:popover-open) {
+      overflow: hidden;
+    }
+  }
+</style>

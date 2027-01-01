@@ -3,13 +3,13 @@ title: Getting started
 description: Install niway-admin-kit from public npm and check the entry points.
 ---
 
+import InstallPackages from '../../components/InstallPackages.astro'
+
 `niway-admin-kit` is published on **public npm** under Apache-2.0. No registry setup or token is needed.
 
 ## 1. Install
 
-```bash
-bun add niway-admin-kit better-auth react react-dom
-```
+<InstallPackages packages="niway-admin-kit better-auth react react-dom" />
 
 Every peer is optional. `better-auth` is the first supported host: the add-on plugins (`/waitlist`, `/early-access`, `/features`) and `/adapters/better-auth` need it. `react` and `react-dom` are only needed for `/react` and `/admin`. To run the add-ons on Hono and Drizzle without Better Auth, see [Providers](/providers/). For an app on Convex, Firebase or another backend, see [Where the data lives](/where-data-lives/).
 

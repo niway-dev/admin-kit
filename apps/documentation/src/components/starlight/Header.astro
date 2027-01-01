@@ -1,0 +1,113 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro'
+import ThemeSelect from './ThemeSelect.astro'
+import { mainLinks, REPOSITORY } from '../links'
+
+const { entry, hasSidebar } = Astro.locals.starlightRoute
+// Starlight turns the id of the root `index.md` into an empty string.
+const isHome = entry.id === ''
+---
+
+<div class:list={['bar', 'glass-card', { home: isHome }]}>
+  <a class="logo" href="/">
+    Admin Kit
+  </a>
+  <nav aria-label="Main">
+    {mainLinks.map(({ label, href }) => (
+      <a href={href} aria-current={!isHome && label === 'Docs' ? 'true' : undefined}>
+        {label}
+      </a>
+    ))}
+  </nav>
+  <a class="github" href={REPOSITORY}>
+    GitHub
+  </a>
+  {isHome ? (
+    <a class="btn primary" href="/getting-started/">
+      Get started
+    </a>
+  ) : (
+    <>
+      <Search />
+      <ThemeSelect />
+      {hasSidebar && (
+        <button type="button" class="btn secondary menu" popovertarget="starlight__sidebar">
+          <span class="open">Menu</span>
+          <span class="close">Close</span>
+        </button>
+      )}
+    </>
+  )}
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 22px;
+    padding: 7px 8px 7px 22px;
+    border-radius: 28px;
+  }
+  .logo {
+    font: 400 1.5rem/1 var(--display);
+    white-space: nowrap;
+  }
+  a:not(.btn) {
+    color: inherit;
+    text-decoration: none;
+  }
+  a:not(.btn):hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  nav {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 0 20px;
+  }
+  nav a,
+  .github {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .menu {
+    display: none;
+  }
+  .close,
+  :global(body:has(#starlight__sidebar:popover-open)) .open {
+    display: none;
+  }
+  :global(body:has(#starlight__sidebar:popover-open)) .close {
+    display: inline;
+  }
+
+  @media (max-width: 49.99rem) {
+    .bar {
+      gap: 4px 6px;
+      padding-left: 18px;
+    }
+    .logo {
+      flex: 1;
+    }
+    .github {
+      display: none;
+    }
+    .btn {
+      padding-inline: 13px;
+    }
+    .home nav {
+      order: 3;
+      flex: 1 1 100%;
+    }
+    /* In the docs these links move into the menu, so the sticky bar stays one line tall. */
+    .bar:not(.home) nav {
+      display: none;
+    }
+    .menu {
+      display: inline-flex;
+    }
+  }
+</style>

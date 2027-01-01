@@ -1,0 +1,46 @@
+---
+// A single toggle. Until someone uses it, the site follows the system setting: Starlight's
+// ThemeProvider reads the same storage key before the first paint.
+---
+
+<admin-kit-theme-toggle>
+  <button type="button" class="btn ghost">
+    <span class="to-light">
+      Light<span class="sr-only"> theme</span>
+    </span>
+    <span class="to-dark">
+      Dark<span class="sr-only"> theme</span>
+    </span>
+  </button>
+</admin-kit-theme-toggle>
+
+<style>
+  admin-kit-theme-toggle {
+    display: contents;
+  }
+  :global([data-theme='light']) .to-light,
+  :global([data-theme='dark']) .to-dark {
+    display: none;
+  }
+</style>
+
+<script>
+  const STORAGE_KEY = 'starlight-theme'
+
+  const stored = () => (typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY))
+
+  class ThemeToggle extends HTMLElement {
+    connectedCallback() {
+      this.querySelector('button')?.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
+        document.documentElement.dataset.theme = next
+        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, next)
+      })
+    }
+  }
+  customElements.define('admin-kit-theme-toggle', ThemeToggle)
+
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', ({ matches }) => {
+    if (!stored()) document.documentElement.dataset.theme = matches ? 'light' : 'dark'
+  })
+</script>

@@ -1,0 +1,68 @@
+---
+import type { StarlightRouteData } from '@astrojs/starlight/route-data'
+
+interface Props {
+  entries: StarlightRouteData['sidebar']
+}
+
+const { entries } = Astro.props
+---
+
+<ul>
+  {entries.map((entry) => (
+    <li>
+      {entry.type === 'link' ? (
+        <a href={entry.href} aria-current={entry.isCurrent ? 'page' : undefined}>
+          {entry.label}
+        </a>
+      ) : (
+        <>
+          <strong>{entry.label}</strong>
+          <Astro.self entries={entry.entries} />
+        </>
+      )}
+    </li>
+  ))}
+</ul>
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li:has(> strong) {
+    margin-bottom: 26px;
+  }
+  strong {
+    display: block;
+    padding: 0 12px 6px;
+    font-weight: 600;
+  }
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  a:hover {
+    color: var(--text-primary);
+  }
+  a[aria-current] {
+    background: var(--surface-quiet);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  /* The menu column scrolls, which would clip an outside ring. */
+  a:focus-visible {
+    box-shadow: inset var(--focus-ring);
+  }
+  @media (pointer: coarse) {
+    a {
+      min-height: 44px;
+    }
+  }
+</style>

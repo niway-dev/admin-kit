@@ -1,0 +1,251 @@
+---
+import './mock.css'
+import Icon from './Icon.astro'
+import type { IconName } from './icons'
+
+const buttonStates: { state: string; label: string; icon: IconName; tone: string }[] = [
+  { state: 'none', label: 'Request early access', icon: 'sparkles', tone: 'primary' },
+  { state: 'requesting', label: 'Requesting…', icon: 'spinner', tone: 'primary' },
+  { state: 'pending', label: 'Request sent', icon: 'clock', tone: 'disabled' },
+  { state: 'approved', label: 'You have early access', icon: 'circleCheck', tone: 'disabled' },
+  { state: 'rejected', label: 'Not available for you yet', icon: 'ban', tone: 'disabled' },
+  { state: 'revoked', label: 'Your early access ended', icon: 'ban', tone: 'disabled' },
+  {
+    state: 'failed',
+    label: 'We could not send the request. Retry',
+    icon: 'retry',
+    tone: 'primary',
+  },
+]
+
+const flags = [
+  { key: 'new-editor', labs: true, on: false, mode: 'Targeted', grants: 5, optIns: 11 },
+  { key: 'billing-v2', labs: false, on: false, mode: 'Targeted', grants: 3, optIns: 0 },
+  { key: 'ai-copilot', labs: true, on: false, mode: 'Off for everyone', grants: 1, optIns: 3 },
+  { key: 'dark-charts', labs: false, on: true, mode: 'On for everyone', grants: 0, optIns: 0 },
+]
+---
+
+<section id="addons" class="site-wrap band">
+  <h2>
+    Start with one <span class="nowrap">add-on</span>, add the others later
+  </h2>
+
+  <div class="split first">
+    <div>
+      <h3>Waitlist</h3>
+      <p class="lead">
+        Put the form on your landing page. Its fields come from your backend, so a field you add
+        there shows up here and in the panel.
+      </p>
+      <p class="guide">
+        <a href="/waitlist/">Read the waitlist guide</a>
+      </p>
+    </div>
+    <div class="mock glass-card pad" aria-hidden="true" inert data-pagefind-ignore>
+      <div class="form">
+        <div>
+          <span class="label">Email</span>
+          <span class="field muted">you@company.com</span>
+        </div>
+        <div>
+          <span class="label">
+            Company <span class="muted">(Optional)</span>
+          </span>
+          <span class="field"></span>
+        </div>
+        <div>
+          <span class="label">
+            Role <span class="muted">(Optional)</span>
+          </span>
+          <span class="field">
+            Engineer
+            <Icon name="chevronDown" class="muted" />
+          </span>
+        </div>
+        <span class="check">
+          <i class="box on">
+            <Icon name="check" size={14} stroke={3} />
+          </i>
+          Subscribe to product updates
+        </span>
+        <span class="field captcha">
+          <span class="check">
+            <i class="box"></i>Your captcha widget goes here
+          </span>
+        </span>
+        <span class="btn primary">Join the waitlist</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <h3>Early access</h3>
+      <p class="lead">
+        Signed-in people ask for a feature with one button. You approve, reject or revoke, and the
+        button always shows where the request stands.
+      </p>
+      <p class="guide">
+        <a href="/early-access/">Read the early access guide</a>
+      </p>
+    </div>
+    <div class="mock glass-card pad states" aria-hidden="true" inert data-pagefind-ignore>
+      {buttonStates.map(({ state, label, icon, tone }) => (
+        <div class="row">
+          <span class="mono muted state">{state}</span>
+          <span class:list={['btn', tone]}>
+            <Icon name={icon} size={17} class={icon === 'spinner' ? 'spin' : undefined} />
+            {label}
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <div class="features">
+    <div class="split end">
+      <div>
+        <h3>Features</h3>
+        <p class="lead">
+          Typed flags you declare in code. Turn one on for everyone, for some people, or let people
+          try it from Labs.
+        </p>
+      </div>
+      <p class="guide">
+        <a href="/features/">Read the features guide</a>
+      </p>
+    </div>
+    <div class="mock glass-card table" aria-hidden="true" inert data-pagefind-ignore>
+      <div class="scroller">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Default</th>
+              <th>Mode</th>
+              <th>Opt-in allowed</th>
+              <th class="num">Grants</th>
+              <th class="num">Opt-ins</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {flags.map(({ key, labs, on, mode, grants, optIns }) => (
+              <tr>
+                <td>
+                  <span class="mono key">{key}</span>
+                  {labs && <span class="badge plain">Labs</span>}
+                </td>
+                <td class="muted">{on ? 'On' : 'Off'}</td>
+                <td>
+                  <span class="field sm mode">
+                    {mode}
+                    <Icon name="chevronDown" class="muted" />
+                  </span>
+                </td>
+                <td>
+                  <i class:list={['box', labs ? 'on' : 'off']}>
+                    {labs && <Icon name="check" size={14} stroke={3} />}
+                  </i>
+                </td>
+                <td class="num mono">{grants}</td>
+                <td class="num mono">{optIns}</td>
+                <td>
+                  <span class="acts">
+                    <span class="btn ghost sm">Manage people</span>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .nowrap {
+    white-space: nowrap;
+  }
+  .split:not(.end) {
+    margin-top: 88px;
+  }
+  .split.first {
+    margin-top: 56px;
+  }
+  .split.end {
+    align-items: end;
+  }
+  .guide {
+    margin-top: 18px;
+  }
+  .pad {
+    padding: 28px;
+  }
+  .form {
+    display: grid;
+    gap: 16px;
+    max-width: 420px;
+  }
+  .label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .label .muted {
+    font-weight: 400;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .captcha {
+    min-height: 62px;
+    border-style: dashed;
+    white-space: normal;
+  }
+  .states {
+    display: grid;
+    gap: 18px;
+  }
+  .states .btn {
+    white-space: normal;
+  }
+  .state {
+    width: 104px;
+  }
+  .states :global(.spin) {
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .features {
+    margin-top: 88px;
+  }
+  .features .table {
+    margin-top: 28px;
+  }
+  .key {
+    margin-right: 10px;
+    font-weight: 500;
+  }
+  .mode {
+    width: 194px;
+  }
+  @media (max-width: 49.99rem) {
+    .states .row {
+      display: grid;
+      gap: 6px;
+      justify-items: start;
+    }
+    .split.end {
+      row-gap: 0;
+    }
+  }
+</style>

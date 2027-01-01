@@ -1,0 +1,233 @@
+/* The Markdown body of a docs page, and the Starlight widgets we keep but restyle. */
+.sl-markdown-content {
+  max-width: 50rem;
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  font-family: var(--display);
+  font-weight: 400;
+  text-wrap: balance;
+}
+.sl-markdown-content h2 {
+  font-size: 2.0625rem;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+}
+.sl-markdown-content h3 {
+  font-size: 1.5625rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.sl-markdown-content h4 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+.sl-markdown-content .sl-heading-wrapper.level-h2:not(:first-child) {
+  margin-top: 64px;
+}
+.sl-markdown-content .sl-heading-wrapper:is(.level-h3, .level-h4):not(:first-child) {
+  margin-top: 40px;
+}
+
+.sl-markdown-content :is(p, ul, ol):not(:where(.not-content *)) {
+  max-width: 68ch;
+}
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  text-decoration-thickness: 2px;
+}
+.sl-markdown-content code:not(:where(.not-content *)) {
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.sl-markdown-content img:not(:where(.not-content *)) {
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+}
+
+/* A table is a card that scrolls sideways when it has to. */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  background: var(--glass-card);
+  box-shadow: var(--shadow-xs);
+}
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding: 12px 16px;
+  border-bottom: 0;
+  vertical-align: top;
+}
+.sl-markdown-content :is(th, td):first-child:not(:where(.not-content *)) {
+  padding-inline-start: 20px;
+}
+.sl-markdown-content :is(th, td):last-child:not(:where(.not-content *)) {
+  padding-inline-end: 20px;
+}
+.sl-markdown-content th:not(:where(.not-content *)) {
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.sl-markdown-content td:not(:where(.not-content *)) {
+  border-top: 1px solid var(--border-subtle);
+}
+/* A name in the first column stays in one piece. */
+.sl-markdown-content td:first-child code:not(:where(.not-content *)) {
+  white-space: nowrap;
+}
+/* The table scrolls, so it is a block and its rows shrink to their text. A wide last column makes
+   the rows reach the edge of the card. */
+.sl-markdown-content tr > :last-child:not(:where(.not-content *)) {
+  width: 60%;
+}
+@media (min-width: 80rem) {
+  .sl-markdown-content th:last-child:not(:where(.not-content *)) {
+    min-width: 30rem;
+  }
+}
+
+/* Notes: a tinted panel, no side bar. Color only marks a warning or an error. */
+.starlight-aside {
+  max-width: 74ch;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 18px;
+}
+.starlight-aside:is(.starlight-aside--note, .starlight-aside--tip) {
+  --sl-color-asides-text-accent: var(--text-primary);
+  background: var(--neutral-quiet);
+}
+.starlight-aside--caution {
+  --sl-color-asides-text-accent: var(--warning-text);
+  background: var(--warning-quiet);
+}
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--danger-text);
+  background: var(--danger-quiet);
+}
+.starlight-aside__title {
+  font-size: 1.0625rem;
+}
+
+/* Code frames: one panel, with the file name or "Terminal" in its header. */
+.expressive-code .frame {
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  background: var(--glass-card);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+.expressive-code .frame :is(pre, .header, .header .title) {
+  border: 0;
+  background: none;
+}
+.expressive-code .frame .header::before,
+.expressive-code .frame .header::after,
+.expressive-code .frame .header .title::after {
+  display: none;
+}
+.expressive-code .frame.is-terminal .header,
+.expressive-code .frame.has-title .header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 46px;
+  padding: 5px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.expressive-code .frame .header .title {
+  padding: 0;
+  color: var(--text-secondary);
+  font: 400 0.9375rem/1.4 var(--sans);
+}
+.expressive-code .frame.is-terminal .header .title:empty::before {
+  content: 'Terminal';
+}
+.expressive-code pre {
+  border-radius: 0;
+}
+.expressive-code pre:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+.expressive-code .copy button {
+  border-radius: 999px;
+}
+
+/* Search: the trigger is a pill in the header, the dialog is floating glass. */
+site-search button[data-open-modal] {
+  height: 40px;
+  min-width: 40px;
+  justify-content: center;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-card) 60%, transparent);
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: 1rem;
+}
+site-search button[data-open-modal]:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+site-search button > kbd,
+site-search button > kbd kbd {
+  padding: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+site-search dialog {
+  border-color: var(--border-subtle);
+  background: var(--glass-overlay);
+  -webkit-backdrop-filter: blur(48px);
+  backdrop-filter: blur(48px);
+}
+#starlight__search {
+  --pagefind-ui-border-radius: 12px;
+  --pagefind-ui-background: var(--surface-card);
+  --sl-search-corners: 12px;
+}
+
+@media (min-width: 50rem) {
+  site-search button[data-open-modal] {
+    width: 200px;
+    padding: 0 16px;
+  }
+  site-search button[data-open-modal] > svg {
+    display: none;
+  }
+  site-search dialog {
+    border-radius: 24px;
+  }
+}
+
+@media (max-width: 50rem) {
+  .sl-markdown-content h2 {
+    font-size: 1.75rem;
+  }
+  .sl-markdown-content .sl-heading-wrapper.level-h2:not(:first-child) {
+    margin-top: 52px;
+  }
+}
+
+/* The 404 page is the only one with Starlight's hero. */
+.hero h1 {
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* The home page is dark in both themes, also where the page bounces past its edges. */
+html:has(.home),
+body:has(.home) {
+  background: #000;
+}

@@ -1,0 +1,41 @@
+---
+const { toc } = Astro.locals.starlightRoute
+---
+
+<div class="page">
+  <div class="main-pane">
+    <slot />
+  </div>
+  {toc && (
+    <aside class="print:hidden">
+      <slot name="right-sidebar" />
+    </aside>
+  )}
+</div>
+
+<style>
+  .main-pane {
+    flex: 1;
+    min-width: 0;
+    max-width: 50rem;
+  }
+  aside {
+    display: none;
+  }
+  @media (min-width: 72rem) {
+    .page {
+      display: flex;
+      align-items: flex-start;
+      gap: 56px;
+    }
+    aside {
+      display: block;
+      position: sticky;
+      top: 108px;
+      flex: 0 0 190px;
+      max-height: calc(100dvh - 120px);
+      margin-inline-start: auto;
+      overflow-y: auto;
+    }
+  }
+</style>

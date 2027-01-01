@@ -1,0 +1,33 @@
+---
+import TableOfContents from '@astrojs/starlight/components/TableOfContents.astro'
+---
+
+<div class="toc">
+  <TableOfContents />
+</div>
+
+<style>
+  .toc :global(h2) {
+    margin: 0 0 8px;
+    font: 600 1.0625rem/1.6 var(--sans);
+  }
+  .toc :global(a) {
+    padding-block: 5px;
+    padding-inline: calc(12px * var(--depth)) 0;
+    color: var(--text-secondary);
+    font-size: 1rem;
+    line-height: 1.4;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .toc :global(a:hover),
+  .toc :global(a[aria-current='true']) {
+    color: var(--text-primary);
+  }
+  .toc :global(a[aria-current='true']) {
+    font-weight: 600;
+  }
+  .toc :global(a:focus-visible) {
+    box-shadow: inset var(--focus-ring);
+  }
+</style>
