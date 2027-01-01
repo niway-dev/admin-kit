@@ -36,6 +36,7 @@
     "check-types": "turbo run check-types",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:bun": "bun test --parallel ./packages ./apps ./scripts",
     "verify": "bun run check:ci && bun run build && bun run check-types && bun run check-types:scripts && bun run test",
     "prepare": "lefthook install",
     "example:install": "bun scripts/example-install.ts",

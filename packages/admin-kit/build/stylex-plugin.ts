@@ -35,6 +35,41 @@ type Rule = Parameters<typeof stylexBabelPlugin.processStylexRules>[0][number]
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/
 const STYLEX_IMPORT = /['"]@stylexjs\/stylex['"]/
 
+/** Whether a module has to go through `compileStylex`. */
+export const usesStylex = (code: string) => STYLEX_IMPORT.test(code)
+
+/**
+ * The one StyleX compile. The build, Vitest and `bun test` all run it, so they
+ * produce the same class and variable names.
+ */
+export function compileStylex(code: string, file: string, rootDir: string) {
+  return transformAsync(code, {
+    babelrc: false,
+    configFile: false,
+    filename: file,
+    plugins: [
+      [syntaxTypescript, { isTSX: true }],
+      syntaxJsx,
+      [
+        stylexBabelPlugin,
+        {
+          // `dev: false` and `runtimeInjection: false` are one decision:
+          // class names are the short hashed form and no style is injected
+          // at runtime, so the stylesheet is the only source of CSS.
+          dev: false,
+          runtimeInjection: false,
+          classNamePrefix: CLASS_PREFIX,
+          importSources: ['@stylexjs/stylex'],
+          treeshakeCompensation: true,
+          unstable_moduleResolution: { type: 'commonJS', rootDir },
+        },
+      ],
+    ],
+    caller: { name: 'admin-kit:stylex', supportsStaticESM: true },
+    sourceMaps: true,
+  })
+}
+
 /**
  * Compiles StyleX at build time, with the Babel plugin directly. The plugin
  * turns `stylex.create` into plain class names and hands back the CSS rules;
@@ -64,33 +99,9 @@ export function stylexPlugin({
     async transform(code, id) {
       const file = id.split('?')[0]!
       if (!SOURCE_FILE.test(file) || file.includes('/node_modules/')) return null
-      if (!STYLEX_IMPORT.test(code)) return null
+      if (!usesStylex(code)) return null
 
-      const result = await transformAsync(code, {
-        babelrc: false,
-        configFile: false,
-        filename: file,
-        plugins: [
-          [syntaxTypescript, { isTSX: true }],
-          syntaxJsx,
-          [
-            stylexBabelPlugin,
-            {
-              // `dev: false` and `runtimeInjection: false` are one decision:
-              // class names are the short hashed form and no style is injected
-              // at runtime, so the stylesheet is the only source of CSS.
-              dev: false,
-              runtimeInjection: false,
-              classNamePrefix: CLASS_PREFIX,
-              importSources: ['@stylexjs/stylex'],
-              treeshakeCompensation: true,
-              unstable_moduleResolution: { type: 'commonJS', rootDir },
-            },
-          ],
-        ],
-        caller: { name: 'admin-kit:stylex', supportsStaticESM: true },
-        sourceMaps: true,
-      })
+      const result = await compileStylex(code, file, rootDir)
       if (!result?.code) return null
 
       const rules = (result.metadata as { stylex?: Rule[] }).stylex ?? []
