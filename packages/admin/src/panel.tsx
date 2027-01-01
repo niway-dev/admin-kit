@@ -37,6 +37,7 @@ import {
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { EarlyAccessSection } from './early-access-section'
 import { FeaturesSection } from './features-section'
+import { PeopleSection, type PeopleRenderers } from './people-section'
 import { useAddons, type AddonId } from './use-addons'
 import { WaitlistSection } from './waitlist-section'
 
@@ -51,7 +52,7 @@ export type Branding = {
 
 /** A page of the host's own, listed in the sidebar after the add-ons. */
 export type AdminSection<Id extends string = string> = {
-  /** Unique. `waitlist`, `earlyAccess`, `features` and anything starting `kit-` are reserved. */
+  /** Unique. `waitlist`, `earlyAccess`, `features`, `people` and anything starting `kit-` are reserved. */
   id: Id
   title: string
   icon?: IconSource
@@ -95,18 +96,22 @@ export type AdminPanelProps<Id extends string = string> = {
    * button is disabled while it runs; a rejection is reported in a toast.
    */
   onSignOut?: () => void | Promise<void>
+  /** Your plans, subscriptions and business data in the People section. */
+  people?: PeopleRenderers
 }
 
 const SECTION_ICON: Record<AddonId, IconName> = {
   waitlist: 'list-ordered',
   earlyAccess: 'flask-conical',
   features: 'sparkles',
+  people: 'users',
 }
 
 const SECTION_TITLE = {
   waitlist: 'waitlist.title',
   earlyAccess: 'earlyAccess.title',
   features: 'features.title',
+  people: 'people.title',
 } as const satisfies Record<AddonId, string>
 
 /** Below this width the sidebar becomes a top bar (see `PanelSidebar`). */
@@ -244,6 +249,7 @@ export function AdminPanel<const Id extends string = never>({
   section: sectionProp,
   onSectionChange,
   onSignOut,
+  people,
 }: AdminPanelProps<Id>) {
   checkSectionIds(sections)
   // Unsafe URLs (`javascript:`, `data:`, protocol-relative) are ignored: the logo
@@ -458,6 +464,15 @@ export function AdminPanel<const Id extends string = never>({
             ) : null}
             {addon?.id === 'features' && client.features ? (
               <FeaturesSection key="features" api={client.features} config={addon.config} />
+            ) : null}
+            {addon?.id === 'people' && client.people ? (
+              <PeopleSection
+                key="people"
+                api={client.people}
+                config={addon.config}
+                onPendingChange={onPendingChange('people')}
+                {...people}
+              />
             ) : null}
             {failed ? (
               <FailedSection

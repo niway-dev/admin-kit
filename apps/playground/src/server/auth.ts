@@ -3,6 +3,7 @@ import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
 import { features } from 'niway-admin-kit/features'
+import { people } from 'niway-admin-kit/people'
 import { waitlist } from 'niway-admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -113,9 +114,46 @@ export const featuresPlugin = (identity?: Identity) =>
 
 export type PlaygroundFeatures = ReturnType<typeof featuresPlugin>
 
+/** What the playground shows about an account, beside the account itself. */
+export type PlaygroundPersonMeta = { plan: string; storageMb: number; storageLimitMb: number }
+
+const STORAGE_LIMIT_MB = { free: 512, pro: 10_240 } as const
+
+/**
+ * Made-up plan and usage, derived from the user id. A real host reads its
+ * billing and storage tables here, in one query for the whole page.
+ */
+export const demoMeta = (userId: string): PlaygroundPersonMeta => {
+  const sum = [...userId].reduce((total, char) => total + char.charCodeAt(0), 0)
+  const plan = sum % 3 === 0 ? 'pro' : 'free'
+  const storageLimitMb = STORAGE_LIMIT_MB[plan]
+  return { plan, storageMb: sum % storageLimitMb, storageLimitMb }
+}
+
+/**
+ * People as a host configures it: the accounts Better Auth already has, the
+ * host's plan and usage beside each one, and invitations whose hook stands in
+ * for "send the email".
+ */
+export const peoplePlugin = (
+  baseURL: string,
+  log: (line: string) => void = console.info,
+  identity?: Identity,
+) =>
+  people({
+    identity,
+    enrich: async (_ctx, users) =>
+      Object.fromEntries(users.map((user) => [user.id, demoMeta(user.id)])),
+    invitations: { signUpUrl: `${baseURL}/sign-up` },
+    hooks: {
+      onInvite: ({ invitation }) => log(`people: send invite to ${invitation.email}`),
+      onRevoke: ({ invitation }) => log(`people: invitation of ${invitation.email} revoked`),
+    },
+  })
+
 /**
  * Better Auth with email/password, the admin plugin, the waitlist, early
- * access and feature flags, backed by Drizzle + SQLite. `hasEarlyAccess` and
+ * access, feature flags and people, backed by Drizzle + SQLite. `hasEarlyAccess` and
  * `isFeatureEnabled` are the kit's server flags, kept next to the auth instance
  * they belong to.
  */
@@ -133,6 +171,7 @@ export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions)
       waitlistPlugin(console.info, identity),
       earlyAccessInstance,
       featuresInstance,
+      peoplePlugin(baseURL, console.info, identity),
     ],
   })
   return Object.assign(auth, {

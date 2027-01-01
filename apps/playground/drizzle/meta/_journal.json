@@ -43,6 +43,13 @@
       "when": 1797794573236,
       "tag": "0005_hook_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798822570373,
+      "tag": "0006_people",
+      "breakpoints": true
     }
   ]
 }

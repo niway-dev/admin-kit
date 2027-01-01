@@ -1,0 +1,408 @@
+import {
+  type DirectoryUser,
+  type Filter,
+  type HookContext,
+  type HostAdapter,
+  type HostUser,
+  type RecordStore,
+  type UserDirectoryQuery,
+  type UserStatus,
+  KitError,
+  fireHook,
+  idempotentEmail,
+  normalizeEmail,
+} from '@admin-kit/core'
+import {
+  INVITATION_MODEL,
+  type EnrichedUser,
+  type InvitationRow,
+  type InvitationStatus,
+  type PeopleCoreOptions,
+  resolveInvitations,
+} from './model'
+
+export const DEFAULT_LIMIT = 25
+export const MAX_LIMIT = 200
+/** Without `findUsersByIds`, an action looks for its people this many pages deep. */
+const SCAN_PAGES = 25
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const DAY_MS = 86_400_000
+
+export type PeopleCounts = {
+  totalUsers: number | null
+  activeUsers: number | null
+  inactiveUsers: number | null
+  blockedUsers: number | null
+  totalInvitations: number | null
+  pendingInvitations: number | null
+}
+
+export type PeopleListResult<Extra extends Record<string, unknown> = Record<string, unknown>> = {
+  users: EnrichedUser<Extra>[]
+  total: number | null
+  nextCursor: string | null
+  /** `enrich` failed: the accounts are listed without their `meta`. */
+  enrichError: boolean
+}
+
+export type InviteSkipReason = 'invalid' | 'duplicate' | 'pending' | 'accepted' | 'has-account'
+
+export type InviteResult = {
+  created: InvitationRow[]
+  skipped: { email: string; reason: InviteSkipReason }[]
+  /** The invitation was saved, but `onInvite` failed for it. */
+  hookFailures: { email: string; hook: 'onInvite'; error: string }[]
+}
+
+export type PeopleActionResult = { results: { id: string; ok: boolean; error?: string }[] }
+
+export type ServiceConfig<
+  Ctx,
+  Extra extends Record<string, unknown> = Record<string, unknown>,
+> = PeopleCoreOptions<Ctx, Extra> & { host: HostAdapter<Ctx> }
+
+export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
+  config: ServiceConfig<Ctx, Extra>,
+) {
+  const { host, directory, enrich, hooks = {}, actions = [] } = config
+  const invitationOptions = resolveInvitations(config.invitations)
+  const invitations = (ctx: Ctx): RecordStore<InvitationRow> =>
+    host.store<InvitationRow>(ctx, INVITATION_MODEL)
+  const hookCtx = (ctx: Ctx, eventId?: string): HookContext => ({
+    request: host.request(ctx),
+    logger: host.logger(ctx),
+    ...(config.email
+      ? { email: eventId ? idempotentEmail(config.email, eventId) : config.email }
+      : {}),
+  })
+
+  /** One `enrich` call for the whole page; a failure leaves every `meta` null. */
+  async function withMeta(ctx: Ctx, users: DirectoryUser[]) {
+    let found: ReadonlyMap<string, Extra> | Record<string, Extra> | null = null
+    let enrichError = false
+    if (enrich && users.length > 0) {
+      try {
+        found = await enrich(ctx, users)
+      } catch (error) {
+        host.logger(ctx).error('admin-kit: people enrich failed', error)
+        enrichError = true
+      }
+    }
+    const metaOf = (id: string): Extra | null => {
+      if (!found) return null
+      if (found instanceof Map) return found.get(id) ?? null
+      const record = found as Record<string, Extra>
+      return Object.hasOwn(record, id) ? record[id]! : null
+    }
+    return {
+      users: users.map((user): EnrichedUser<Extra> => ({ ...user, meta: metaOf(user.id) })),
+      enrichError,
+    }
+  }
+
+  async function list(ctx: Ctx, query: UserDirectoryQuery): Promise<PeopleListResult<Extra>> {
+    const page = await directory.listUsers(ctx, query)
+    const { users, enrichError } = await withMeta(ctx, page.users)
+    return {
+      users,
+      total: page.total ?? null,
+      nextCursor: page.nextCursor ?? null,
+      enrichError,
+    }
+  }
+
+  /** A pending invitation past its date is stored as `expired`, so filters and counts agree. */
+  async function expireDue(ctx: Ctx) {
+    await invitations(ctx).updateWhere(
+      [
+        { field: 'status', value: 'pending' },
+        { field: 'expiresAt', operator: 'lt', value: new Date() },
+      ],
+      { status: 'expired' },
+    )
+  }
+
+  async function counts(ctx: Ctx): Promise<PeopleCounts> {
+    const users = directory.countByStatus
+      ? await directory.countByStatus(ctx)
+      : { total: (await directory.listUsers(ctx, { limit: 1 })).total }
+    let totalInvitations: number | null = null
+    let pendingInvitations: number | null = null
+    if (invitationOptions.enabled) {
+      await expireDue(ctx)
+      ;[totalInvitations, pendingInvitations] = await Promise.all([
+        invitations(ctx).count(),
+        invitations(ctx).count([{ field: 'status', value: 'pending' }]),
+      ])
+    }
+    return {
+      totalUsers: users.total ?? null,
+      activeUsers: 'active' in users ? (users.active ?? null) : null,
+      inactiveUsers: 'inactive' in users ? (users.inactive ?? null) : null,
+      blockedUsers: 'blocked' in users ? (users.blocked ?? null) : null,
+      totalInvitations,
+      pendingInvitations,
+    }
+  }
+
+  async function setStatus(
+    ctx: Ctx,
+    input: { userId: string; status: UserStatus; reason?: string },
+    actor: HostUser,
+  ) {
+    if (!directory.setUserStatus) {
+      throw new KitError(
+        'BAD_REQUEST',
+        'STATUS_CHANGE_UNAVAILABLE',
+        'This user directory cannot change a status',
+      )
+    }
+    if (input.userId === actor.id && input.status !== 'active') {
+      throw new KitError('BAD_REQUEST', 'CANNOT_BLOCK_SELF', 'You cannot lock your own account out')
+    }
+    await directory.setUserStatus(ctx, input)
+    const outcome = await fireHook(
+      'onStatusChange',
+      hooks.onStatusChange,
+      { userId: input.userId, status: input.status, reason: input.reason ?? null, actor },
+      hookCtx(ctx),
+    )
+    return {
+      userId: input.userId,
+      status: input.status,
+      ...(outcome && !outcome.ok ? { hookError: outcome.error } : {}),
+    }
+  }
+
+  async function findUsers(ctx: Ctx, ids: readonly string[]): Promise<DirectoryUser[]> {
+    if (directory.findUsersByIds) return directory.findUsersByIds(ctx, ids)
+    const wanted = new Set(ids)
+    const found: DirectoryUser[] = []
+    let offset = 0
+    let cursor: string | undefined
+    for (let page = 0; page < SCAN_PAGES && wanted.size > 0; page++) {
+      const result = await directory.listUsers(ctx, {
+        limit: MAX_LIMIT,
+        ...(cursor ? { cursor } : { offset }),
+      })
+      for (const user of result.users) if (wanted.delete(user.id)) found.push(user)
+      offset += result.users.length
+      cursor = result.nextCursor ?? undefined
+      const more = cursor !== undefined || (result.total !== undefined && offset < result.total)
+      if (result.users.length === 0 || !more) break
+    }
+    return found
+  }
+
+  async function runAction(
+    ctx: Ctx,
+    actionId: string,
+    userIds: string[],
+  ): Promise<PeopleActionResult> {
+    const action = actions.find((candidate) => candidate.id === actionId)
+    if (!action) throw new KitError('NOT_FOUND', 'UNKNOWN_ACTION', `No action "${actionId}"`)
+    const unique = [...new Set(userIds)]
+    if (unique.length > 1 && !action.bulk) {
+      throw new KitError(
+        'BAD_REQUEST',
+        'ACTION_NOT_BULK',
+        `Action "${actionId}" runs on one person at a time`,
+      )
+    }
+    const { users } = await withMeta(ctx, await findUsers(ctx, unique))
+    const byId = new Map(users.map((user) => [user.id, user]))
+    const results: PeopleActionResult['results'] = []
+    for (const id of unique) {
+      const user = byId.get(id)
+      if (!user) {
+        results.push({ id, ok: false, error: 'User not found' })
+        continue
+      }
+      try {
+        await action.handler(user, {
+          ...hookCtx(ctx),
+          patch: () => Promise.reject(new Error('People actions cannot patch: accounts are yours')),
+        })
+        results.push({ id, ok: true })
+      } catch (error) {
+        host.logger(ctx).error(`admin-kit: action ${actionId} failed`, error)
+        results.push({
+          id,
+          ok: false,
+          error: error instanceof Error ? error.message : 'Action failed',
+        })
+      }
+    }
+    return { results }
+  }
+
+  async function listInvitations(
+    ctx: Ctx,
+    query: { status?: InvitationStatus; search?: string; limit?: number; offset?: number },
+  ) {
+    await expireDue(ctx)
+    const where: Filter[] = []
+    if (query.status) where.push({ field: 'status', value: query.status })
+    const search = query.search ? normalizeEmail(query.search) : ''
+    if (search) where.push({ field: 'email', operator: 'contains', value: search })
+    const [rows, total, pending] = await Promise.all([
+      invitations(ctx).findMany({
+        where,
+        sortBy: { field: 'createdAt', direction: 'desc' },
+        limit: query.limit ?? DEFAULT_LIMIT,
+        offset: query.offset ?? 0,
+      }),
+      invitations(ctx).count(where),
+      invitations(ctx).count([{ field: 'status', value: 'pending' }]),
+    ])
+    return { invitations: rows, total, pending }
+  }
+
+  const expiryFrom = (now: Date) =>
+    invitationOptions.expiresInDays === null
+      ? null
+      : new Date(now.getTime() + invitationOptions.expiresInDays * DAY_MS)
+
+  /** Creates the row, or reopens a revoked or expired one. Null: someone else got there first. */
+  async function open(
+    ctx: Ctx,
+    email: string,
+    existing: InvitationRow | null,
+    actor: HostUser,
+  ): Promise<InvitationRow | null> {
+    const now = new Date()
+    const values = {
+      status: 'pending' as const,
+      invitedBy: actor.id,
+      createdAt: now,
+      expiresAt: expiryFrom(now),
+      acceptedAt: null,
+      revokedAt: null,
+    }
+    const store = invitations(ctx)
+    if (existing) {
+      const changed = await store.updateWhere(
+        [
+          { field: 'id', value: existing.id },
+          { field: 'status', value: existing.status },
+        ],
+        values,
+      )
+      return changed === 1 ? { ...existing, ...values } : null
+    }
+    try {
+      return await store.create({ email, ...values })
+    } catch (error) {
+      // The unique email: a concurrent request created it first.
+      if (await store.findOne([{ field: 'email', value: email }])) return null
+      throw error
+    }
+  }
+
+  async function invite(ctx: Ctx, emails: string[], actor: HostUser): Promise<InviteResult> {
+    await expireDue(ctx)
+    const result: InviteResult = { created: [], skipped: [], hookFailures: [] }
+    const seen = new Set<string>()
+    for (const raw of emails) {
+      const email = normalizeEmail(raw)
+      const skip = (reason: InviteSkipReason) => result.skipped.push({ email, reason })
+      if (!EMAIL.test(email) || email.length > 254) {
+        skip('invalid')
+        continue
+      }
+      if (seen.has(email)) {
+        skip('duplicate')
+        continue
+      }
+      seen.add(email)
+      const existing = await invitations(ctx).findOne([{ field: 'email', value: email }])
+      if (existing?.status === 'pending' || existing?.status === 'accepted') {
+        skip(existing.status)
+        continue
+      }
+      if (await host.findUserByEmail?.(ctx, email)) {
+        skip('has-account')
+        continue
+      }
+      const invitation = await open(ctx, email, existing, actor)
+      if (!invitation) {
+        skip('pending')
+        continue
+      }
+      result.created.push(invitation)
+      const eventId = `people:${invitation.id}:onInvite:${new Date(invitation.createdAt).getTime()}`
+      const outcome = await fireHook(
+        'onInvite',
+        hooks.onInvite,
+        { invitation, signUpUrl: invitationOptions.signUpUrl, actor },
+        hookCtx(ctx, eventId),
+      )
+      if (outcome && !outcome.ok) {
+        result.hookFailures.push({ email, hook: 'onInvite', error: outcome.error })
+      }
+    }
+    return result
+  }
+
+  async function revoke(ctx: Ctx, ids: string[], actor: HostUser) {
+    await expireDue(ctx)
+    const revoked: InvitationRow[] = []
+    for (const id of new Set(ids)) {
+      const revokedAt = new Date()
+      // The status in `where` makes the transition, and its hook, happen once.
+      const changed = await invitations(ctx).updateWhere(
+        [
+          { field: 'id', value: id },
+          { field: 'status', value: 'pending' },
+        ],
+        { status: 'revoked', revokedAt },
+      )
+      if (changed !== 1) continue
+      const invitation = await invitations(ctx).findOne([{ field: 'id', value: id }])
+      if (!invitation) continue
+      revoked.push(invitation)
+      await fireHook('onRevoke', hooks.onRevoke, { invitation, actor }, hookCtx(ctx))
+    }
+    return { revoked }
+  }
+
+  /** Whether the email holds a pending invitation that has not expired. */
+  async function isInvited(ctx: Ctx, email: string): Promise<boolean> {
+    if (!invitationOptions.enabled) return false
+    const row = await invitations(ctx).findOne([{ field: 'email', value: normalizeEmail(email) }])
+    if (row?.status !== 'pending') return false
+    return !row.expiresAt || new Date(row.expiresAt).getTime() > Date.now()
+  }
+
+  /** An account was created with this email: its pending invitation is accepted. */
+  async function userSignedUp(ctx: Ctx, user: { email: string }): Promise<void> {
+    if (!invitationOptions.enabled) return
+    await expireDue(ctx)
+    await invitations(ctx).updateWhere(
+      [
+        { field: 'email', value: normalizeEmail(user.email) },
+        { field: 'status', value: 'pending' },
+      ],
+      { status: 'accepted', acceptedAt: new Date() },
+    )
+  }
+
+  return {
+    invitationOptions,
+    list,
+    counts,
+    setStatus,
+    runAction,
+    listInvitations,
+    invite,
+    revoke,
+    isInvited,
+    userSignedUp,
+  }
+}
+
+export type PeopleService<
+  Ctx,
+  Extra extends Record<string, unknown> = Record<string, unknown>,
+> = ReturnType<typeof createPeopleService<Ctx, Extra>>

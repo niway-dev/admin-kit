@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import type { ListedPerson, PeopleApi, PeopleConfig } from '@admin-kit/people/client'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AdminPanel, type AdminPanelProps } from './panel'
+
+afterEach(cleanup)
+
+const config: PeopleConfig = {
+  contractVersion: 1,
+  models: { invitation: 'invitation' },
+  invitationsEnabled: true,
+  invitationMode: 'open',
+  signUpUrl: 'https://example.com/sign-up',
+  canSetStatus: true,
+  actions: [],
+  maxBatchSize: 2,
+  counts: {
+    totalUsers: 2,
+    activeUsers: 1,
+    inactiveUsers: null,
+    blockedUsers: 1,
+    totalInvitations: 3,
+    pendingInvitations: 1,
+  },
+}
+
+const users: ListedPerson[] = [
+  {
+    id: 'u1',
+    email: 'ada@example.com',
+    name: 'Ada',
+    status: 'active',
+    createdAt: '2026-11-01T10:00:00.000Z',
+    meta: { plan: 'pro' },
+  },
+  {
+    id: 'u2',
+    email: 'bob@example.com',
+    name: '',
+    status: 'blocked',
+    createdAt: '2026-11-02T10:00:00.000Z',
+    meta: null,
+  },
+]
+
+const invitation = {
+  id: 'i1',
+  email: 'new@example.com',
+  status: 'pending' as const,
+  invitedBy: 'boss',
+  createdAt: '2026-11-03T10:00:00.000Z',
+  expiresAt: null,
+  acceptedAt: null,
+  revokedAt: null,
+}
+
+const ok = <T,>(data: T) => Promise.resolve({ data, error: null })
+const failure = (status: number, message: string) =>
+  Promise.resolve({ data: null, error: { status, code: 'X', message } })
+
+function fakeApi(overrides: Partial<Record<keyof PeopleApi, unknown>> = {}) {
+  const api = {
+    config: vi.fn(() => ok(config)),
+    list: vi.fn((_query?: unknown) =>
+      ok({ users, total: 2, nextCursor: null, enrichError: false }),
+    ),
+    setStatus: vi.fn(() => ok({ changed: true })),
+    runAction: vi.fn(() => ok({ results: [{ id: 'u1', ok: true }] })),
+    invitations: vi.fn(() => ok({ invitations: [invitation], total: 1 })),
+    invite: vi.fn(() => ok({ created: [invitation], skipped: [], hookFailures: [] })),
+    revoke: vi.fn(() => ok({ revoked: [invitation] })),
+  }
+  return Object.assign(api, overrides) as typeof api
+}
+
+async function renderPanel(api = fakeApi(), props: Partial<AdminPanelProps> = {}) {
+  render(<AdminPanel client={{ people: api as unknown as PeopleApi }} {...props} />)
+  await screen.findByText('Ada')
+  return api
+}
+
+const openMenu = async (name: string) =>
+  userEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }))
+
+describe('People section', () => {
+  it('lists accounts with status and meta, and keeps invitations out of the way', async () => {
+    await renderPanel()
+    expect(screen.getByText('plan: pro')).toBeDefined()
+    expect(screen.getByText('bob@example.com')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Invite people' })).toBeDefined()
+    expect(screen.queryByRole('textbox', { name: /Email addresses/ })).toBeNull()
+    expect(screen.queryByText('new@example.com')).toBeNull()
+  })
+
+  it('renders the host slots instead of the automatic badges', async () => {
+    await renderPanel(fakeApi(), {
+      people: {
+        renderRowMeta: (person) => <span>meta of {person.id}</span>,
+        renderUserDetail: (person) => <p>detail of {person.id}</p>,
+      },
+    })
+    expect(screen.getByText('meta of u1')).toBeDefined()
+    expect(screen.queryByText('plan: pro')).toBeNull()
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('detail of u1')).toBeDefined()
+    // The description and the email row.
+    expect(within(drawer).getAllByText('ada@example.com')).toHaveLength(2)
+  })
+
+  it('filters by a status tile, and hides statuses the directory lacks', async () => {
+    const api = await renderPanel()
+    expect(screen.queryByRole('button', { name: /Inactive/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^Blocked/ }))
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'blocked' })),
+    )
+  })
+
+  it('searches', async () => {
+    const api = await renderPanel()
+    await userEvent.type(screen.getByRole('searchbox'), 'ada')
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'ada' })),
+    )
+  })
+
+  it('blocks only after confirming', async () => {
+    const api = await renderPanel()
+    await openMenu('Ada')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
+    expect(api.setStatus).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    await waitFor(() =>
+      expect(api.setStatus).toHaveBeenCalledWith({ userId: 'u1', status: 'blocked' }),
+    )
+  })
+
+  it('keeps the dialog open with the server reason when a change is refused', async () => {
+    const api = fakeApi({
+      setStatus: vi.fn(() => failure(400, 'You cannot block your own account')),
+    })
+    await renderPanel(api)
+    await openMenu('Ada')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    expect(await screen.findByText('You cannot block your own account')).toBeDefined()
+  })
+
+  it('offers no status change when the directory has none', async () => {
+    await renderPanel(fakeApi({ config: vi.fn(() => ok({ ...config, canSetStatus: false })) }))
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
+  })
+
+  it('invites several addresses from a dialog, within the batch limit', async () => {
+    const api = await renderPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Invite people' }))
+    const box = await screen.findByRole('textbox', { name: /Email addresses/ })
+    await userEvent.type(box, 'a@x.co, b@x.co c@x.co')
+    await userEvent.click(screen.getByRole('button', { name: 'Send invitations' }))
+    expect(screen.getByText('Enter at most 2 addresses at a time.')).toBeDefined()
+    await userEvent.clear(box)
+    await userEvent.type(box, 'a@x.co{Enter}b@x.co')
+    await userEvent.click(screen.getByRole('button', { name: 'Send invitations' }))
+    await waitFor(() => expect(api.invite).toHaveBeenCalledWith(['a@x.co', 'b@x.co']))
+  })
+
+  it('revokes a pending invitation from the drawer', async () => {
+    const api = await renderPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Pending (1)' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Revoke the invitation of new@example.com' }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke' }))
+    await waitFor(() => expect(api.revoke).toHaveBeenCalledWith(['i1']))
+  })
+
+  it('has no invitation controls when invitations are off', async () => {
+    await renderPanel(
+      fakeApi({ config: vi.fn(() => ok({ ...config, invitationsEnabled: false })) }),
+    )
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull()
+    expect(screen.queryByText('Invitations')).toBeNull()
+  })
+
+  it('warns, and still lists, when enrichment failed', async () => {
+    await renderPanel(
+      fakeApi({
+        list: vi.fn(() => ok({ users, total: 2, nextCursor: null, enrichError: true })),
+      }),
+    )
+    expect(screen.getByText('Some account details couldn’t load')).toBeDefined()
+  })
+
+  it('pages by cursor when there is no total', async () => {
+    const list = vi.fn((_query?: unknown) =>
+      ok({ users, total: null, nextCursor: 'c1', enrichError: false }),
+    )
+    await renderPanel(fakeApi({ list }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c1' })),
+    )
+  })
+
+  it('shows the error with a retry', async () => {
+    const api = fakeApi({ list: vi.fn(() => failure(500, 'directory down')) })
+    render(<AdminPanel client={{ people: api as unknown as PeopleApi }} />)
+    expect(await screen.findByText('directory down')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined()
+  })
+})

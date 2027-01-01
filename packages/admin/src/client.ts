@@ -1,10 +1,11 @@
 import { createHttpClient, type HttpClientOptions } from '@admin-kit/core/client'
 import { createEarlyAccessApi } from '@admin-kit/early-access/client'
 import { createFeaturesApi } from '@admin-kit/features/client'
+import { createPeopleClient } from '@admin-kit/people/client'
 import { createWaitlistApi } from '@admin-kit/waitlist/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 
-export type { AdminKitClient, EarlyAccessApi, FeaturesApi } from '@admin-kit/ui'
+export type { AdminKitClient, EarlyAccessApi, FeaturesApi, PeopleApi } from '@admin-kit/ui'
 
 /**
  * The typed client the panel and the public components talk to. It reaches the
@@ -23,5 +24,6 @@ export function createAdminKitClient(options: HttpClientOptions = {}): AdminKitC
     waitlist: createWaitlistApi(http),
     earlyAccess: createEarlyAccessApi(http),
     features: createFeaturesApi(http),
+    people: createPeopleClient(http),
   }
 }

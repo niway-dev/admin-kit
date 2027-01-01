@@ -48,6 +48,68 @@ export type IdentityUserRef = {
   emailVerified?: boolean
 }
 
+/** @experimental */
+export type UserStatus = 'active' | 'inactive' | 'blocked'
+
+/** An account as the host's user directory lists it. @experimental */
+export type DirectoryUser = {
+  id: string
+  email: string
+  name: string | null
+  avatarUrl?: string | null
+  status: UserStatus
+  createdAt: Date
+  lastActiveAt?: Date | null
+}
+
+/** @experimental */
+export type UserDirectoryQuery = {
+  search?: string
+  status?: UserStatus | 'all'
+  limit: number
+  offset?: number
+  cursor?: string
+}
+
+/** One page. A directory reports `total`, or pages with `nextCursor`. @experimental */
+export type UserDirectoryPage = {
+  users: DirectoryUser[]
+  total?: number
+  nextCursor?: string | null
+}
+
+/**
+ * The host's user accounts, read page by page. The kit never copies them into a
+ * table of its own.
+ *
+ * @experimental
+ */
+export interface UserDirectoryPort<Ctx> {
+  listUsers(ctx: Ctx, query: UserDirectoryQuery): Promise<UserDirectoryPage>
+  /**
+   * The accounts with these ids, for the host's admin actions. Without it they
+   * are searched for page by page, which gets slow on a large directory.
+   */
+  findUsersByIds?(ctx: Ctx, ids: readonly string[]): Promise<DirectoryUser[]>
+  /** Without it the panel offers no block or activate control. */
+  setUserStatus?(
+    ctx: Ctx,
+    input: { userId: string; status: UserStatus; reason?: string },
+  ): Promise<void>
+  countByStatus?(ctx: Ctx): Promise<Partial<Record<UserStatus, number>> & { total?: number }>
+}
+
+/**
+ * The host's own data about a page of users (plan, subscription, usage), keyed
+ * by user id. It is called once per page, so batch the lookup.
+ *
+ * @experimental
+ */
+export type UserEnricher<Ctx, Extra extends Record<string, unknown> = Record<string, unknown>> = (
+  ctx: Ctx,
+  users: readonly DirectoryUser[],
+) => Promise<ReadonlyMap<string, Extra> | Record<string, Extra>>
+
 /**
  * Who is calling. A session cookie (Better Auth), a verified edge JWT
  * (Cloudflare Access), or several of them in order (`composeIdentity`).

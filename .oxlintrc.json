@@ -13,7 +13,8 @@
         "packages/core/src/**",
         "packages/waitlist/src/**",
         "packages/early-access/src/**",
-        "packages/features/src/**"
+        "packages/features/src/**",
+        "packages/people/src/**"
       ],
       "rules": {
         "no-restricted-imports": [

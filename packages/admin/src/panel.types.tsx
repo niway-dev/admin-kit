@@ -12,7 +12,7 @@ export const p1 = (
     client={client}
     sections={[{ id: 'invites', title: 'I', render: () => null }]}
     section="invites"
-    onSectionChange={(id) => eq<'invites' | 'waitlist' | 'earlyAccess' | 'features'>(id)}
+    onSectionChange={(id) => eq<'invites' | 'waitlist' | 'earlyAccess' | 'features' | 'people'>(id)}
   />
 )
 
