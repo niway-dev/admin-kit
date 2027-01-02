@@ -61,11 +61,46 @@ export type DirectoryUser = {
   status: UserStatus
   createdAt: Date
   lastActiveAt?: Date | null
+  /** Whether the host verified the email. Missing means unverified. */
+  emailVerified?: boolean
+  /** Comma-separated roles, when the host has them. */
+  role?: string | null
   /** Why the account is blocked. Set only while it is. */
   banReason?: string | null
   /** When the block ends by itself. Set only while a timed block is running. */
   banExpiresAt?: Date | null
 }
+
+/**
+ * One thing that happened to a person, from a record that really says when.
+ *
+ * @experimental
+ */
+export type UserHistoryEvent = {
+  /** Unique within its source: the source and this id identify the event. */
+  id: string
+  /** What happened, e.g. `approved`. */
+  event: string
+  occurredAt: Date
+  /** The stable user id of whoever did it. Missing or `null` means unknown. */
+  actorId?: string | null
+  /** What it was about, e.g. a feature name. */
+  subject?: string | null
+}
+
+/**
+ * Whose history is being read. `email` is set only when the host verified it:
+ * never attach an event to a person by an email alone.
+ *
+ * @experimental
+ */
+export type UserHistorySubject = { userId: string; email: string | null }
+
+/** An add-on's `api.historyForUser`: read-only, and matched by user id. @experimental */
+export type UserHistoryReader<Ctx> = (
+  ctx: Ctx,
+  user: UserHistorySubject,
+) => Promise<readonly UserHistoryEvent[]>
 
 /** @experimental */
 export type UserDirectoryQuery = {

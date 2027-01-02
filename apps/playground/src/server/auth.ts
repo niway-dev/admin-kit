@@ -8,7 +8,7 @@ import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
 import { features } from 'niway-admin-kit/features'
-import { people } from 'niway-admin-kit/people'
+import { people, type HostActivityEvent } from 'niway-admin-kit/people'
 import { waitlist } from 'niway-admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -156,29 +156,43 @@ export const demoMeta = (userId: string): PlaygroundPersonMeta => {
 
 /**
  * People as a host configures it: the accounts Better Auth already has, the
- * host's plan and usage beside each one, and invitations whose hook stands in
- * for "send the email".
+ * host's plan and usage beside each one, invitations whose hook stands in for
+ * "send the email", and the host's own record of status changes for the
+ * Activity tab.
  */
 export const peoplePlugin = (
   baseURL: string,
   log: (line: string) => void = console.info,
   identity?: Identity,
-) =>
-  people({
+) => {
+  // A real host writes its own table here. In memory, a restart forgets it.
+  const changes: (HostActivityEvent & { userId: string })[] = []
+  return people({
     ...access,
     identity,
     enrich: async (_ctx, users) =>
       Object.fromEntries(users.map((user) => [user.id, demoMeta(user.id)])),
     invitations: { signUpUrl: `${baseURL}/sign-up` },
+    activity: async (_ctx, { userId }) =>
+      changes.filter((change) => change.userId === userId).toReversed(),
     hooks: {
       onInvite: ({ invitation }) => log(`people: send invite to ${invitation.email}`),
       onRevoke: ({ invitation }) => log(`people: invitation of ${invitation.email} revoked`),
-      onStatusChange: ({ userId, status, expiresAt }) =>
-        log(
-          `people: ${userId} is ${status}${expiresAt ? ` until ${expiresAt.toISOString()}` : ''}`,
-        ),
+      onStatusChange: ({ userId, status, expiresAt, actor }) => {
+        const until = expiresAt ? ` until ${expiresAt.toISOString()}` : ''
+        changes.push({
+          id: crypto.randomUUID(),
+          userId,
+          event: `Status changed to ${status}${until}`,
+          occurredAt: new Date(),
+          actorId: actor.id,
+        })
+        if (changes.length > 500) changes.shift()
+        log(`people: ${userId} is ${status}${until}`)
+      },
     },
   })
+}
 
 /**
  * Better Auth with email/password, the admin plugin, the waitlist, early

@@ -4,6 +4,7 @@ import {
   type HostAdapter,
   type HostUser,
   type RouteDefinition,
+  type UserHistoryReader,
   assertValidActions,
   describeActions,
   describeOperations,
@@ -19,6 +20,7 @@ import {
   buildModels,
   type PeopleCoreOptions,
 } from './model'
+import { type ActivitySource, HISTORY_MODULES, type HistoryModule } from './history'
 import { MAX_LIMIT, createPeopleService } from './service'
 
 /** @experimental */
@@ -28,6 +30,12 @@ export type PeopleDefinitionOptions<
 > = PeopleCoreOptions<Ctx, Extra> & {
   /** Where invitations live, who is calling, and the logger. */
   host: HostAdapter<Ctx>
+  /**
+   * Whether the caller may read a sibling add-on's history, asked on top of the
+   * `<module>.read` permission. For a transport where each add-on has its own
+   * admin rules; Hono and Convex share one and need none.
+   */
+  historyAccess?: (ctx: Ctx, module: HistoryModule) => boolean | Promise<boolean>
 }
 
 /**
@@ -51,7 +59,11 @@ export function peopleDefinition<
     offset: z.coerce.number().int().min(0).optional(),
   }
   const search = z.string().trim().max(200).optional()
+  // Set by `wire`, before any request runs.
+  let siblingHistory: { id: HistoryModule; read: UserHistoryReader<Ctx> }[] = []
+
   const schemas = {
+    profile: z.object({ userId: z.string().min(1).max(255) }),
     list: z.object({
       ...page,
       search,
@@ -93,6 +105,7 @@ export function peopleDefinition<
         invitationsEnabled: invitationOptions.enabled,
         invitationMode: invitationOptions.mode,
         signUpUrl: invitationOptions.signUpUrl,
+        hasProfile: true,
         canSetStatus: canSetStatus(can),
         canSetBlockExpiry: canSetStatus(can) && options.directory.supportsBlockExpiry === true,
         actions: describeActions(permittedActions('people', actions, can)),
@@ -118,6 +131,28 @@ export function peopleDefinition<
         // A block reason is a moderator's note: only whoever may block reads it.
         if (!can || can('people.status')) return page
         return { ...page, users: page.users.map(withoutReason) }
+      },
+    }),
+
+    peopleProfile: route({
+      id: 'peopleProfile',
+      method: 'GET',
+      path: '/people/profile',
+      auth: 'admin',
+      operation: 'people.read',
+      input: schemas.profile,
+      handler: async ({ ctx, input, can }) => {
+        // A sibling's events are its data: they need its read permission too.
+        const sources: ActivitySource<Ctx>[] = siblingHistory.map(({ id, read }) => ({
+          id,
+          read,
+          allowed: async (current: Ctx) =>
+            (!can || can(`${id}.read`)) &&
+            (!options.historyAccess || (await options.historyAccess(current, id))),
+        }))
+        const profile = await service.profile(ctx, input.userId, sources)
+        if (!can || can('people.status')) return profile
+        return { ...profile, user: withoutReason(profile.user) }
       },
     }),
 
@@ -182,6 +217,13 @@ export function peopleDefinition<
     ),
     triggers: { userSignedUp: service.userSignedUp },
     api: { isInvited: service.isInvited },
+    /** Reads the history of whichever siblings are installed. */
+    wire(siblings: ReadonlyMap<string, AddonDefinition<Ctx>>) {
+      siblingHistory = HISTORY_MODULES.flatMap((id) => {
+        const read = siblings.get(id)?.api?.historyForUser
+        return typeof read === 'function' ? [{ id, read: read as UserHistoryReader<Ctx> }] : []
+      })
+    },
   } satisfies AddonDefinition<Ctx>
 
   return {

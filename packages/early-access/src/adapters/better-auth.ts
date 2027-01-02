@@ -11,6 +11,7 @@ import {
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
   betterAuthRuntime,
+  betterAuthAllows,
   type BetterAuthCtx,
   betterAuthHost,
   fromAuthContext,
@@ -90,14 +91,13 @@ export const earlyAccess = <
   if (options.access && options.isAdmin) {
     throw new Error('earlyAccess: pass either access or isAdmin, not both')
   }
-  const run = betterAuthRouteRunner(
-    betterAuthRuntime({
-      ...(options.identity ? { identity: options.identity } : {}),
-      ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
-      ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
-      ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
-    }),
-  )
+  const runtime = betterAuthRuntime({
+    ...(options.identity ? { identity: options.identity } : {}),
+    ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
+    ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+    ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+  })
+  const run = betterAuthRouteRunner(runtime)
 
   // `hasEarlyAccess` needs the auth context (the database adapter), which
   // Better Auth builds when it initializes. The promise settles in `init`.
@@ -115,6 +115,8 @@ export const earlyAccess = <
      * approved entries through it. @experimental
      */
     definition,
+    /** Whether the caller may read this add-on, for People's history. @experimental */
+    canRead: betterAuthAllows(runtime, 'early-access.read'),
     schema: mergeSchema(
       buildSchema((options.additionalFields ?? {}) as AdditionalFields),
       options.schema as Parameters<typeof mergeSchema>[1],

@@ -18,6 +18,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@admin-kit/early-access": "workspace:*",
+    "@admin-kit/features": "workspace:*",
+    "@admin-kit/waitlist": "workspace:*",
     "better-auth": "catalog:"
   },
   "peerDependencies": {

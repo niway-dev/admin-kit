@@ -145,3 +145,36 @@ describe('the Better Auth plugins mount the same routes as their definitions', (
     expect(endpoints).toEqual(plugin.definition.routes.map((r) => `${r.id} ${r.method} ${r.path}`))
   })
 })
+
+describe('history of one person', () => {
+  it('dates a grant that took over an opt-in when it was granted, not when they opted in', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-01') })
+    try {
+      const host = memoryHost({ users: USERS })
+      const flags = featuresDefinition({
+        host,
+        registry: { dark: { default: false, labs: true } },
+      })
+      const { run } = setup()
+      await run(
+        flags.route.featuresSetState,
+        { key: 'dark', mode: 'targeted', optInAllowed: true },
+        'admin',
+      )
+      await run(flags.route.featuresOptIn, { key: 'dark', enabled: true }, 'ada')
+      const ada = { userId: 'u-ada', email: 'ada@example.com' }
+      expect(await flags.api.historyForUser(memoryCtx(), ada)).toMatchObject([
+        { event: 'opted-in', subject: 'dark', occurredAt: new Date('2026-03-01') },
+      ])
+
+      vi.setSystemTime(new Date('2026-03-05'))
+      await run(flags.route.featuresGrant, { key: 'dark', userId: 'u-ada' }, 'admin')
+
+      expect(await flags.api.historyForUser(memoryCtx(), ada)).toMatchObject([
+        { event: 'granted', actorId: 'u-admin', occurredAt: new Date('2026-03-05') },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

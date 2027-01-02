@@ -186,3 +186,42 @@ describe('waitlistDefinition without Better Auth', () => {
     ])
   })
 })
+
+describe('history of one account', () => {
+  it('follows the linked account id and never a recycled address', async () => {
+    const host = memoryHost({ users: USERS })
+    const definition = waitlistDefinition({ host })
+    const runtime: KitRuntime<Ctx> = {
+      identity: host,
+      admin: roleAdminCheck(),
+      request: (ctx) => ctx.request,
+      logger: host.logger,
+      captcha: testCaptcha(true),
+    }
+    const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
+      executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
+    const history = (userId: string) =>
+      definition.api.historyForUser(memoryCtx(), { userId, email: 'member@example.com' })
+
+    await call('waitlistJoin', { email: 'member@example.com' }, { 'x-captcha-response': 't' })
+    const listed = (await call('waitlistList', {}, { 'x-user': 'admin' })) as {
+      entries: { id: string }[]
+    }
+    const id = listed.entries[0]!.id
+    await call('waitlistApprove', { id }, { 'x-user': 'admin' })
+    await definition.service.userSignedUp(memoryCtx(), USERS.member!)
+
+    expect((await history('u-member')).map((entry) => entry.event).toSorted()).toEqual([
+      'approved',
+      'joined',
+    ])
+
+    // The account is deleted, and someone signs up again with the same address.
+    await host.store(memoryCtx(), 'waitlistEntry').updateWhere([{ field: 'id', value: id }], {
+      userId: null,
+    })
+    await definition.service.userSignedUp(memoryCtx(), { ...USERS.member!, id: 'u-again' })
+
+    await expect(history('u-again')).resolves.toEqual([])
+  })
+})

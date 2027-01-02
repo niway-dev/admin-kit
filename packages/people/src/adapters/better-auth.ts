@@ -16,6 +16,7 @@ import {
   betterAuthRouteRunner,
   betterAuthRuntime,
   betterAuthSchemaPort,
+  betterAuthSiblings,
   type BetterAuthCtx,
   betterAuthHost,
   fromAuthContext,
@@ -117,6 +118,8 @@ export function betterAuthUserDirectory(
       avatarUrl: row.image ?? null,
       status: blocked ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
       createdAt: new Date(row.createdAt),
+      emailVerified: Boolean(row.emailVerified),
+      role: typeof row.role === 'string' ? row.role : null,
       // An expired ban stays in the row until the next sign-in; its reason and date are stale.
       ...(blocked
         ? {
@@ -318,7 +321,15 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   // A directory of the kit's may lose its status change in `init`, so take a copy.
   const writable = statusWritable.get(given)
   const directory = writable ? { ...given } : given
-  const definition = peopleDefinition<BetterAuthCtx, Extra>({ ...options, directory, host })
+  // Filled in `init`: each installed add-on's own answer to "may this caller read you".
+  const siblingAccess = new Map<string, (ctx: BetterAuthCtx) => Promise<boolean>>()
+  const definition = peopleDefinition<BetterAuthCtx, Extra>({
+    ...options,
+    directory,
+    host,
+    // A plugin that cannot answer shows nothing.
+    historyAccess: async (ctx, module) => (await siblingAccess.get(module)?.(ctx)) ?? false,
+  })
   const { route, schemas, service } = definition
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
 
@@ -370,6 +381,11 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
         else if (hasAdminPlugin(context.options)) directory.supportsBlockExpiry = true
       }
       provideContext(context)
+      definition.wire(betterAuthSiblings(context.options.plugins))
+      for (const plugin of context.options.plugins ?? []) {
+        const { canRead } = plugin as { canRead?: (ctx: BetterAuthCtx) => Promise<boolean> }
+        if (canRead) siblingAccess.set(plugin.id, canRead)
+      }
       if (!invitationsEnabled) return
       return {
         options: {
@@ -404,6 +420,11 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ),
       peopleList: createAuthEndpoint('/people/list', { method: 'GET', query: schemas.list }, (c) =>
         run(c, route.peopleList, c.query, (out) => c.json(out)),
+      ),
+      peopleProfile: createAuthEndpoint(
+        '/people/profile',
+        { method: 'GET', query: schemas.profile },
+        (c) => run(c, route.peopleProfile, c.query, (out) => c.json(out)),
       ),
       peopleSetStatus: createAuthEndpoint(
         '/people/set-status',

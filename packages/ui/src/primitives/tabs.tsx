@@ -1,7 +1,7 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
-import { color, font, motion, typeScale, weight } from '../tokens.stylex'
+import { color, font, motion, space, typeScale, weight } from '../tokens.stylex'
 import { Icon, type IconSource } from './icon'
 import { shared } from './shared'
 
@@ -50,6 +50,7 @@ const styles = stylex.create({
     color: color.textSecondary,
   },
   panel: { outline: 'none' },
+  spacedPanel: { paddingBlockStart: space.xl },
 })
 
 /** @experimental */
@@ -107,9 +108,18 @@ export function Tabs<Value extends string>({
 }
 
 /** @experimental */
-export function TabPanel({ value, children }: { value: string; children: ReactNode }) {
+export function TabPanel({
+  value,
+  spaced,
+  children,
+}: {
+  value: string
+  /** Space between the tabs and the content, for a panel with no frame of its own. */
+  spaced?: boolean
+  children: ReactNode
+}) {
   return (
-    <BaseTabs.Panel value={value} {...stylex.props(styles.panel)}>
+    <BaseTabs.Panel value={value} {...stylex.props(styles.panel, spaced && styles.spacedPanel)}>
       {children}
     </BaseTabs.Panel>
   )

@@ -21,8 +21,8 @@ import {
   toApiError,
   type BetterAuthCtx,
 } from './better-auth-host'
-import type { AdminCheck } from '../host'
-import { assertValidPermissions, type Permissions } from '../permissions'
+import { KitError, type AdminCheck } from '../host'
+import { assertValidPermissions, type PermissionId, type Permissions } from '../permissions'
 import { assertValidAccess, isAccessConfig, type AccessConfig } from '../policies'
 import type {
   AddonDefinition,
@@ -212,6 +212,43 @@ export function betterAuthRouteRunner(runtime: KitRuntime<BetterAuthCtx>) {
       return reply(output)
     } catch (error) {
       return toApiError(error)
+    }
+  }
+}
+
+/** The installed plugins that carry a kit definition, by add-on id. @experimental */
+export function betterAuthSiblings(
+  plugins: readonly unknown[] | undefined,
+): ReadonlyMap<string, AddonDefinition<BetterAuthCtx>> {
+  const siblings = new Map<string, AddonDefinition<BetterAuthCtx>>()
+  for (const plugin of plugins ?? []) {
+    const definition = (plugin as { definition?: AddonDefinition<BetterAuthCtx> }).definition
+    if (definition && typeof definition.id === 'string') siblings.set(definition.id, definition)
+  }
+  return siblings
+}
+
+/**
+ * Whether the caller passes this runtime's admin check and holds the operation,
+ * for one add-on that shows another's data: each plugin has its own rules.
+ *
+ * @experimental
+ */
+export function betterAuthAllows(runtime: KitRuntime<BetterAuthCtx>, operation: PermissionId) {
+  const probe: RouteDefinition<BetterAuthCtx, unknown, true> = {
+    id: 'kitAllows',
+    method: 'GET',
+    path: '/kit/allows',
+    auth: 'admin',
+    operation,
+    handler: async () => true,
+  }
+  return async (ctx: BetterAuthCtx): Promise<boolean> => {
+    try {
+      return await executeRoute(probe, runtime, ctx, undefined)
+    } catch (error) {
+      if (error instanceof KitError) return false
+      throw error
     }
   }
 }

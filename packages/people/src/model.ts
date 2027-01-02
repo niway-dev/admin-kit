@@ -7,6 +7,8 @@ import type {
   ModelDefinition,
   UserDirectoryPort,
   UserEnricher,
+  UserHistoryEvent,
+  UserHistorySubject,
   UserStatus,
 } from '@admin-kit/core'
 
@@ -43,6 +45,24 @@ export type InvitationRow = {
 /** An account with what the host's `enrich` returned for it, or `null`. */
 export type EnrichedUser<Extra extends Record<string, unknown> = Record<string, unknown>> =
   DirectoryUser & { meta: Extra | null }
+
+/** An event of your own for a person's Activity tab. @experimental */
+export type HostActivityEvent = UserHistoryEvent & {
+  /** Shown beside the event, and part of its identity. Default: `host`. */
+  source?: string
+}
+
+/**
+ * Your own record of what happened to a person, read only when someone opens
+ * their Activity. The kit shows the newest 50 across every source: return your
+ * newest 51 so that a longer history is marked as cut off.
+ *
+ * @experimental
+ */
+export type HostActivity<Ctx> = (
+  ctx: Ctx,
+  user: UserHistorySubject,
+) => Promise<readonly HostActivityEvent[]>
 
 export type InvitationMode = 'open' | 'invite-only'
 
@@ -86,6 +106,8 @@ export type PeopleCoreOptions<
   directory: UserDirectoryPort<Ctx>
   /** Plans, subscriptions, usage: one call per page of users. */
   enrich?: UserEnricher<Ctx, Extra>
+  /** Your own events for a person's Activity tab, e.g. what `onStatusChange` recorded. */
+  activity?: HostActivity<Ctx>
   /** The host's own buttons on a person. `patch` is not available to them. */
   actions?: readonly AdminAction<EnrichedUser<Extra>>[]
   /** `false` turns invitations off: no model, no routes. Default: on. */

@@ -170,6 +170,47 @@ on email verification if an invitation must prove that the person owns the addre
 To leave invitations out, pass `invitations: false`: there is no table, no invitation route and no
 invite button.
 
+## Activity
+
+Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.
+**Activity** lists what happened to it, newest first, at most 50 events, with who did each one when
+that was recorded.
+
+The kit stores no history. It rebuilds events from the waitlist, early access and feature rows you
+already have, and adds whatever your app returns from `activity`:
+
+```ts
+// `changes` stands for a table of yours.
+people({
+  hooks: {
+    onStatusChange: ({ userId, status, actor }) =>
+      changes.insert({ userId, event: `Status changed to ${status}`, actorId: actor.id }),
+  },
+  activity: async (_ctx, { userId }) =>
+    (await changes.latestFor(userId)).map((row) => ({
+      id: row.id,
+      event: row.event,
+      occurredAt: row.createdAt,
+      actorId: row.actorId,
+    })),
+})
+```
+
+- Return at least your newest 51 events, so the panel can say that older ones exist. `source` is
+  optional and defaults to `App`.
+- Whoever may read People reads your events. Keep secrets and private notes out of them.
+- The second argument has the account's `email` only when it is verified, and `null` otherwise.
+  Look records up by `userId`.
+- An add-on's events show only to a caller who may read that add-on (`waitlist.read`,
+  `early-access.read`, `features.read`). On Better Auth that plugin's own admin rules apply too.
+- A source that fails or takes more than 3 seconds is listed as not loaded; the others still show.
+- A verified-email waitlist (the default) links an entry to an account only once the address is
+  verified, so an unverified account shows no waitlist events.
+- A missing actor shows as "Actor unknown". The waitlist and early access do not record one, and a
+  revoked feature grant leaves no event.
+
+The same data is at `GET /people/profile?userId=`, which needs `people.read`.
+
 ## Read-only directory
 
 Without the `admin()` plugin, or with `betterAuthUserDirectory({ allowStatusUpdate: false })`, the

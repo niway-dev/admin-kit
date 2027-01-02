@@ -36,6 +36,8 @@ import {
   StatTile,
   TablePagination,
   TableSkeleton,
+  TabPanel,
+  Tabs,
   Text,
   Textarea,
   TileRow,
@@ -47,6 +49,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BlockDialog, type Block } from './block-dialog'
 import { formatDate, formatInstant } from './format'
 import { actionIcon, allows } from './helpers'
+import { PersonActivity } from './person-activity'
 
 /** What a host's renderer may do after it changed something. */
 export type PeopleRenderHelpers = { refresh: () => void }
@@ -89,6 +92,30 @@ function simpleMeta(meta: ListedPerson['meta']): [string, string][] {
     ['string', 'number', 'boolean'].includes(typeof value) && value !== ''
       ? [[key, String(value)] as [string, string]]
       : [],
+  )
+}
+
+/** The drawer's two views of one person. */
+function PersonTabs({ overview, activity }: { overview: ReactNode; activity: ReactNode }) {
+  const { t } = useAdminKit()
+  const [tab, setTab] = useState<'overview' | 'activity'>('overview')
+  return (
+    <Tabs
+      aria-label={t('people.tabs.label')}
+      value={tab}
+      onValueChange={setTab}
+      items={[
+        { value: 'overview', label: t('people.tabs.overview') },
+        { value: 'activity', label: t('people.tabs.activity') },
+      ]}
+    >
+      <TabPanel value="overview" spaced>
+        <Stack gap="xl">{overview}</Stack>
+      </TabPanel>
+      <TabPanel value="activity" spaced>
+        {activity}
+      </TabPanel>
+    </Tabs>
   )
 }
 
@@ -265,6 +292,90 @@ export function PeopleSection({
     })),
     ...statusItems(person),
   ]
+
+  const personOverview = (detail: ListedPerson) => (
+    <>
+      <FieldRow label={t('people.field.email')} mono>
+        {detail.email}
+      </FieldRow>
+      <FieldRow label={t('people.field.id')} mono>
+        {detail.id}
+      </FieldRow>
+      <FieldRow label={t('people.field.status')}>
+        {config.canSetStatus ? (
+          <Select
+            size="sm"
+            aria-label={t('people.statusOf', { name: nameOf(detail) })}
+            value={detail.status}
+            options={statuses
+              .filter((value) => value !== 'all')
+              .map((value) => ({ value, label: statusLabel(value) }))}
+            onValueChange={(next) => {
+              if (next !== detail.status) {
+                setConfirm({ kind: 'status', person: detail, status: next as UserStatus })
+              }
+            }}
+          />
+        ) : (
+          <Badge tone={STATUS_TONE[detail.status]} dot>
+            {statusLabel(detail.status)}
+          </Badge>
+        )}
+      </FieldRow>
+      {detail.status === 'blocked' && (detail.banExpiresAt || config.canSetBlockExpiry) ? (
+        <FieldRow label={t('people.field.blockedUntil')}>
+          {detail.banExpiresAt
+            ? formatInstant(detail.banExpiresAt, locale)
+            : t('people.blockDialog.permanent')}
+        </FieldRow>
+      ) : null}
+      {detail.status === 'blocked' && detail.banReason ? (
+        <FieldRow label={t('people.field.blockReason')}>{detail.banReason}</FieldRow>
+      ) : null}
+      <FieldRow label={t('people.field.created')}>
+        {formatDate(detail.createdAt, locale) ?? dash}
+      </FieldRow>
+      {detail.role ? <FieldRow label={t('people.field.role')}>{detail.role}</FieldRow> : null}
+      {detail.emailVerified !== undefined ? (
+        <FieldRow label={t('people.field.emailVerified')}>
+          {t(detail.emailVerified ? 'common.yes' : 'common.no')}
+        </FieldRow>
+      ) : null}
+      {detail.lastActiveAt ? (
+        <FieldRow label={t('people.field.lastActive')}>
+          {formatDate(detail.lastActiveAt, locale)}
+        </FieldRow>
+      ) : null}
+      {config.actions.length > 0 ? (
+        <ButtonRow>
+          {config.actions.map((action) => (
+            <Button
+              key={action.id}
+              size="sm"
+              iconLeft={actionIcon(action.id)}
+              onClick={() =>
+                setConfirm({
+                  kind: 'action',
+                  person: detail,
+                  actionId: action.id,
+                  label: action.label,
+                })
+              }
+            >
+              {action.label}
+            </Button>
+          ))}
+        </ButtonRow>
+      ) : null}
+      {renderUserDetail
+        ? renderUserDetail(detail, { refresh })
+        : simpleMeta(detail.meta).map(([key, value]) => (
+            <FieldRow key={key} label={key}>
+              {value}
+            </FieldRow>
+          ))}
+    </>
+  )
 
   /** Throws so the dialog stays open and shows why. */
   async function runConfirmed(request: Confirm, block: Block = {}) {
@@ -597,79 +708,16 @@ export function PeopleSection({
         {detail ? (
           <DrawerBody>
             <Avatar name={detail.name} email={detail.email} src={detail.avatarUrl} size="lg" />
-            <FieldRow label={t('people.field.email')} mono>
-              {detail.email}
-            </FieldRow>
-            <FieldRow label={t('people.field.id')} mono>
-              {detail.id}
-            </FieldRow>
-            <FieldRow label={t('people.field.status')}>
-              {config.canSetStatus ? (
-                <Select
-                  size="sm"
-                  aria-label={t('people.statusOf', { name: nameOf(detail) })}
-                  value={detail.status}
-                  options={statuses
-                    .filter((value) => value !== 'all')
-                    .map((value) => ({ value, label: statusLabel(value) }))}
-                  onValueChange={(next) => {
-                    if (next !== detail.status) {
-                      setConfirm({ kind: 'status', person: detail, status: next as UserStatus })
-                    }
-                  }}
-                />
-              ) : (
-                <Badge tone={STATUS_TONE[detail.status]} dot>
-                  {statusLabel(detail.status)}
-                </Badge>
-              )}
-            </FieldRow>
-            {detail.status === 'blocked' && (detail.banExpiresAt || config.canSetBlockExpiry) ? (
-              <FieldRow label={t('people.field.blockedUntil')}>
-                {detail.banExpiresAt
-                  ? formatInstant(detail.banExpiresAt, locale)
-                  : t('people.blockDialog.permanent')}
-              </FieldRow>
-            ) : null}
-            {detail.status === 'blocked' && detail.banReason ? (
-              <FieldRow label={t('people.field.blockReason')}>{detail.banReason}</FieldRow>
-            ) : null}
-            <FieldRow label={t('people.field.created')}>
-              {formatDate(detail.createdAt, locale) ?? dash}
-            </FieldRow>
-            {detail.lastActiveAt ? (
-              <FieldRow label={t('people.field.lastActive')}>
-                {formatDate(detail.lastActiveAt, locale)}
-              </FieldRow>
-            ) : null}
-            {config.actions.length > 0 ? (
-              <ButtonRow>
-                {config.actions.map((action) => (
-                  <Button
-                    key={action.id}
-                    size="sm"
-                    iconLeft={actionIcon(action.id)}
-                    onClick={() =>
-                      setConfirm({
-                        kind: 'action',
-                        person: detail,
-                        actionId: action.id,
-                        label: action.label,
-                      })
-                    }
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </ButtonRow>
-            ) : null}
-            {renderUserDetail
-              ? renderUserDetail(detail, { refresh })
-              : simpleMeta(detail.meta).map(([key, value]) => (
-                  <FieldRow key={key} label={key}>
-                    {value}
-                  </FieldRow>
-                ))}
+            {config.hasProfile ? (
+              // Keyed, so the next person starts on Overview with nothing loaded.
+              <PersonTabs
+                key={detail.id}
+                overview={personOverview(detail)}
+                activity={<PersonActivity api={api} userId={detail.id} />}
+              />
+            ) : (
+              personOverview(detail)
+            )}
           </DrawerBody>
         ) : null}
         {/* Nested, so the drawer stays open behind it. */}

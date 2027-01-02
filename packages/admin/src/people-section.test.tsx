@@ -71,6 +71,7 @@ function fakeApi(overrides: Partial<Record<keyof PeopleApi, unknown>> = {}) {
     invitations: vi.fn(() => ok({ invitations: [invitation], total: 1 })),
     invite: vi.fn(() => ok({ created: [invitation], skipped: [], hookFailures: [] })),
     revoke: vi.fn(() => ok({ revoked: [invitation] })),
+    profile: vi.fn((_userId: string): unknown => failure(404, 'no profile')),
   }
   return Object.assign(api, overrides) as typeof api
 }
@@ -397,5 +398,132 @@ describe('People section: blocking', () => {
     expect(drawer.getByText('Blocked until')).toBeDefined()
     expect(drawer.getByText(/2099/)).toBeDefined()
     expect(drawer.getByText('chargeback')).toBeDefined()
+  })
+})
+
+describe('People section: activity', () => {
+  const change = {
+    id: 'c1',
+    source: 'host',
+    event: 'Status changed to blocked',
+    occurredAt: '2026-12-01T10:00:00.000Z',
+    subject: null,
+    actorId: 'boss',
+    actor: { id: 'boss', name: 'Grace', email: 'boss@example.com' },
+  }
+  const joined = {
+    id: 'w1:joined',
+    source: 'waitlist',
+    event: 'joined',
+    occurredAt: '2026-11-01T10:00:00.000Z',
+    subject: null,
+    actorId: null,
+    actor: null,
+  }
+  const profile = (activity: Record<string, unknown> = {}, userId = 'u1') => ({
+    user: users.find((user) => user.id === userId)!,
+    enrichError: false,
+    activity: { events: [], truncated: false, unavailable: [], restricted: false, ...activity },
+  })
+
+  const withProfile = (read: (userId: string) => unknown) =>
+    fakeApi({ config: vi.fn(() => ok({ ...config, hasProfile: true })), profile: vi.fn(read) })
+
+  const openPerson = async (name: string) => {
+    await userEvent.click(screen.getByText(name))
+    return within(await screen.findByRole('dialog'))
+  }
+  const showActivity = (drawer: ReturnType<typeof within>) =>
+    userEvent.click(drawer.getByRole('tab', { name: 'Activity' }))
+  const close = async () => {
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  it('has no tabs when the server serves no profile', async () => {
+    await renderPanel()
+    const drawer = await openPerson('Ada')
+    expect(drawer.queryByRole('tab')).toBeNull()
+    expect(drawer.getByText('Created')).toBeDefined()
+  })
+
+  it('opens on the overview with the host detail, and reads activity on demand', async () => {
+    const api = await renderPanel(
+      withProfile(() => ok(profile({ events: [change, joined] }))),
+      { people: { renderUserDetail: (person) => <p>detail of {person.id}</p> } },
+    )
+    const drawer = await openPerson('Ada')
+    expect(drawer.getByText('detail of u1')).toBeDefined()
+    expect(api.profile).not.toHaveBeenCalled()
+
+    // The keyboard moves between the tabs.
+    drawer.getByRole('tab', { name: 'Overview' }).focus()
+    await userEvent.keyboard('{ArrowRight}{Enter}')
+
+    const entries = within(await drawer.findByRole('list', { name: 'Activity' })).getAllByRole(
+      'listitem',
+    )
+    expect(entries).toHaveLength(2)
+    expect(entries[0]!.textContent).toContain('Status changed to blocked')
+    expect(entries[0]!.textContent).toContain('App · By Grace')
+    expect(entries[0]!.querySelector('time')?.getAttribute('datetime')).toBe(change.occurredAt)
+    expect(entries[1]!.textContent).toContain('Joined the waitlist')
+    expect(entries[1]!.textContent).toContain('Waitlist · Actor unknown')
+
+    // Reopening starts on the overview and reads again.
+    await close()
+    const again = await openPerson('Ada')
+    expect(again.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true')
+    await showActivity(again)
+    expect(await again.findByText('Status changed to blocked')).toBeDefined()
+    expect(api.profile).toHaveBeenCalledTimes(2)
+  })
+
+  it('never shows one person’s history under another, however late it arrives', async () => {
+    let answerAda!: (value: unknown) => void
+    const ada = new Promise((resolve) => (answerAda = resolve))
+    await renderPanel(
+      withProfile((userId) => (userId === 'u1' ? ada : ok(profile({ events: [joined] }, 'u2')))),
+    )
+    await showActivity(await openPerson('Ada'))
+    await close()
+    const drawer = await openPerson('bob@example.com')
+    await showActivity(drawer)
+    expect(await drawer.findByText('Joined the waitlist')).toBeDefined()
+
+    answerAda({ data: profile({ events: [change] }), error: null })
+    await ada
+
+    expect(drawer.queryByText('Status changed to blocked')).toBeNull()
+    expect(drawer.getByText('Joined the waitlist')).toBeDefined()
+  })
+
+  it('says when there is nothing, and when it could not load', async () => {
+    let fail = true
+    await renderPanel(withProfile(() => (fail ? failure(500, 'boom') : ok(profile()))))
+    const drawer = await openPerson('Ada')
+    await showActivity(drawer)
+    expect(await drawer.findByText('Couldn’t load activity')).toBeDefined()
+    expect(drawer.queryByText('No activity recorded yet.')).toBeNull()
+
+    fail = false
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+    expect(await drawer.findByText('No activity recorded yet.')).toBeDefined()
+  })
+
+  it('tells an incomplete or restricted history from an empty one', async () => {
+    await renderPanel(
+      withProfile(() =>
+        ok(profile({ unavailable: ['early-access'], restricted: true, truncated: false })),
+      ),
+    )
+    const drawer = await openPerson('Ada')
+    await showActivity(drawer)
+
+    expect(await drawer.findByText('Activity is incomplete')).toBeDefined()
+    expect(drawer.getByText('Couldn’t load: Early access')).toBeDefined()
+    expect(drawer.getByText('Your role doesn’t show all activity.')).toBeDefined()
+    expect(drawer.getByRole('button', { name: 'Retry' })).toBeDefined()
+    expect(drawer.queryByText('No activity recorded yet.')).toBeNull()
   })
 })
