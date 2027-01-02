@@ -13,11 +13,13 @@ interface Step {
   uses?: string
   run?: string
   with?: Record<string, unknown>
+  env?: Record<string, string>
 }
 interface Job {
   needs?: string | string[]
   environment?: unknown
   permissions?: Record<string, string>
+  outputs?: Record<string, string>
   steps?: Step[]
 }
 interface Workflow {
@@ -88,6 +90,9 @@ describe('release.yml', () => {
     ([, job]) => job.permissions?.['id-token'] === 'write',
   )
 
+  const stepRun = (job: string, name: string) =>
+    (jobs[job]?.steps ?? []).find((s) => s.name === name)?.run ?? ''
+
   it('publishes only from a v* tag push', () => {
     expect(release?.on?.push?.tags).toEqual(['v*'])
   })
@@ -100,8 +105,40 @@ describe('release.yml', () => {
     const text = readFileSync(join(DIR, 'release.yml'), 'utf8')
     expect(text).toMatch(/registry\.npmjs\.org/)
     // Leading `./` keeps npm from parsing `tarball/<file>.tgz` as a GitHub repo shorthand.
-    expect(text).toMatch(/npm publish \.\/tarball\/\*\.tgz --provenance --access public/)
+    for (const dir of ['admin-kit', 'convex']) {
+      expect(text).toContain(`npm publish ./tarball/${dir}/*.tgz --provenance --access public`)
+    }
     expect(text).toMatch(/bun pm pack/)
+  })
+
+  it('checks both package versions against the tag', () => {
+    const run = stepRun('verify', 'Check the tag matches the package versions')
+    expect(run).toContain('for PACKAGE in admin-kit convex; do')
+    expect(run).toContain('./packages/${PACKAGE}/package.json')
+    expect(run).toContain('"v${VERSION}"')
+  })
+
+  it('packs each package into its own directory and rejects unresolved ranges', () => {
+    const run = stepRun('verify', 'Pack the tarballs')
+    // One directory each: `niway-admin-kit-*.tgz` also matches the Convex tarball.
+    expect(run).toContain('destination="$RUNNER_TEMP/tarball/$1"')
+    expect(run).toContain('pack admin-kit admin_kit\n')
+    expect(run).toContain('pack convex convex\n')
+    expect(run).toContain(`grep -Eq '"(catalog|workspace):'`)
+    // The Convex component must depend on the kit released with it.
+    expect(run).toContain('RANGE="\\"niway-admin-kit\\": \\"^${GITHUB_REF_NAME#v}\\""')
+    expect(run).toContain('grep -F "$RANGE"')
+  })
+
+  it('ships exactly the two tarballs, the dependency before its dependent', () => {
+    const [, publish] = publishers[0] ?? []
+    const runs = (publish?.steps ?? []).flatMap((s) => (s.run ? [s.run.trim()] : []))
+    expect(runs).toEqual([
+      'tar -tzf ./tarball/admin-kit/*.tgz',
+      'tar -tzf ./tarball/convex/*.tgz',
+      'npm publish ./tarball/admin-kit/*.tgz --provenance --access public',
+      'npm publish ./tarball/convex/*.tgz --provenance --access public',
+    ])
   })
 
   it('publishes through trusted publishing, with no stored npm token', () => {
@@ -167,6 +204,20 @@ describe('release.yml', () => {
     // A re-run after a partial failure must not append the section twice.
     expect(JSON.stringify(record?.steps ?? [])).toContain("grep -q '^## Integrity$'")
   })
+
+  it('records both checksums under Integrity', () => {
+    const step = (jobs.record?.steps ?? []).find((s) => s.run?.includes('## Integrity'))
+    for (const output of ['admin_kit', 'convex']) {
+      for (const kind of ['tarball', 'sha512']) {
+        const key = `${output}_${kind}`
+        const name = key.toUpperCase()
+        expect(jobs.verify?.outputs?.[key]).toBe(`\${{ steps.pack.outputs.${key} }}`)
+        expect(step?.env?.[name]).toBe(`\${{ needs.verify.outputs.${key} }}`)
+        expect(step?.run).toContain(`"$${name}"`)
+      }
+    }
+    expect(step?.run?.match(/sha512-%s/g)).toHaveLength(2)
+  })
 })
 
 describe('release-please', () => {
@@ -177,6 +228,21 @@ describe('release-please', () => {
       s.uses?.startsWith('googleapis/release-please-action@'),
     )
     expect(step?.with?.token).toBe('${{ secrets.RELEASE_PLEASE_TOKEN }}')
+  })
+
+  it('releases both published packages from one version and one v* tag', () => {
+    const config = JSON.parse(readFileSync('release-please-config.json', 'utf8')) as {
+      packages: Record<string, { 'include-component-in-tag'?: boolean; 'extra-files'?: unknown[] }>
+    }
+    expect(Object.keys(config.packages)).toEqual(['.'])
+    expect(config.packages['.']?.['include-component-in-tag']).toBe(false)
+    expect(config.packages['.']?.['extra-files']).toEqual(
+      ['admin-kit', 'convex'].map((dir) => ({
+        type: 'json',
+        path: `packages/${dir}/package.json`,
+        jsonpath: '$.version',
+      })),
+    )
   })
 
   it('keeps pre-1.0 breaking changes in 0.x', () => {
