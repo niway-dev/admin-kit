@@ -13,6 +13,16 @@ import {
 import type { ComponentApi } from '../component/_generated/component.js'
 
 export {
+  ADMIN_ROLE_MODEL,
+  type AdminRoleRow,
+  type AdminRolesService,
+  type ListAdminRolesOptions,
+  type SetAdminRoleInput,
+  type WithAdminRolesOptions,
+  createAdminRoles,
+  withAdminRoles,
+} from 'niway-admin-kit'
+export {
   type ConvexKitCtx,
   convexHost,
   convexIdentity,

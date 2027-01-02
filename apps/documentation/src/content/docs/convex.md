@@ -94,36 +94,35 @@ Granting by email and listing grants with names need user lookups: `findUserById
 
 With [`@convex-dev/better-auth`](https://github.com/get-convex/better-auth), replace `people` with the component's own lookups. `safeGetAuthUser` also checks that the session still exists, so a signed-out admin is refused before the token expires.
 
-The standard `@convex-dev/better-auth` component's default `user` table **does not include a `role` column** — that column only exists if you do a local install of the component and enable Better Auth's `admin()` plugin. Pick whichever option fits your setup:
+The standard `@convex-dev/better-auth` component's default `user` table **does not include a `role` column**, and reusing a product or workspace role (`owner`, `admin`) from your app for internal ops risks granting customers access to your admin panel. Pick whichever option fits your setup:
 
-#### Option A: Quick setup without local install (`ADMIN_EMAILS`)
+#### Option A: Built-in `adminRole` table (recommended, no local install)
 
-Keep the standard `@convex-dev/better-auth` component and derive `role` in `convex/identity.ts` from an environment variable. Because `toUser` maps allowed, verified emails to `'admin'`, `roleAdminCheck()` in `convex/http.ts` works with no Better Auth migration:
+`niway-admin-kit-convex` ships its own isolated `adminRole` table (`userId`, `role`, `grantedBy`) inside `components.adminKit`. Wrap `people` with `withAdminRoles(people, store)` so internal ops roles (`admin`, `support`, etc.) stay separate from your app's workspace roles and work on the standard `@convex-dev/better-auth` component with no local install:
 
 ```ts
+import {
+  type ConvexKitCtx,
+  convexIdentity,
+  createConvexComponentStore,
+  withAdminRoles,
+} from 'niway-admin-kit-convex'
 import { components } from './_generated/api'
 import { authComponent } from './auth' // your `createClient(components.betterAuth)`
 
 type AuthUser = NonNullable<Awaited<ReturnType<typeof authComponent.safeGetAuthUser>>>
-
-// Read per request so `convex codegen`, initial deploy and `vi.stubEnv` in tests work.
-const adminEmails = () =>
-  new Set(
-    (process.env.ADMIN_EMAILS ?? '')
-      .split(',')
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  )
 
 const toUser = (user: AuthUser) => ({
   id: String(user._id),
   email: user.email,
   name: user.name,
   emailVerified: user.emailVerified,
-  role: user.emailVerified && adminEmails().has(user.email.toLowerCase()) ? 'admin' : null,
+  role: null,
 })
 
-const people = convexIdentity<Ctx>({
+const store = createConvexComponentStore<Ctx>(components.adminKit)
+
+const betterAuthPeople = convexIdentity<Ctx>({
   getUser: async (ctx) => {
     // Guard against identities without `sessionId` (e.g. `t.withIdentity(...)` in convex-test):
     // `safeGetAuthUser` throws a Convex validation error instead of returning null.
@@ -144,6 +143,62 @@ const people = convexIdentity<Ctx>({
     return user ? toUser(user) : null
   },
 })
+
+// Reads ops roles from `components.adminKit` (`adminRole`), ignoring any role on the host user.
+// Pass `{ fallback: 'keep' }` if you also want an `ADMIN_EMAILS` bootstrap fallback.
+const people = withAdminRoles(betterAuthPeople, store)
+```
+
+Grant or revoke internal roles from an `internalMutation` (callable via `npx convex run`, never from a browser):
+
+```ts
+// convex/adminRoles.ts
+import { v } from 'convex/values'
+import { createAdminRoles, createConvexComponentStore } from 'niway-admin-kit-convex'
+import { components } from './_generated/api'
+import { internalMutation } from './_generated/server'
+
+const roles = createAdminRoles(createConvexComponentStore(components.adminKit))
+
+export const set = internalMutation({
+  args: { userId: v.string(), role: v.string() },
+  handler: async (ctx, args) => {
+    const row = await roles.setRole(ctx, args)
+    return { userId: row.userId, role: row.role }
+  },
+})
+
+export const revoke = internalMutation({
+  args: { userId: v.string() },
+  handler: (ctx, args) => roles.revokeRole(ctx, args.userId),
+})
+```
+
+```bash
+npx convex run adminRoles:set '{"userId":"<better-auth-user-id>","role":"admin"}'
+```
+
+#### Option B: Quick env-only setup (`ADMIN_EMAILS`, no local install)
+
+If you only have a small fixed list of operators and prefer managing it in Convex environment variables, derive `role` in `toUser` from `ADMIN_EMAILS` (evaluated lazily per request and requiring `emailVerified`) so `roleAdminCheck()` works with no database rows or Better Auth migration:
+
+```ts
+// Read per request so `convex codegen`, initial deploy and `vi.stubEnv` in tests work.
+const adminEmails = () =>
+  new Set(
+    (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  )
+
+const toUser = (user: AuthUser) => ({
+  id: String(user._id),
+  email: user.email,
+  name: user.name,
+  emailVerified: user.emailVerified,
+  role: user.emailVerified && adminEmails().has(user.email.toLowerCase()) ? 'admin' : null,
+})
 ```
 
 Set the allowlist on your deployment:
@@ -154,9 +209,9 @@ npx convex env set ADMIN_EMAILS "you@example.com,teammate@example.com"
 
 If you prefer an access policy in `convex/http.ts` over mapping `role`, you can also pass a policy chain (such as `policies.emailDomains` or `policies.custom`) to `runtime.admin`; see [Access policies](/access-policies/).
 
-#### Option B: Database `role` column (local install)
+#### Option C: Better Auth `user.role` column (local install)
 
-If you want admin roles stored on the `user` table in Convex, follow the [`@convex-dev/better-auth` local install guide](https://labs.convex.dev/better-auth/features/local-install), enable Better Auth's `admin()` plugin in your local component schema, and read `user.role` in `toUser`:
+If you specifically want admin roles stored on Better Auth's own `user` table, follow the [`@convex-dev/better-auth` local install guide](https://labs.convex.dev/better-auth/features/local-install), enable Better Auth's `admin()` plugin in your local component schema, and read `user.role` in `toUser`:
 
 ```ts
 const toUser = (user: AuthUser) => ({
