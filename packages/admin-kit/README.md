@@ -15,7 +15,7 @@ This package is published to public npm, under Apache-2.0.
 bun add niway-admin-kit
 ```
 
-Then let the CLI wire the waitlist or early access into an app that uses Better Auth (TanStack Start, Next.js or Hono; Drizzle, Prisma or Kysely):
+Then let the CLI wire the waitlist or early access into an app that uses Better Auth (TanStack Start, Next.js or Hono; Drizzle, Prisma or Kysely). In a Convex app the same commands register the component and print the wiring:
 
 ```bash
 bunx niway-admin-kit init --yes
@@ -23,7 +23,9 @@ bunx niway-admin-kit add waitlist --yes
 bunx niway-admin-kit doctor
 ```
 
-**On Convex, Firebase or another backend?** Run the kit next to your app as a separate service: https://admin-kit.niway.dev/where-data-lives/.
+**On Convex?** Install the [`niway-admin-kit-convex`](https://www.npmjs.com/package/niway-admin-kit-convex) component (experimental), or put the tables in your own schema with `niway-admin-kit/adapters/convex`: https://admin-kit.niway.dev/convex/.
+
+**On Firebase or another backend?** Run the kit next to your app as a separate service: https://admin-kit.niway.dev/where-data-lives/.
 
 **Coding agents:** follow https://admin-kit.niway.dev/agents/ before editing. The whole documentation as plain text is at https://admin-kit.niway.dev/llms-full.txt.
 

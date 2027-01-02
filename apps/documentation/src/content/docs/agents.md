@@ -5,7 +5,7 @@ description: A prompt to paste, and the exact steps, choices and checks a coding
 
 Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations.
 
-Better Auth is the first supported host, and the kit's tables go in the app's own database. An app on another backend runs the kit as [a separate service](/where-data-lives/). The modules are [People](/people/) (experimental), [Waitlist](/waitlist/), [Early access](/early-access/) and [Feature flags](/features/).
+Better Auth is the first supported host, and the kit's tables go in the app's own database. [Convex](/convex/) and [Workers with D1](/providers/) are supported too (experimental). An app on another backend runs the kit as [a separate service](/where-data-lives/). The modules are [People](/people/) (experimental), [Waitlist](/waitlist/), [Early access](/early-access/) and [Feature flags](/features/).
 
 ## For you: what to paste
 
@@ -27,14 +27,15 @@ The documentation is also served as plain text: [`/llms.txt`](/llms.txt) is the 
 
 The npm package is **`niway-admin-kit`**. Never install or run a package called `admin-kit`.
 
-Look at the project first, then pick one row. Do not add a second database or a second auth system for the kit, except in the last row, and only after the user agrees.
+Look at the project first, then pick one row (Convex wins over Better Auth on Convex). Do not add a second database or a second auth system for the kit, except in the last row, and only after the user agrees.
 
-| The project has                             | Do this                                                                                                                                                             |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Better Auth, on any database it supports    | The steps on this page                                                                                                                                              |
-| No auth yet, and it needs user accounts     | Set up Better Auth first, then the steps on this page                                                                                                               |
-| A Cloudflare Worker behind Access, no users | [The Hono + D1 recipe](/providers/) (experimental, SQLite only)                                                                                                     |
-| Convex, Firebase or another database        | Ask the user first: it means running the kit as [a separate service](/where-data-lives/) with its own database. There is no adapter to store the kit's tables there |
+| The project has                             | Do this                                                                                                                           |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Convex, with any auth                       | [The Convex steps](#steps-with-convex) (experimental)                                                                             |
+| Better Auth, on any database it supports    | [The Better Auth steps](#steps-with-better-auth)                                                                                  |
+| No auth yet, and it needs user accounts     | Set up Better Auth first, then the Better Auth steps                                                                              |
+| A Cloudflare Worker behind Access, no users | [The Hono + D1 recipe](/providers/) (experimental, SQLite only)                                                                   |
+| Firebase or another database                | Ask the user first: it means running the kit as [a separate service](/where-data-lives/) with its own database. No adapter exists |
 
 | The user wants                                       | Add-on                                         |
 | ---------------------------------------------------- | ---------------------------------------------- |
@@ -45,6 +46,16 @@ Look at the project first, then pick one row. Do not add a second database or a 
 | Email people when they are approved                  | An `onApprove` hook, see [Email](#email) below |
 
 For a new Cloudflare app with nothing chosen, use D1 and Resend.
+
+## Steps with Convex
+
+```bash
+bun add niway-admin-kit niway-admin-kit-convex
+bunx niway-admin-kit init --yes
+bunx niway-admin-kit add waitlist --yes   # or early-access, or features
+```
+
+`add` registers the component in `convex/convex.config.ts` and **prints** `convex/identity.ts`, `convex/http.ts`, the panel and the secrets to set. Create those files yourself, adapting `identity.ts` to the app's auth. Then follow [the Convex guide](/convex/#5-serve-the-panel) for the proxy and the token the panel must send, which the printed panel leaves out. It is done when `bunx niway-admin-kit doctor --url https://<deployment>.convex.site` exits 0 with no warning about routes, a test entry was approved in the panel and a non-admin cannot use it.
 
 ## Steps with Better Auth
 
@@ -78,7 +89,7 @@ Read the output. A `Manual step` is an edit the CLI could not do safely: make it
 5. **First admin.** Set `role = 'admin'` on the owner's user row, in the database. Never through a form or a public endpoint.
 6. **Routes.** Keep the generated `/admin` page. Move `<WaitlistForm />` from the generated `/waitlist` page to where the product needs it.
 
-## Check that it works
+## Check that it works (Better Auth)
 
 Start the app, then:
 

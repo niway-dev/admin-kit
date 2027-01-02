@@ -23,6 +23,11 @@ head:
 - **Backend logic**: add your own fields, actions, and hooks in code.
 - **Migrations**: create the tables your modules need in the database you already use.
 
-Better Auth is the first supported host. If your app is on Convex, Firebase or another backend, run the kit next to it as a separate service: see [Where the data lives](/where-data-lives/).
+## Where it runs
+
+- **Better Auth** on a SQL database, the main path: [Getting started](/getting-started/).
+- **Convex**, with the `niway-admin-kit-convex` component (experimental) and the panel on Cloudflare Workers or any React app: [Convex](/convex/).
+- **Cloudflare Workers with D1**, behind Access (experimental): [the Worker recipe](/providers/#a-cloudflare-worker-with-hono-d1-and-access).
+- **Firebase or another backend**: run the kit next to your app as a separate service, see [Where the data lives](/where-data-lives/).
 
 The package is public on npm as `niway-admin-kit`.

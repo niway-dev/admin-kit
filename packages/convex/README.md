@@ -1,31 +1,35 @@
 # niway-admin-kit-convex
 
 [niway-admin-kit](https://www.npmjs.com/package/niway-admin-kit) as a
-[Convex component](https://docs.convex.dev/components): the kit's tables and
-store live in their own namespace, outside your app's schema. The add-ons, your
-hooks and your auth stay in your app.
+[Convex component](https://docs.convex.dev/components), installed as `adminKit`:
+the tables for Waitlist, Early Access, Feature Flags and People live in their own
+namespace, outside your app's schema. The routes, your hooks, your auth and the
+admin check stay in your app, and the panel is `<AdminPanel />` from
+`niway-admin-kit`. Experimental.
+
+Full guide: https://admin-kit.niway.dev/convex/
 
 ## Install
 
 ```bash
-npm install niway-admin-kit niway-admin-kit-convex convex
+bun add niway-admin-kit niway-admin-kit-convex
 ```
 
-Use the same version of `niway-admin-kit` and `niway-admin-kit-convex`.
+Use the same version of both packages. `convex` 1.24 or later is a peer dependency.
 
-## Install the component
+## 1. Register the component
 
 ```ts
 // convex/convex.config.ts
 import { defineApp } from 'convex/server'
-import adminKit from 'niway-admin-kit-convex/convex.config.js'
+import adminKit from 'niway-admin-kit-convex/convex.config'
 
 const app = defineApp()
 app.use(adminKit)
 export default app
 ```
 
-## Mount the routes
+## 2. Mount the routes
 
 ```ts
 // convex/http.ts
@@ -47,20 +51,42 @@ const host = convexHost({
   secret: process.env.ADMIN_KIT_SECRET!, // 32 characters or more
 })
 
-const waitlist = waitlistDefinition({ host })
-
 const http = httpRouter()
 mountConvexHttpRoutes(http, {
-  addons: [waitlist],
+  addons: [waitlistDefinition({ host })],
   runtime: { identity: host, admin: roleAdminCheck(), request: host.request, logger: host.logger },
   httpAction,
 })
 export default http
 ```
 
-`convexIdentity` is the same one the `niway-admin-kit/adapters/convex` adapter
-uses: you tell it how to read the signed-in user and how to find one by id or
-email.
+`convexIdentity` is yours: it says how to read the signed-in user and their role,
+from `ctx.auth.getUserIdentity()` or from
+[`@convex-dev/better-auth`](https://github.com/get-convex/better-auth). The guide
+has [both](https://admin-kit.niway.dev/convex/#3-say-who-is-calling).
+
+## 3. Show the panel
+
+```tsx
+import { AdminPanel } from 'niway-admin-kit/admin'
+import { createAdminKitClient } from 'niway-admin-kit/client'
+import 'niway-admin-kit/admin.css'
+
+const client = createAdminKitClient({
+  basePath: '/api/admin-kit',
+  fetch: async (input, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set('authorization', `Bearer ${await getConvexToken()}`) // from your auth client
+    return fetch(input, { ...init, headers })
+  },
+})
+
+export const Admin = () => <AdminPanel client={client} />
+```
+
+The routes send no CORS headers, so proxy `/api/admin-kit/*` from your app (a
+[Cloudflare Worker](https://admin-kit.niway.dev/convex/#5-serve-the-panel), for
+example) to `https://<deployment>.convex.site`.
 
 ## Security
 
@@ -86,3 +112,5 @@ import schema from './schema'
 const t = convexTest(schema, import.meta.glob(['./**/*.{js,ts}', '!./**/*.test.ts']))
 register(t)
 ```
+
+License: Apache-2.0.

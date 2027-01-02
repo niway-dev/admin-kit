@@ -4,6 +4,7 @@
 - **Date:** 2026-10-12
 - **Supersedes / Superseded by / Amends:** amended 2026-11-05 by the [licensing and distribution feature doc](../features/licensing-and-distribution.md) (the kit is public): the publish target is public npm with provenance, not GitHub Packages. Where the text below still describes GitHub Packages, the Decision section's amendment note wins.
 - **Implementation:** done in `.github/workflows/release.yml`: actor gate before checkout, ancestry and version checks, `bun pm pack` tarball hand-off with its `sha512` as a job output, a single `publish` job holding `id-token: write`, and the `record` job. `scripts/workflows.test.ts` encodes each invariant.
+- **Follow-up (2027-01-01):** a second published package, `niway-admin-kit-convex`, was added (the "second published package" signal under _Reopen when_). No matrix was needed: the same single OIDC `publish` job ships both tarballs from one `v*` tag, the kit first. Current behaviour is recorded in the [licensing and distribution feature doc](../features/licensing-and-distribution.md).
 - **Numbering:** ADRs start at 0201 in this repository because other agents create ADRs in parallel on other branches; `docs/adr/` was created by this spec.
 
 ## Context
