@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/niway-dev/admin-kit/compare/v1.5.0...v1.6.0) (2027-01-02)
+
+
+### Features
+
+* add isolated adminRole entity and improve Convex Better Auth guide ([#128](https://github.com/niway-dev/admin-kit/issues/128)) ([2e4d882](https://github.com/niway-dev/admin-kit/commit/2e4d882c2a5dc6341261e99a4d75f421b089d121))
+* **convex:** support every People option on the Convex component ([#130](https://github.com/niway-dev/admin-kit/issues/130)) ([a3bed53](https://github.com/niway-dev/admin-kit/commit/a3bed5345663d5d843859777cbcc8cc84efb60ca))
+
 ## [1.5.0](https://github.com/niway-dev/admin-kit/compare/v1.4.0...v1.5.0) (2027-01-02)
 
 
