@@ -650,6 +650,18 @@ describe('peopleDefinition sessions', () => {
     })
   })
 
+  it('marks a session current only on the account of the caller', async () => {
+    const directory = fakeDirectory(undefined, {
+      listUserSessions: vi.fn(async () => ({ sessions: [{ ...held, current: true }] })),
+    })
+    const { call } = setup({ directory, sessions: true })
+
+    await expect(call('peopleSessions', { userId: 'ada' })).resolves.toMatchObject({
+      ownAccount: false,
+      sessions: [{ current: false }],
+    })
+  })
+
   it('offers only what the directory can do', async () => {
     const directory = fakeDirectory(undefined, {
       revokeAllUserSessions: vi.fn(async () => {}),

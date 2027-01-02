@@ -5,6 +5,7 @@ import { organization } from 'better-auth/plugins'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthUserDirectory, people } from './adapters/better-auth'
+import { deviceLabel } from './device'
 import { createHarness } from './test-harness'
 
 async function setup(options: Parameters<typeof people>[0] = {}, authOptions = {}) {
@@ -951,7 +952,8 @@ describe.each([
   ],
 ])('people sessions with sessions in %s', (_name, authOptions) => {
   it('ends one session and leaves the others signed in', async () => {
-    const { call, ada, laptop, phone, bob, signedIn } = await withSessions(authOptions())
+    const auth = authOptions()
+    const { call, ada, laptop, phone, bob, signedIn } = await withSessions(auth)
 
     const listed = await call(`/people/sessions?userId=${ada}`)
     expect(listed.status).toBe(200)
@@ -975,6 +977,14 @@ describe.each([
     expect(await signedIn(phone.headers)).toBe(false)
     expect(await signedIn(laptop.headers)).toBe(true)
     expect(await signedIn(bob.headers)).toBe(true)
+    // No reference to the ended session stays in the account's list.
+    const storage = (auth as { secondaryStorage?: ReturnType<typeof memoryStorage> })
+      .secondaryStorage
+    if (storage) {
+      const listedTokens = storage.values.get(`active-sessions-${ada}`)
+      expect(listedTokens).toContain(laptop.token)
+      expect(listedTokens).not.toContain(phone.token)
+    }
 
     // A repeat is safe.
     expect(await call('/people/sessions/revoke', target)).toMatchObject({
@@ -1207,6 +1217,49 @@ describe('people sessions', () => {
     expect((await call(`/people/sessions?userId=${ada}`)).body.sessions).toHaveLength(3)
     expect((await call('/people/sessions/revoke', target)).body).toEqual({ revoked: true })
     expect(await signedIn(phone.headers)).toBe(false)
+  })
+
+  it('leaves the storage as it was when a hook refuses to end a session', async () => {
+    const storage = memoryStorage()
+    const { call, ada, laptop, signedIn } = await withSessions({
+      secondaryStorage: storage,
+      session: { storeSessionInDatabase: true },
+      databaseHooks: { session: { delete: { before: async () => false } } },
+    })
+    const sessions = (await call(`/people/sessions?userId=${ada}`)).body.sessions as Listed[]
+    const before = new Map(storage.values)
+
+    const one = await call('/people/sessions/revoke', { userId: ada, sessionId: sessions[0]!.id })
+
+    expect(one).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+    // Better Auth unlists and uncaches before it asks the hooks; the copy comes back.
+    expect(
+      [...storage.values.keys()].filter((key) => !key.startsWith('active-sessions-')).toSorted(),
+    ).toEqual([...before.keys()].filter((key) => !key.startsWith('active-sessions-')).toSorted())
+    expect(storage.values.get(`active-sessions-${ada}`)).toBe(before.get(`active-sessions-${ada}`))
+    expect(await signedIn(laptop.headers)).toBe(true)
+  })
+
+  it('counts a session created as end-all started among those it had to end', async () => {
+    const { call, ada, sqlite } = await withSessions({
+      databaseHooks: { session: { delete: { before: async () => false } } },
+    })
+    const now = Date.now()
+    sqlite
+      .prepare('UPDATE session SET createdAt = ? WHERE userId = ?')
+      .run(new Date(now).toISOString(), ada)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+
+    const all = await call('/people/sessions/revoke-all', { userId: ada })
+    clock.mockRestore()
+
+    expect(all).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+  })
+
+  it('reads only the start of a very long user agent', () => {
+    expect(deviceLabel(`${'x '.repeat(600)}Chrome/1 Windows`)).toBeNull()
+    expect(deviceLabel(`Version/${'1'.repeat(200_000)}`)).toBeNull()
+    expect(deviceLabel(IPHONE_SAFARI)).toBe('Safari · iOS')
   })
 
   it('says so when the host refuses to delete a session', async () => {

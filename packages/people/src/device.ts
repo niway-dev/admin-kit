@@ -7,7 +7,8 @@ const BROWSERS: [RegExp, string][] = [
   [/\b(OPR|OPT)\//, 'Opera'],
   [/\b(Firefox|FxiOS)\//, 'Firefox'],
   [/\b(Chrome|CriOS)\//, 'Chrome'],
-  [/\bVersion\/[\d.]+.*\bSafari\//, 'Safari'],
+  // Both tokens, each looked for once from the start: no two parts that can trade characters.
+  [/^(?=.*\bVersion\/\d).*\bSafari\//, 'Safari'],
 ]
 
 /** In order: iOS says `like Mac OS X`, and Android says `Linux`. */
@@ -20,12 +21,16 @@ const SYSTEMS: [RegExp, string][] = [
   [/\bLinux\b/, 'Linux'],
 ]
 
+/** Any account chooses its user agent; the ones browsers send are far shorter than this. */
+const USER_AGENT_LIMIT = 1024
+
 const first = (names: [RegExp, string][], userAgent: string) =>
   names.find(([pattern]) => pattern.test(userAgent))?.[1]
 
 /** E.g. `Chrome · macOS`, or `null` when neither part is recognized. */
 export function deviceLabel(userAgent: string | null | undefined): string | null {
   if (!userAgent) return null
-  const parts = [first(BROWSERS, userAgent), first(SYSTEMS, userAgent)].filter(Boolean)
+  const read = userAgent.slice(0, USER_AGENT_LIMIT)
+  const parts = [first(BROWSERS, read), first(SYSTEMS, read)].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : null
 }

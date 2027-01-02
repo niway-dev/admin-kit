@@ -79,7 +79,8 @@ export function createSessionService<Ctx>({
         device: session.device,
         createdAt: session.createdAt,
         expiresAt: session.expiresAt,
-        current: session.current === true,
+        // Only one of the caller's own: a directory may read another identity's request.
+        current: userId === actor.id && session.current === true,
       })),
       truncated: found.truncated === true || live.length > SESSION_LIMIT,
       ownAccount: userId === actor.id,

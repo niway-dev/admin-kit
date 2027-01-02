@@ -66,7 +66,9 @@ usable. Experimental.
 ## Gotchas
 
 - Better Auth unlists a session before it deletes the token. The adapter deletes the token from
-  secondary storage first, so a storage failure cannot leave a live session nobody can see.
+  secondary storage first, so a storage failure cannot leave a live session nobody can see. It then
+  removes the token from `active-sessions-<userId>` itself, because Better Auth no longer can. If a
+  delete hook refuses, the cached copy is written back.
 - Routes of your app that read `getSession` with cookie cache on keep accepting an ended session for
   up to `cookieCache.maxAge`. The kit's admin checks read the stored session.
 - A host `session.delete` hook that refuses the delete makes the request answer 409.

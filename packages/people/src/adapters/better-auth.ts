@@ -133,6 +133,29 @@ async function currentSessionId(ctx: BetterAuthCtx): Promise<string | null> {
   }
 }
 
+/**
+ * Drops one token from Better Auth's `active-sessions-<userId>` list. Its own
+ * `deleteSession` does this only while the cached copy is still there to name the account.
+ */
+async function unlistSession(
+  storage: NonNullable<BetterAuthCtx['options']['secondaryStorage']>,
+  userId: string,
+  token: string,
+) {
+  const key = `active-sessions-${userId}`
+  const stored: unknown = await storage.get(key)
+  if (!stored) return
+  const list = (typeof stored === 'string' ? JSON.parse(stored) : stored) as {
+    token: string
+    expiresAt: number
+  }[]
+  const now = Date.now()
+  const left = list.filter((entry) => entry.token !== token && entry.expiresAt > now)
+  const ttl = Math.floor((Math.max(0, ...left.map((entry) => entry.expiresAt)) - now) / 1000)
+  if (ttl > 0) await storage.set(key, JSON.stringify(left), ttl)
+  else await storage.delete(key)
+}
+
 const sessionsNotEnded = () =>
   new KitError('CONFLICT', 'SESSIONS_NOT_ENDED', 'The session could not be ended. Try again.')
 
@@ -296,15 +319,30 @@ export function betterAuthUserDirectory(
       const row = await findSessionRow(ctx, userId, sessionId)
       if (!row) return false
       const store = sessionStore(ctx)
+      const storage = ctx.options.secondaryStorage
+      const inDatabase = sessionsInDatabase(ctx.options)
+      const cached: unknown = await storage?.get(row.token)
       // First the cached copy, which is what signs requests in. Better Auth unlists a
       // session before it deletes it, so a failure between the two would leave one
       // that still works and no retry finds.
-      await ctx.options.secondaryStorage?.delete(row.token)
-      // Then the row, and the account's list of sessions.
+      await storage?.delete(row.token)
+      // Where the storage is the record, the session is over: unlist it now.
+      if (storage && !inDatabase) await unlistSession(storage, userId, row.token)
+      // Then the row, with the host's hooks.
       await store.deleteSession(row.token)
       // A delete hook of the host's can refuse, without throwing.
       const left = await store.findSession(row.token)
-      if (left && isLive(left.session)) throw sessionsNotEnded()
+      if (left && isLive(left.session)) {
+        // The session stays, so its cached copy goes back as it was.
+        const ttl = Math.floor((new Date(row.expiresAt).getTime() - Date.now()) / 1000)
+        if (storage && cached && ttl > 0) {
+          const value = typeof cached === 'string' ? cached : JSON.stringify(cached)
+          await storage.set(row.token, value, ttl)
+        }
+        throw sessionsNotEnded()
+      }
+      // With a database the list goes last: until the row is gone the session exists.
+      if (storage && inDatabase) await unlistSession(storage, userId, row.token)
       return true
     },
 
@@ -314,7 +352,7 @@ export function betterAuthUserDirectory(
       await store.deleteUserSessions(userId)
       // Only what was there before: a sign-in made meanwhile is a new session.
       const left = (await store.listSessions(userId, { onlyActiveSessions: true })) as SessionRow[]
-      if (left.some((row) => isLive(row) && new Date(row.createdAt).getTime() < startedAt)) {
+      if (left.some((row) => isLive(row) && new Date(row.createdAt).getTime() <= startedAt)) {
         throw sessionsNotEnded()
       }
     },

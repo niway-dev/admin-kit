@@ -20,19 +20,7 @@ const settle = <T,>(call: Promise<T>) => call.catch(() => null)
 
 type Ending = { session: ListedSession } | 'all'
 
-/**
- * Where one person is signed in. Mount it with the person's id as its `key`, so a
- * list or a late answer never lands on another account.
- */
-export function PersonSessions({
-  api,
-  userId,
-  name,
-  email,
-  canList,
-  canRevoke,
-  canRevokeAll,
-}: {
+type PersonSessionsProps = {
   api: PeopleApi
   userId: string
   name: string
@@ -40,7 +28,25 @@ export function PersonSessions({
   canList: boolean
   canRevoke: boolean
   canRevokeAll: boolean
-}) {
+}
+
+/**
+ * Where one person is signed in. Another `userId` starts over, so no list, dialog
+ * or late answer of one account lands on the next.
+ */
+export function PersonSessions(props: PersonSessionsProps) {
+  return <SessionsOfOnePerson key={props.userId} {...props} />
+}
+
+function SessionsOfOnePerson({
+  api,
+  userId,
+  name,
+  email,
+  canList,
+  canRevoke,
+  canRevokeAll,
+}: PersonSessionsProps) {
   const { t, locale } = useAdminKit()
   const toast = useToast()
   const [attempt, setAttempt] = useState(0)

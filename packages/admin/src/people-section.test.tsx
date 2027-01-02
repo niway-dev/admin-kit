@@ -3,7 +3,9 @@ import type { ListedPerson, PeopleApi, PeopleConfig } from '@admin-kit/people/cl
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AdminKitProvider, ThemeRoot, ToastProvider } from '@admin-kit/ui'
 import { AdminPanel, type AdminPanelProps } from './panel'
+import { PersonSessions } from './person-sessions'
 
 afterEach(cleanup)
 
@@ -960,16 +962,54 @@ describe('People sessions', () => {
     expect(confirm.getByText(/If this is your own account/)).toBeDefined()
   })
 
-  it.each([
-    ['a server without sessions', { sessionsEnabled: undefined }],
-    ['a role without them', {}],
-  ])('has no Sessions tab on %s', async (_name, extra) => {
-    await renderPanel(
-      sessionsApi(
-        {},
-        { canListSessions: false, canRevokeAllSessions: false, ...(extra as object) },
-      ),
+  it('starts over when it is given another person, open dialog included', async () => {
+    const api = sessionsApi({
+      sessions: vi.fn((userId: string) => (userId === 'u1' ? two() : new Promise(() => undefined))),
+    }) as unknown as PeopleApi
+    const view = (userId: string) => (
+      <AdminKitProvider client={{}}>
+        <ThemeRoot>
+          <ToastProvider closeLabel="Close">
+            <PersonSessions
+              api={api}
+              userId={userId}
+              name={userId}
+              email={`${userId}@example.com`}
+              canList
+              canRevoke
+              canRevokeAll
+            />
+          </ToastProvider>
+        </ThemeRoot>
+      </AdminKitProvider>
     )
+    const { rerender } = render(view('u1'))
+    await screen.findByText('Safari · iOS')
+    await userEvent.click(screen.getByRole('button', { name: 'End all sessions' }))
+    await dialog('End all sessions of u1?')
+
+    rerender(view('u2'))
+
+    expect(screen.queryByText('Safari · iOS')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it.each([
+    [
+      'a server without sessions',
+      {
+        sessionsEnabled: undefined,
+        canListSessions: undefined,
+        canRevokeSession: undefined,
+        canRevokeAllSessions: undefined,
+      },
+    ],
+    [
+      'a role that may only end a session it cannot list',
+      { canListSessions: false, canRevokeSession: true, canRevokeAllSessions: false },
+    ],
+  ])('has no Sessions tab on %s', async (_name, extra) => {
+    await renderPanel(sessionsApi({}, extra as Partial<PeopleConfig>))
     await userEvent.click(screen.getByText('Ada'))
     const drawer = within(await screen.findByRole('dialog'))
 
