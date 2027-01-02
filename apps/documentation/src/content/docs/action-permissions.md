@@ -75,6 +75,9 @@ A single action and its bulk version share one operation.
 | Banners      | `banners.read`               | list announcements                       |
 |              | `banners.edit`               | create and edit drafts                   |
 |              | `banners.publish`            | publish, withdraw and archive            |
+| Feedback     | `feedback.read`              | list submissions and counts              |
+|              | `feedback.publish`           | publish and unpublish                    |
+|              | `feedback.status`            | change the status of an idea             |
 
 **Your own actions** are `<add-on>.action.<id>`, with `waitlist`, `early-access` or `people` as the add-on. An action with the id `gift-credits` on People is `people.action.gift-credits`.
 

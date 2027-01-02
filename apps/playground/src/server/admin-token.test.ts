@@ -5,7 +5,7 @@ import { createAuth } from './auth'
 
 const ORIGIN = 'http://localhost:3000'
 const TOKEN = 'playground-token-0123456789abcdef0123'
-const ADMIN_ROUTES = ['/waitlist/list', '/early-access/list', '/features/list']
+const ADMIN_ROUTES = ['/waitlist/list', '/early-access/list', '/features/list', '/feedback/list']
 
 async function setup(adminToken?: string) {
   const db = await createDb('file::memory:')
@@ -22,7 +22,7 @@ async function setup(adminToken?: string) {
     })
 }
 
-// ADMIN_KIT_TOKEN lets the operator CLI into all three add-ons.
+// ADMIN_KIT_TOKEN lets the operator CLI into every add-on but People.
 describe('playground admin token', () => {
   it('opens the admin routes of every add-on when it is set', async () => {
     const get = await setup(TOKEN)

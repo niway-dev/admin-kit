@@ -2,6 +2,7 @@ import { createBannersApi } from '@admin-kit/banners/client'
 import { createHttpClient, type HttpClientOptions } from '@admin-kit/core/client'
 import { createEarlyAccessApi } from '@admin-kit/early-access/client'
 import { createFeaturesApi } from '@admin-kit/features/client'
+import { createFeedbackClient } from '@admin-kit/feedback/client'
 import { createPeopleClient } from '@admin-kit/people/client'
 import { createWaitlistApi } from '@admin-kit/waitlist/client'
 import type { AdminKitClient } from '@admin-kit/ui'
@@ -11,6 +12,7 @@ export type {
   BannersApi,
   EarlyAccessApi,
   FeaturesApi,
+  FeedbackApi,
   PeopleApi,
 } from '@admin-kit/ui'
 
@@ -33,5 +35,6 @@ export function createAdminKitClient(options: HttpClientOptions = {}): AdminKitC
     features: createFeaturesApi(http),
     people: createPeopleClient(http),
     banners: createBannersApi(http),
+    feedback: createFeedbackClient(http),
   }
 }

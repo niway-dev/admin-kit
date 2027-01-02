@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as EarlyAccessRouteImport } from './routes/early-access'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as LabsRouteImport } from './routes/labs'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
@@ -31,6 +32,11 @@ const AdminRoute = AdminRouteImport.update({
 const EarlyAccessRoute = EarlyAccessRouteImport.update({
   id: '/early-access',
   path: '/early-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LabsRoute = LabsRouteImport.update({
@@ -63,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/early-access': typeof EarlyAccessRoute
+  '/feedback': typeof FeedbackRoute
   '/labs': typeof LabsRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/early-access': typeof EarlyAccessRoute
+  '/feedback': typeof FeedbackRoute
   '/labs': typeof LabsRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/early-access': typeof EarlyAccessRoute
+  '/feedback': typeof FeedbackRoute
   '/labs': typeof LabsRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/early-access'
+    | '/feedback'
     | '/labs'
     | '/sign-in'
     | '/sign-up'
@@ -106,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/early-access'
+    | '/feedback'
     | '/labs'
     | '/sign-in'
     | '/sign-up'
@@ -116,6 +127,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/early-access'
+    | '/feedback'
     | '/labs'
     | '/sign-in'
     | '/sign-up'
@@ -127,6 +139,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   EarlyAccessRoute: typeof EarlyAccessRoute
+  FeedbackRoute: typeof FeedbackRoute
   LabsRoute: typeof LabsRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
@@ -155,6 +168,13 @@ declare module '@tanstack/react-router' {
       path: '/early-access'
       fullPath: '/early-access'
       preLoaderRoute: typeof EarlyAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/labs': {
@@ -199,6 +219,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   EarlyAccessRoute: EarlyAccessRoute,
+  FeedbackRoute: FeedbackRoute,
   LabsRoute: LabsRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,

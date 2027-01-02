@@ -6,6 +6,7 @@ Admin Kit gives your app an admin panel for managing users, invitations, waitlis
 - [Waitlist](https://admin-kit.niway.dev/waitlist/): signup form, review and approval.
 - [Early access](https://admin-kit.niway.dev/early-access/): requests, grants and revocation per feature.
 - [Feature flags](https://admin-kit.niway.dev/features/): flags declared in code.
+- [Feedback](https://admin-kit.niway.dev/feedback/): moderated ideas and votes.
 
 - First host: Better Auth (plugins), behind a host adapter. [Convex](https://admin-kit.niway.dev/convex/) has its own component, `niway-admin-kit-convex` (experimental).
 - Public on npm as `niway-admin-kit` and `niway-admin-kit-convex`, under Apache-2.0.
@@ -23,6 +24,7 @@ Admin Kit gives your app an admin panel for managing users, invitations, waitlis
 | `packages/early-access` | Early-access add-on (private)                                       |
 | `packages/features`     | Feature flags add-on (private)                                      |
 | `packages/people`       | People add-on, experimental (private)                               |
+| `packages/feedback`     | Feedback inbox and votes add-on (private)                           |
 | `packages/ui`           | Design system (private)                                             |
 | `packages/admin`        | Static admin panel (private)                                        |
 | `packages/cli`          | `admin-kit` CLI (private)                                           |

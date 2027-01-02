@@ -1,10 +1,11 @@
 import type { BannersApi } from '@admin-kit/banners/client'
 import type { EarlyAccessApi } from '@admin-kit/early-access/client'
 import type { FeaturesApi } from '@admin-kit/features/client'
+import type { FeedbackApi } from '@admin-kit/feedback/client'
 import type { PeopleApi } from '@admin-kit/people/client'
 import type { WaitlistApi } from '@admin-kit/waitlist/client'
 
-export type { BannersApi, EarlyAccessApi, FeaturesApi, PeopleApi }
+export type { BannersApi, EarlyAccessApi, FeaturesApi, FeedbackApi, PeopleApi }
 
 /**
  * The typed client the components talk to. A key is present when the matching
@@ -16,4 +17,5 @@ export type AdminKitClient = {
   features?: FeaturesApi
   people?: PeopleApi
   banners?: BannersApi
+  feedback?: FeedbackApi
 }

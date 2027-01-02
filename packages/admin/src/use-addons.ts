@@ -2,6 +2,7 @@ import type { BannersConfig } from '@admin-kit/banners/client'
 import type { ApiError, ApiResult } from '@admin-kit/core/client'
 import type { EarlyAccessConfig } from '@admin-kit/early-access/client'
 import type { FeaturesConfig } from '@admin-kit/features/client'
+import type { FeedbackConfig } from '@admin-kit/feedback/client'
 import type { PeopleConfig } from '@admin-kit/people/client'
 import type { AdminKitClient } from '@admin-kit/ui'
 import type { WaitlistConfig } from '@admin-kit/waitlist/client'
@@ -14,6 +15,7 @@ export type Addon =
   | { id: 'features'; config: FeaturesConfig; pending: null }
   | { id: 'people'; config: PeopleConfig; pending: number | null }
   | { id: 'banners'; config: BannersConfig; pending: null }
+  | { id: 'feedback'; config: FeedbackConfig; pending: number | null }
 
 export type AddonId = Addon['id']
 
@@ -68,7 +70,14 @@ async function probe<C>(
   return { kind: 'error', addon: { id, error: result.error } }
 }
 
-const ADDON_IDS: readonly AddonId[] = ['waitlist', 'earlyAccess', 'features', 'people', 'banners']
+const ADDON_IDS: readonly AddonId[] = [
+  'waitlist',
+  'earlyAccess',
+  'features',
+  'people',
+  'banners',
+  'feedback',
+]
 
 /** Asks one add-on; `null` when the client has no API for it. */
 function probeAddon(client: AdminKitClient, id: AddonId): Promise<Probe> | null {
@@ -115,6 +124,17 @@ function probeAddon(client: AdminKitClient, id: AddonId): Promise<Probe> | null 
           (config): Addon => ({ id, config, pending: null }),
         )
       : null
+  }
+  if (id === 'feedback') {
+    const api = client.feedback
+    if (!api) return null
+    const config = api.config()
+    return probe(
+      id,
+      config,
+      async () => (await config).data?.counts.unreviewed ?? null,
+      (found, pending): Addon => ({ id, config: found, pending }),
+    )
   }
   const api = client.features
   return api
