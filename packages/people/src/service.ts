@@ -21,6 +21,7 @@ import {
   resolveInvitations,
 } from './model'
 import { type AudienceFilter, createAudienceService } from './audiences'
+import { createNoteService } from './notes'
 import {
   type Activity,
   type ActivityEntry,
@@ -325,6 +326,8 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     return byId
   }
 
+  const notes = createNoteService<Ctx>({ host, lookupUsers, actorsOf })
+
   /** One account and what happened to it, by its stable id. */
   async function profile(
     ctx: Ctx,
@@ -568,6 +571,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
   return {
     invitationOptions,
     audiences,
+    notes,
     list,
     listWithTags,
     counts,

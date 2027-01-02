@@ -3,6 +3,9 @@ import {
   type Can,
   type HostAdapter,
   type HostUser,
+  KitError,
+  OPERATION_DENIED,
+  type PermissionId,
   type RouteDefinition,
   type UserHistoryReader,
   assertValidActions,
@@ -17,6 +20,7 @@ import {
   INVITATION_STATUSES,
   MAX_FILTER_TAGS,
   MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
   PEOPLE_CONTRACT_VERSION,
   SEGMENT_LIMIT,
   USER_STATUSES,
@@ -26,6 +30,7 @@ import {
 import { type ActivitySource, HISTORY_MODULES, type HistoryModule } from './history'
 import { MAX_LIMIT, createPeopleService } from './service'
 import { parseTagIds } from './audiences'
+import { MAX_NOTE_PAGE, type NoteRights } from './notes'
 
 /** @experimental */
 export type PeopleDefinitionOptions<
@@ -58,6 +63,8 @@ export function peopleDefinition<
   const service = createPeopleService<Ctx, Extra>(options)
   const { invitationOptions, audiences } = service
   const tagsEnabled = options.tags === true
+  const notesEnabled = options.notes === true
+  const { notes } = service
 
   const page = {
     limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -86,7 +93,19 @@ export function peopleDefinition<
     tagIds: z.array(id).max(MAX_FILTER_TAGS).default([]),
   }
 
+  const noteBody = z.string().trim().min(1).max(MAX_NOTE_LENGTH)
+  const noteRef = { userId: id, id, version: z.number().int().min(1) }
+
   const schemas = {
+    // No author field: the author is whoever is signed in.
+    notes: z.object({
+      userId: id,
+      limit: z.coerce.number().int().min(1).max(MAX_NOTE_PAGE).optional(),
+      offset: page.offset,
+    }),
+    createNote: z.object({ userId: id, body: noteBody }),
+    updateNote: z.object({ ...noteRef, body: noteBody }),
+    deleteNote: z.object(noteRef),
     createTag: z.object({ name }),
     renameTag: z.object({ id, name }),
     byId: z.object({ id }),
@@ -130,9 +149,19 @@ export function peopleDefinition<
   const peopleOperations = (can: Can | undefined) => {
     const { operations } = describeOperations('people', can)
     if (!operations) return {}
-    return { operations: operations.filter((id) => tagsEnabled || id !== 'people.tags') }
+    return {
+      operations: operations.filter(
+        (id) =>
+          (tagsEnabled || id !== 'people.tags') &&
+          (notesEnabled || !id.startsWith('people.notes.')),
+      ),
+    }
   }
 
+  /**
+   * What the caller may do with notes. Reading them takes `people.read` and
+   * `people.notes.read`, and so does every write: a write answers with a note.
+   */
   const routes = {
     peopleConfig: route({
       id: 'peopleConfig',
@@ -153,6 +182,7 @@ export function peopleDefinition<
         maxBatchSize,
         counts: await service.counts(ctx),
         ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
+        ...(notesEnabled ? { notesEnabled: true } : {}),
         ...peopleOperations(can),
       }),
     }),
@@ -363,16 +393,68 @@ export function peopleDefinition<
     }),
   }
 
+  const noteRoutes = {
+    peopleNotes: route({
+      id: 'peopleNotes',
+      method: 'GET',
+      path: '/people/notes',
+      auth: 'admin',
+      operation: 'people.notes.read',
+      input: schemas.notes,
+      handler: ({ ctx, input, user, can }) =>
+        notes.list(ctx, input, signedIn(user), noteRights(can)),
+    }),
+
+    peopleCreateNote: route({
+      id: 'peopleCreateNote',
+      method: 'POST',
+      path: '/people/notes/create',
+      auth: 'admin',
+      operation: 'people.notes.write',
+      input: schemas.createNote,
+      handler: ({ ctx, input, user, can }) =>
+        notes.create(ctx, input, signedIn(user), noteRights(can)),
+    }),
+
+    peopleUpdateNote: route({
+      id: 'peopleUpdateNote',
+      method: 'POST',
+      path: '/people/notes/update',
+      auth: 'admin',
+      operation: 'people.notes.write',
+      input: schemas.updateNote,
+      handler: ({ ctx, input, user, can }) =>
+        notes.update(ctx, input, signedIn(user), noteRights(can)),
+    }),
+
+    peopleDeleteNote: route({
+      id: 'peopleDeleteNote',
+      method: 'POST',
+      path: '/people/notes/delete',
+      auth: 'admin',
+      // A moderator deletes without `people.notes.write`: the service asks for either.
+      operation: 'people.notes.read',
+      input: schemas.deleteNote,
+      handler: ({ ctx, input, user, can }) =>
+        notes.remove(ctx, input, signedIn(user), noteRights(can)),
+    }),
+  }
+
   const invitationRoutes: readonly string[] = ['peopleInvitations', 'peopleInvite', 'peopleRevoke']
 
   const definition = {
     id: 'people' as const,
-    models: buildModels({ invitations: invitationOptions.enabled, tags: tagsEnabled }),
+    models: buildModels({
+      invitations: invitationOptions.enabled,
+      tags: tagsEnabled,
+      notes: notesEnabled,
+    }),
     routes: [
       ...Object.values(routes).filter(
         (entry) => invitationOptions.enabled || !invitationRoutes.includes(entry.id),
       ),
       ...(tagsEnabled ? Object.values(tagRoutes) : []),
+      ...(notesEnabled ? Object.values(noteRoutes) : []),
     ],
     triggers: { userSignedUp: service.userSignedUp },
     api: {
@@ -394,11 +476,21 @@ export function peopleDefinition<
   return {
     ...definition,
     /** The routes by id, each with its own input and output types. */
-    route: { ...routes, ...tagRoutes },
+    route: { ...routes, ...tagRoutes, ...noteRoutes },
     /** The input schemas, for transports that validate before the route runs. */
     schemas,
     service,
   }
+}
+
+const denied = () =>
+  new KitError('FORBIDDEN', OPERATION_DENIED, 'Your role does not allow this operation')
+
+/** What the caller may do with notes; refuses one who may not read them. */
+function noteRights(can: Can | undefined): NoteRights {
+  const has = (operation: PermissionId) => !can || can(operation)
+  if (!has('people.read') || !has('people.notes.read')) throw denied()
+  return { write: has('people.notes.write'), moderate: has('people.notes.moderate') }
 }
 
 function withoutReason<User extends { banReason?: string | null }>(user: User): User {

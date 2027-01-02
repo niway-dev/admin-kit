@@ -184,6 +184,24 @@ export const peopleSegment = sqliteTable('peopleSegment', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 })
 
+// Internal notes on a person (`people({ notes: true })`). `authorId` references
+// nothing, so a note stays when its author's account is deleted.
+export const peopleNote = sqliteTable(
+  'peopleNote',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    authorId: text('author_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    version: integer('version').notNull().default(1),
+  },
+  (table) => [index('peopleNote_userId_createdAt_idx').on(table.userId, table.createdAt)],
+)
+
 // The kit's features models, as `auth generate` writes them for this host. A
 // key has a state row only once an admin touches it; `featureGrant` holds one
 // row per person and key, an admin grant or the person's own Labs opt-in.

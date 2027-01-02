@@ -291,6 +291,7 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
     peopleTag?: ModelSchemaOverride
     peopleUserTag?: ModelSchemaOverride
     peopleSegment?: ModelSchemaOverride
+    peopleNote?: ModelSchemaOverride
   }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
@@ -338,6 +339,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const { route, schemas, service } = definition
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
   const tagsEnabled = options.tags === true
+  const notesEnabled = options.notes === true
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -426,12 +428,33 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const noteEndpoints = {
+    peopleNotes: createAuthEndpoint('/people/notes', { method: 'GET', query: schemas.notes }, (c) =>
+      run(c, route.peopleNotes, c.query, (out) => c.json(out)),
+    ),
+    peopleCreateNote: createAuthEndpoint(
+      '/people/notes/create',
+      { method: 'POST', body: schemas.createNote },
+      (c) => run(c, route.peopleCreateNote, c.body, (out) => c.json(out)),
+    ),
+    peopleUpdateNote: createAuthEndpoint(
+      '/people/notes/update',
+      { method: 'POST', body: schemas.updateNote },
+      (c) => run(c, route.peopleUpdateNote, c.body, (out) => c.json(out)),
+    ),
+    peopleDeleteNote: createAuthEndpoint(
+      '/people/notes/delete',
+      { method: 'POST', body: schemas.deleteNote },
+      (c) => run(c, route.peopleDeleteNote, c.body, (out) => c.json(out)),
+    ),
+  }
+
   return {
     id: 'people' as const,
     /** The host-neutral definition this plugin mounts. @experimental */
     definition,
     schema: betterAuthSchemaPort.emit(
-      buildModels({ invitations: invitationsEnabled, tags: tagsEnabled }),
+      buildModels({ invitations: invitationsEnabled, tags: tagsEnabled, notes: notesEnabled }),
       options.schema,
     ),
 
@@ -511,6 +534,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ),
       ...((invitationsEnabled ? invitationEndpoints : {}) as typeof invitationEndpoints),
       ...((tagsEnabled ? tagEndpoints : {}) as typeof tagEndpoints),
+      ...((notesEnabled ? noteEndpoints : {}) as typeof noteEndpoints),
     }),
   }
 }

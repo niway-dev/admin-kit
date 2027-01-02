@@ -210,6 +210,40 @@ The routes are `GET /people/tags`, `GET /people/segments`, `GET /people/segments
 To roll back, remove `tags: true` and drop `peopleUserTag`, `peopleSegment` and `peopleTag`. Early
 access already granted stays until you revoke it.
 
+## Internal notes
+
+Opt in, then add the `peopleNote` table with your usual migration step (`auth generate`, then your
+ORM's migration):
+
+```ts
+people({ notes: true })
+```
+
+A person's drawer gets a **Notes** tab: **Add internal note**, with the author and time on each one.
+A note is plain text of up to 4000 characters.
+
+| To                     | A role needs                                                   |
+| ---------------------- | -------------------------------------------------------------- |
+| read notes             | `people.read` and `people.notes.read`                          |
+| add one, edit your own | also `people.notes.write`                                      |
+| delete your own        | also `people.notes.write`                                      |
+| delete someone else's  | `people.read`, `people.notes.read` and `people.notes.moderate` |
+
+Nobody edits another person's note. Without a [`permissions` map](/action-permissions/), every admin
+can do all four, and a role with `'*'` can too.
+
+Notes are served only by their own routes: `GET /people/notes` and
+`POST /people/notes/{create,update,delete}`. The body is not part of the account, its activity
+history or an export. The person the note is about never reads it through the kit. The text is stored
+as written in your database, so do not put passwords or card numbers in it.
+
+- A note stays when its author's account is deleted, and shows **Author unavailable**.
+- Deleting the account a note is about deletes the note.
+- Editing or deleting a note that someone else changed answers 409 `NOTE_CONFLICT`; the panel shows
+  the new text.
+
+To roll back, remove `notes: true` and drop `peopleNote`. The notes are lost with the table.
+
 ## Activity
 
 Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.

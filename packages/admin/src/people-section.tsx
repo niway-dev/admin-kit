@@ -65,6 +65,7 @@ import {
   type PeopleEarlyAccess,
 } from './people-audiences'
 import { PersonActivity } from './person-activity'
+import { PersonNotes } from './person-notes'
 
 /** What a host's renderer may do after it changed something. */
 export type PeopleRenderHelpers = { refresh: () => void }
@@ -112,18 +113,33 @@ function simpleMeta(meta: ListedPerson['meta']): [string, string][] {
   )
 }
 
-/** The drawer's two views of one person. */
-function PersonTabs({ overview, activity }: { overview: ReactNode; activity: ReactNode }) {
+/** The drawer's views of one person. */
+function PersonTabs({
+  overview,
+  activity,
+  notes,
+}: {
+  overview: ReactNode
+  activity: ReactNode
+  /** Left out when there are no notes, or this admin may not read them. */
+  notes?: ReactNode
+}) {
   const { t } = useAdminKit()
-  const [tab, setTab] = useState<'overview' | 'activity'>('overview')
+  const [tab, setTab] = useState<'overview' | 'activity' | 'notes'>('overview')
+  // Notes load when first opened, then stay, so a draft survives a look at another tab.
+  const [notesOpened, setNotesOpened] = useState(false)
   return (
     <Tabs
       aria-label={t('people.tabs.label')}
       value={tab}
-      onValueChange={setTab}
+      onValueChange={(next) => {
+        setTab(next)
+        if (next === 'notes') setNotesOpened(true)
+      }}
       items={[
         { value: 'overview', label: t('people.tabs.overview') },
         { value: 'activity', label: t('people.tabs.activity') },
+        ...(notes ? [{ value: 'notes' as const, label: t('people.tabs.notes') }] : []),
       ]}
     >
       <TabPanel value="overview" spaced>
@@ -132,6 +148,11 @@ function PersonTabs({ overview, activity }: { overview: ReactNode; activity: Rea
       <TabPanel value="activity" spaced>
         {activity}
       </TabPanel>
+      {notes ? (
+        <TabPanel value="notes" spaced keepMounted={notesOpened}>
+          {notes}
+        </TabPanel>
+      ) : null}
     </Tabs>
   )
 }
@@ -939,6 +960,17 @@ export function PeopleSection({
                 key={detail.id}
                 overview={personOverview(detail)}
                 activity={<PersonActivity api={api} userId={detail.id} />}
+                {...(config.notesEnabled && allows(config, 'people.notes.read')
+                  ? {
+                      notes: (
+                        <PersonNotes
+                          api={api}
+                          userId={detail.id}
+                          canWrite={allows(config, 'people.notes.write')}
+                        />
+                      ),
+                    }
+                  : {})}
               />
             ) : (
               personOverview(detail)

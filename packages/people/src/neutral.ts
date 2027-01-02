@@ -4,6 +4,7 @@
 export * from './definition'
 export * from './model'
 export * from './service'
+export type { NoteRights, PeopleNote, PeopleNotes } from './notes'
 export type {
   Audience,
   AudienceFilter,

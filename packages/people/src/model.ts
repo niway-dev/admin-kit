@@ -24,6 +24,11 @@ export const INVITATION_MODEL = 'peopleInvitation'
 export const TAG_MODEL = 'peopleTag'
 export const USER_TAG_MODEL = 'peopleUserTag'
 export const SEGMENT_MODEL = 'peopleSegment'
+/** The model of `notes: true`, which does not exist without it. */
+export const NOTE_MODEL = 'peopleNote'
+
+/** The longest note, after trimming. */
+export const MAX_NOTE_LENGTH = 4000
 
 /** The most tags one filter, segment or assignment may name. */
 export const MAX_FILTER_TAGS = 10
@@ -81,6 +86,20 @@ export type SegmentRow = {
   /** The required tag ids as a JSON array of strings. */
   tagIds: string
   createdAt: Date
+}
+
+export type NoteRow = {
+  id: string
+  /** The account the note is about. */
+  userId: string
+  /** Who wrote it, by id only: no name or email is copied into the note. */
+  authorId: string
+  /** Plain text. */
+  body: string
+  createdAt: Date
+  updatedAt: Date
+  /** Starts at 1 and grows with each edit. A write states the one it saw. */
+  version: number
 }
 
 /** An account with what the host's `enrich` returned for it, or `null`. */
@@ -155,6 +174,8 @@ export type PeopleCoreOptions<
   invitations?: boolean | InvitationOptions
   /** Tags on people and saved segments: three more models and their routes. Default: off. */
   tags?: boolean
+  /** Internal notes on a person: one more model and its routes. Default: off. */
+  notes?: boolean
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort
@@ -181,7 +202,8 @@ export function resolveInvitations(option: boolean | InvitationOptions | undefin
 export function buildModels({
   invitations = true,
   tags = false,
-}: { invitations?: boolean; tags?: boolean } = {}) {
+  notes = false,
+}: { invitations?: boolean; tags?: boolean; notes?: boolean } = {}) {
   const createdAt = {
     type: 'date',
     required: true,
@@ -238,5 +260,26 @@ export function buildModels({
       createdAt,
     },
   }
-  return [...(invitations ? [invitation] : []), ...(tags ? [tag, userTag, segment] : [])]
+  const note: ModelDefinition = {
+    key: NOTE_MODEL,
+    defaultName: NOTE_MODEL,
+    fields: {
+      userId: {
+        ...text,
+        index: true,
+        references: { model: 'user', field: 'id', onDelete: 'cascade' },
+      },
+      // No reference: a note outlives the account of whoever wrote it.
+      authorId: text,
+      body: text,
+      createdAt,
+      updatedAt: createdAt,
+      version: { type: 'number', required: true, input: false, defaultValue: 1 },
+    },
+  }
+  return [
+    ...(invitations ? [invitation] : []),
+    ...(tags ? [tag, userTag, segment] : []),
+    ...(notes ? [note] : []),
+  ]
 }
