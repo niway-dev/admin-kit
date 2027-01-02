@@ -88,7 +88,7 @@
       "dependencies": {
         "@base-ui/react": "^1.10.0",
         "@stylexjs/stylex": "^0.19.2",
-        "diff": "^8.0.4",
+        "diff": "^10.0.1",
         "magicast": "^0.6.0",
         "zod": "catalog:",
       },
@@ -162,7 +162,7 @@
         "@admin-kit/early-access": "workspace:*",
         "@admin-kit/features": "workspace:*",
         "@admin-kit/waitlist": "workspace:*",
-        "diff": "^8.0.4",
+        "diff": "^10.0.1",
         "magicast": "^0.6.0",
       },
       "devDependencies": {
@@ -1190,7 +1190,7 @@
 
     "devtools-protocol": ["devtools-protocol@0.0.1182435", "", {}, "sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w=="],
 
-    "diff": ["diff@8.0.4", "", {}, "sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw=="],
+    "diff": ["diff@10.0.1", "", {}, "sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w=="],
 
     "direction": ["direction@2.0.1", "", { "bin": { "direction": "cli.js" } }, "sha512-9S6m9Sukh1cZNknO1CWAr2QAWsbKLafQiyM5gZ7VgXHeuaoUwffKN4q6NC4A/Mf9iiPlOXQEKW/Mv/mh9/3YFA=="],
 
