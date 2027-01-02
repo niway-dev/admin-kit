@@ -25,6 +25,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
    ([action permissions](action-permissions.md)).
 6. A block takes a reason and, when the directory can lift it, an end date
    ([temporary blocks](temporary-blocks.md)).
+7. The drawer's Overview and Activity tabs show one account and what happened to it
+   ([user history](user-history.md)).
 
 ## Decisions
 

@@ -260,6 +260,8 @@ export function createFeaturesService<Ctx>({
       const changed = await store.updateWhere([...byKey, { field: 'source', value: 'opt-in' }], {
         source: 'granted',
         decidedBy: actor.id,
+        // When the row became what it says it is, as the history reports it.
+        createdAt: new Date(),
       })
       return changed > 0
     }

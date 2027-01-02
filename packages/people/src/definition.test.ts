@@ -63,7 +63,7 @@ function setup(
 describe('peopleDefinition', () => {
   it('asks for an admin on every route', async () => {
     const { definition, call } = setup()
-    expect(definition.routes.map((route) => route.auth)).toEqual(Array(7).fill('admin'))
+    expect(definition.routes.map((route) => route.auth)).toEqual(Array(8).fill('admin'))
     await expect(call('peopleList', {}, null)).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
   })
 
@@ -93,6 +93,7 @@ describe('peopleDefinition', () => {
     expect(definition.routes.map((route) => route.id)).toEqual([
       'peopleConfig',
       'peopleList',
+      'peopleProfile',
       'peopleSetStatus',
       'peopleRunAction',
     ])
@@ -375,5 +376,181 @@ describe('peopleDefinition', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('GET /people/profile', () => {
+  const event = (id: string, day: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    event: 'joined',
+    occurredAt: new Date(Date.UTC(2026, 0, day)),
+    ...extra,
+  })
+
+  const siblings = (readers: Record<string, unknown>) =>
+    new Map(
+      Object.entries(readers).map(([id, historyForUser]) => [
+        id,
+        { id, api: { historyForUser } } as never,
+      ]),
+    )
+
+  it('answers 404 for an id with no account', async () => {
+    const { call } = setup()
+    await expect(call('peopleProfile', { userId: 'ghost' })).rejects.toMatchObject({
+      status: 'NOT_FOUND',
+      code: 'USER_NOT_FOUND',
+    })
+  })
+
+  it('is empty and complete without siblings or a host callback', async () => {
+    const { definition, call } = setup()
+    definition.wire(new Map())
+
+    await expect(call('peopleProfile', { userId: 'ada' })).resolves.toMatchObject({
+      user: { id: 'ada' },
+      activity: { events: [], truncated: false, unavailable: [], restricted: false },
+    })
+  })
+
+  it('merges sources newest first, once per source and id, and names known actors', async () => {
+    const { definition, call } = setup({
+      activity: async () => [
+        event('a', 3, { actorId: 'boss' }),
+        event('a', 3, { actorId: 'boss' }),
+        event('b', 1, { actorId: 'gone' }),
+      ],
+    })
+    definition.wire(siblings({ waitlist: async () => [event('a', 3), event('c', 2)] }))
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity.events.map((e: any) => [e.source, e.id, e.actor?.id ?? null])).toEqual([
+      ['host', 'a', 'boss'],
+      ['waitlist', 'a', null],
+      ['waitlist', 'c', null],
+      ['host', 'b', 'gone'],
+    ])
+    expect(activity.events[0].actor).toMatchObject({ email: 'boss@example.com' })
+    expect(activity.events[3].actor).toEqual({ id: 'gone', name: null, email: null })
+  })
+
+  it('keeps the 50 newest and says that it left some out', async () => {
+    const { call } = setup({
+      activity: async () => Array.from({ length: 51 }, (_, i) => event(`e${i}`, i + 1)),
+    })
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity.truncated).toBe(true)
+    expect(activity.events).toHaveLength(50)
+    expect(activity.events[0].id).toBe('e50')
+    expect(activity.events.at(-1).id).toBe('e1')
+  })
+
+  it('reports a failed or slow source and still shows the others', async () => {
+    vi.useFakeTimers()
+    try {
+      const { definition, call, errors } = setup({
+        activity: async () => [event('h', 1)],
+      })
+      definition.wire(
+        siblings({
+          waitlist: () => {
+            throw new Error('table is gone')
+          },
+          'early-access': () => new Promise(() => {}),
+        }),
+      )
+
+      const pending = call('peopleProfile', { userId: 'ada' })
+      await vi.advanceTimersByTimeAsync(3000)
+      const { activity } = await pending
+
+      expect(activity.unavailable).toEqual(['early-access', 'waitlist'])
+      expect(activity.events.map((e: any) => e.id)).toEqual(['h'])
+      expect(errors).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops an event with no usable date and marks its source incomplete', async () => {
+    const { call } = setup({
+      activity: async () => [
+        event('ok', 1, { occurredAt: '2026-01-02T00:00:00Z' }),
+        event('bad', 1, { occurredAt: 'yesterday' }),
+      ],
+    })
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity.events.map((e: any) => e.id)).toEqual(['ok'])
+    expect(activity.unavailable).toEqual(['host'])
+  })
+
+  it('needs people.read, and each sibling needs its own read permission', async () => {
+    const waitlist = vi.fn(async () => [event('w', 1)])
+    const features = vi.fn(async () => [event('f', 2)])
+    const directory = fakeDirectory([
+      account('ada', { status: 'blocked', banReason: 'chargeback' }),
+    ])
+
+    const denied = setup({ directory }, { admin: ['waitlist.read'] })
+    await expect(denied.call('peopleProfile', { userId: 'ada' })).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+      code: 'OPERATION_DENIED',
+    })
+
+    const { definition, call } = setup({ directory }, { admin: ['people.read', 'waitlist.read'] })
+    definition.wire(siblings({ waitlist, features }))
+    const result = await call('peopleProfile', { userId: 'ada' })
+
+    expect(result.activity.events.map((e: any) => e.source)).toEqual(['waitlist'])
+    expect(result.activity.restricted).toBe(true)
+    expect(result.user).not.toHaveProperty('banReason')
+    expect(features).not.toHaveBeenCalled()
+  })
+
+  it('lets historyAccess decide a sibling, not the permissions of People', async () => {
+    const waitlist = vi.fn(async () => [event('w', 1)])
+    // Each Better Auth plugin has its own map: People's never lists `waitlist.read`.
+    const { definition, call } = setup({ historyAccess: () => true }, { admin: ['people.read'] })
+    definition.wire(siblings({ waitlist }))
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity.events.map((e: any) => e.id)).toEqual(['w'])
+    expect(activity.restricted).toBe(false)
+  })
+
+  it('hides a sibling that historyAccess refuses', async () => {
+    const waitlist = vi.fn(async () => [event('w', 1)])
+    const { definition, call } = setup({ historyAccess: () => false })
+    definition.wire(siblings({ waitlist }))
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity).toMatchObject({ events: [], restricted: true })
+    expect(waitlist).not.toHaveBeenCalled()
+  })
+
+  it('hands sources the email only when the account verified it', async () => {
+    const activity = vi.fn(async () => [])
+    const { call } = setup({
+      directory: fakeDirectory([
+        account('ada', { email: 'Ada@Example.com', emailVerified: true }),
+        account('bob'),
+      ]),
+      activity,
+    })
+
+    await call('peopleProfile', { userId: 'ada' })
+    await call('peopleProfile', { userId: 'bob' })
+
+    expect(activity.mock.calls.map((args: unknown[]) => args[1])).toEqual([
+      { userId: 'ada', email: 'ada@example.com', createdAt: new Date('2026-01-01') },
+      { userId: 'bob', email: null, createdAt: new Date('2026-01-01') },
+    ])
   })
 })

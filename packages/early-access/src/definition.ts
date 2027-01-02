@@ -13,6 +13,7 @@ import {
   describeOperations,
   permittedActions,
   KitError,
+  type UserHistoryReader,
   resolveMaxBatchSize,
   untrustedFieldsShape,
   untrustedInputFields,
@@ -26,6 +27,7 @@ import {
   EARLY_ACCESS_STATUSES,
   buildModels,
   type EarlyAccessCoreOptions,
+  type EarlyAccessEntryBase,
 } from './model'
 import { MAX_LIMIT, createEarlyAccessService } from './service'
 
@@ -47,6 +49,8 @@ export type EarlyAccessApi<Ctx> = {
   features: readonly string[]
   /** Which of `wanted` the user has approved access to. */
   approvedFeatures(ctx: Ctx, userId: string, wanted: readonly string[]): Promise<Set<string>>
+  /** The person's entries as history events, for a sibling such as People. */
+  historyForUser: UserHistoryReader<Ctx>
 }
 
 /**
@@ -364,6 +368,26 @@ export function earlyAccessDefinition<
         limit: overlap.length,
       })
       return new Set(rows.map((row) => row.feature))
+    },
+    async historyForUser(ctx, { userId }) {
+      const rows = await host.store<EarlyAccessEntryBase>(ctx, EARLY_ACCESS_MODEL).findMany({
+        where: [{ field: 'userId', value: userId }],
+        sortBy: { field: 'createdAt', direction: 'desc' },
+        limit: MAX_LIMIT,
+      })
+      return rows.flatMap((row) => {
+        const about = (event: string, occurredAt: Date) => ({
+          id: `${row.id}:${event}`,
+          event,
+          occurredAt,
+          subject: row.feature,
+        })
+        // A request and a direct grant both create the entry, so only that is claimed.
+        const added = about('added', row.createdAt)
+        return row.decidedAt && row.status !== 'pending'
+          ? [added, about(row.status, row.decidedAt)]
+          : [added]
+      })
     },
   }
 

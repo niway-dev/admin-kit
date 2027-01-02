@@ -20,6 +20,13 @@ import {
   type PeopleCoreOptions,
   resolveInvitations,
 } from './model'
+import {
+  type Activity,
+  type ActivityEntry,
+  type ActivitySource,
+  readActivity,
+  withTimeout,
+} from './history'
 
 export const DEFAULT_LIMIT = 25
 export const MAX_LIMIT = 200
@@ -46,6 +53,19 @@ export type PeopleListResult<Extra extends Record<string, unknown> = Record<stri
   enrichError: boolean
 }
 
+/** Who did something, as far as the host can still tell. */
+export type ActivityActor = { id: string; name: string | null; email: string | null }
+
+export type PeopleProfile<Extra extends Record<string, unknown> = Record<string, unknown>> = {
+  user: EnrichedUser<Extra>
+  /** `enrich` failed: the account comes without its `meta`. */
+  enrichError: boolean
+  activity: Omit<Activity, 'events'> & {
+    /** `actor` is null when nobody recorded who did it. */
+    events: (ActivityEntry & { actor: ActivityActor | null })[]
+  }
+}
+
 export type InviteSkipReason = 'invalid' | 'duplicate' | 'pending' | 'accepted' | 'has-account'
 
 export type InviteResult = {
@@ -65,7 +85,7 @@ export type ServiceConfig<
 export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
   config: ServiceConfig<Ctx, Extra>,
 ) {
-  const { host, directory, enrich, hooks = {}, actions = [] } = config
+  const { host, directory, enrich, activity: hostActivity, hooks = {}, actions = [] } = config
   const invitationOptions = resolveInvitations(config.invitations)
   const invitations = (ctx: Ctx): RecordStore<InvitationRow> =>
     host.store<InvitationRow>(ctx, INVITATION_MODEL)
@@ -225,6 +245,57 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
       if (result.users.length === 0 || !more) break
     }
     return found
+  }
+
+  /** The accounts behind the actor ids. A failed lookup leaves the bare ids. */
+  async function actorsOf(ctx: Ctx, ids: string[]) {
+    const byId = new Map<string, ActivityActor>()
+    const lookup =
+      directory.findUsersByIds?.bind(directory) ?? host.findUsersByIds?.bind(host) ?? null
+    if (!lookup || ids.length === 0) return byId
+    try {
+      for (const user of await withTimeout(async () => lookup(ctx, ids))) {
+        byId.set(user.id, { id: user.id, name: user.name ?? null, email: user.email })
+      }
+    } catch (error) {
+      host.logger(ctx).error('admin-kit: could not name the actors of a history', error)
+    }
+    return byId
+  }
+
+  /** One account and what happened to it, by its stable id. */
+  async function profile(
+    ctx: Ctx,
+    userId: string,
+    siblings: readonly ActivitySource<Ctx>[] = [],
+  ): Promise<PeopleProfile<Extra>> {
+    const account = (await findUsers(ctx, [userId])).find((user) => user.id === userId)
+    if (!account) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'User not found')
+    const { users, enrichError } = await withMeta(ctx, [account])
+    const subject = {
+      userId: account.id,
+      email: account.emailVerified === true ? normalizeEmail(account.email) : null,
+      createdAt: account.createdAt,
+    }
+    const sources: ActivitySource<Ctx>[] = hostActivity
+      ? [...siblings, { id: 'host', read: hostActivity }]
+      : [...siblings]
+    const activity = await readActivity(ctx, subject, sources, host.logger(ctx))
+    const actorIds = [...new Set(activity.events.flatMap((entry) => entry.actorId ?? []))]
+    const actors = await actorsOf(ctx, actorIds)
+    return {
+      user: users[0]!,
+      enrichError,
+      activity: {
+        ...activity,
+        events: activity.events.map((entry) => ({
+          ...entry,
+          actor: entry.actorId
+            ? (actors.get(entry.actorId) ?? { id: entry.actorId, name: null, email: null })
+            : null,
+        })),
+      },
+    }
   }
 
   async function runAction(
@@ -436,6 +507,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     invitationOptions,
     list,
     counts,
+    profile,
     setStatus,
     runAction,
     listInvitations,

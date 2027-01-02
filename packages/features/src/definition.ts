@@ -3,6 +3,7 @@ import {
   type HostAdapter,
   type HostUser,
   type RouteDefinition,
+  type UserHistoryReader,
   describeOperations,
 } from '@admin-kit/core'
 import * as z from 'zod'
@@ -16,6 +17,7 @@ import {
   MAX_REGISTRY_SIZE,
   MIN_PEOPLE_QUERY,
   buildModels,
+  type FeatureGrantRow,
   type FeatureRegistry,
   type FeaturesCoreOptions,
 } from './model'
@@ -241,8 +243,30 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
     }),
   }
 
+  /** The grants and opt-ins the person holds now. A revoked one leaves no record. */
+  const historyForUser: UserHistoryReader<Ctx> = async (ctx, { userId }) => {
+    const rows = await options.host.store<FeatureGrantRow>(ctx, FEATURE_GRANT_MODEL).findMany({
+      where: [
+        { field: 'userId', value: userId },
+        { field: 'key', operator: 'in', value: keys },
+      ],
+      limit: keys.length,
+    })
+    return rows.map((row) => {
+      const event = row.source === 'opt-in' ? 'opted-in' : 'granted'
+      return {
+        id: `${row.id}:${event}`,
+        event,
+        occurredAt: row.createdAt,
+        actorId: row.decidedBy,
+        subject: row.key,
+      }
+    })
+  }
+
   const definition = {
     id: 'features' as const,
+    api: { historyForUser },
     models: buildModels(),
     routes: Object.values(routes),
     /**

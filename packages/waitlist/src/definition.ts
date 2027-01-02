@@ -7,6 +7,7 @@ import {
   assertNoReservedFields,
   assertUntrustedInputCanFillRequired,
   assertValidActions,
+  type UserHistoryReader,
   describeActions,
   describeFields,
   describeOperations,
@@ -24,6 +25,7 @@ import {
   WAITLIST_MODEL,
   buildModels,
   type WaitlistCoreOptions,
+  type WaitlistEntryBase,
 } from './model'
 import { MAX_LIMIT, createWaitlistService } from './service'
 
@@ -299,8 +301,41 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
     }),
   }
 
+  /**
+   * The person's entry, by the user id the sign-up trigger linked. Who joined or
+   * decided is not stored, so no actor is claimed.
+   *
+   * The link comes from an address match, and deleting an account clears it, so
+   * the next account with that address gets the entry. Events older than the
+   * account are therefore left out.
+   */
+  const historyForUser: UserHistoryReader<Ctx> = async (ctx, { userId, email, createdAt }) => {
+    const entries = await host.store<WaitlistEntryBase>(ctx, WAITLIST_MODEL).findMany({
+      where: [{ field: 'userId', value: userId }],
+      sortBy: { field: 'createdAt', direction: 'desc' },
+      limit: MAX_LIMIT,
+    })
+    // Without `requireVerifiedEmail` the link may rest on an unproven address.
+    const owned =
+      options.requireVerifiedEmail === false
+        ? entries.filter((entry) => entry.email === email)
+        : entries
+    const events = owned.flatMap((entry) => {
+      const joined = { id: `${entry.id}:joined`, event: 'joined', occurredAt: entry.createdAt }
+      if (!entry.decidedAt || entry.status === 'pending') return [joined]
+      // A completed entry keeps the instant of its approval in `decidedAt`.
+      const decision = entry.status === 'rejected' ? 'rejected' : 'approved'
+      return [
+        joined,
+        { id: `${entry.id}:${decision}`, event: decision, occurredAt: entry.decidedAt },
+      ]
+    })
+    return events.filter((event) => new Date(event.occurredAt) >= createdAt)
+  }
+
   const definition = {
     id: 'waitlist' as const,
+    api: { historyForUser },
     models: buildModels(additionalFields),
     routes: Object.values(routes),
     triggers: {

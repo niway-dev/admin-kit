@@ -1,6 +1,5 @@
 import {
   type AccessConfig,
-  type AddonDefinition,
   type AdminCheck,
   type IdentityPort,
   withIdentity,
@@ -10,6 +9,8 @@ import {
   assertEndpointsMatchRoutes,
   betterAuthRouteRunner,
   betterAuthRuntime,
+  betterAuthAllows,
+  betterAuthSiblings,
   type BetterAuthCtx,
   betterAuthHost,
   fromAuthContext,
@@ -60,16 +61,6 @@ export type FeaturesOptions<R extends FeatureRegistry = FeatureRegistry> =
     identity?: IdentityPort<BetterAuthCtx>
   }
 
-/** The installed plugins that carry a kit definition, by add-on id. */
-function siblingDefinitions(context: AuthContextArg) {
-  const siblings = new Map<string, AddonDefinition<BetterAuthCtx>>()
-  for (const plugin of context.options.plugins ?? []) {
-    const definition = (plugin as { definition?: AddonDefinition<BetterAuthCtx> }).definition
-    if (definition && typeof definition.id === 'string') siblings.set(definition.id, definition)
-  }
-  return siblings
-}
-
 /**
  * Typed feature flags as a Better Auth server plugin. The host declares the
  * registry in code; the backend stores only state per known key (a mode, grants
@@ -90,14 +81,13 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
   if (options.access && options.isAdmin) {
     throw new Error('features: pass either access or isAdmin, not both')
   }
-  const run = betterAuthRouteRunner(
-    betterAuthRuntime({
-      ...(options.identity ? { identity: options.identity } : {}),
-      ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
-      ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
-      ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
-    }),
-  )
+  const runtime = betterAuthRuntime({
+    ...(options.identity ? { identity: options.identity } : {}),
+    ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
+    ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+    ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+  })
+  const run = betterAuthRouteRunner(runtime)
 
   // Filled in `init`, when Better Auth hands over its context.
   let provideContext!: (context: AuthContextArg) => void
@@ -114,6 +104,8 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
     registry: options.registry,
     /** The host-neutral definition this plugin mounts. @experimental */
     definition,
+    /** Whether the caller may read this add-on, for People's history. @experimental */
+    canRead: betterAuthAllows(runtime, 'features.read'),
     schema: mergeSchema(buildSchema(), options.schema as Parameters<typeof mergeSchema>[1]),
 
     rateLimit: rate
@@ -131,7 +123,7 @@ export const features = <const R extends FeatureRegistry>(options: FeaturesOptio
       warnUnsafeRateLimitConfig(context)
       // Read-through (spec D5): the installed early-access plugin, found by its
       // definition's id, so features never imports early access at runtime.
-      definition.wire(siblingDefinitions(context))
+      definition.wire(betterAuthSiblings(context.options.plugins))
     },
 
     /**

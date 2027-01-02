@@ -401,7 +401,9 @@ export function createWaitlistService<Ctx>({
     }
 
     // Not approved: the relation is still recorded, but the lifecycle does not move.
-    if (entry.userId === null) {
+    // A completed entry without a user had its account deleted: a later account
+    // with the same address does not inherit it.
+    if (entry.userId === null && entry.status !== 'completed') {
       await entries.updateWhere(
         [
           { field: 'id', value: entry.id },

@@ -186,3 +186,97 @@ describe('waitlistDefinition without Better Auth', () => {
     ])
   })
 })
+
+describe('history of one account', () => {
+  it('follows the linked account id and never a recycled address', async () => {
+    const host = memoryHost({ users: USERS })
+    const definition = waitlistDefinition({ host })
+    const runtime: KitRuntime<Ctx> = {
+      identity: host,
+      admin: roleAdminCheck(),
+      request: (ctx) => ctx.request,
+      logger: host.logger,
+      captcha: testCaptcha(true),
+    }
+    const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
+      executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
+    const history = (userId: string) =>
+      definition.api.historyForUser(memoryCtx(), {
+        userId,
+        email: 'member@example.com',
+        createdAt: new Date(0),
+      })
+
+    await call('waitlistJoin', { email: 'member@example.com' }, { 'x-captcha-response': 't' })
+    const listed = (await call('waitlistList', {}, { 'x-user': 'admin' })) as {
+      entries: { id: string }[]
+    }
+    const id = listed.entries[0]!.id
+    await call('waitlistApprove', { id }, { 'x-user': 'admin' })
+    await definition.service.userSignedUp(memoryCtx(), USERS.member!)
+
+    expect((await history('u-member')).map((entry) => entry.event).toSorted()).toEqual([
+      'approved',
+      'joined',
+    ])
+
+    // The account is deleted, and someone signs up again with the same address.
+    await host.store(memoryCtx(), 'waitlistEntry').updateWhere([{ field: 'id', value: id }], {
+      userId: null,
+    })
+    await definition.service.userSignedUp(memoryCtx(), { ...USERS.member!, id: 'u-again' })
+
+    await expect(history('u-again')).resolves.toEqual([])
+  })
+
+  function linking(options: { requireVerifiedEmail?: boolean } = {}) {
+    const host = memoryHost({ users: USERS })
+    const definition = waitlistDefinition({ host, ...options })
+    const store = host.store(memoryCtx(), 'waitlistEntry')
+    const entry = (extra: Record<string, unknown>) =>
+      store.create({
+        email: 'member@example.com',
+        status: 'pending',
+        position: 1,
+        userId: null,
+        createdAt: new Date('2026-01-02'),
+        decidedAt: null,
+        ...extra,
+      })
+    return { definition, entry }
+  }
+
+  it('without requireVerifiedEmail, needs the verified email to be the entry’s', async () => {
+    const { definition, entry } = linking({ requireVerifiedEmail: false })
+    // Linked while the address was unproven; the account then verified another one.
+    await entry({ userId: 'u-member' })
+    const history = (email: string | null) =>
+      definition.api.historyForUser(memoryCtx(), {
+        userId: 'u-member',
+        email,
+        createdAt: new Date('2026-01-01'),
+      })
+
+    await expect(history('other@example.com')).resolves.toEqual([])
+    await expect(history(null)).resolves.toEqual([])
+    await expect(history('member@example.com')).resolves.toHaveLength(1)
+  })
+
+  it.each(['pending', 'rejected'])(
+    'shows nothing of a %s entry from before the account existed',
+    async (status) => {
+      const { definition, entry } = linking()
+      // The previous owner of the address deleted their account, which cleared the link.
+      await entry({ status, decidedAt: status === 'pending' ? null : new Date('2026-01-03') })
+      await definition.service.userSignedUp(memoryCtx(), USERS.member!)
+
+      await expect(
+        definition.api.historyForUser(memoryCtx(), {
+          userId: 'u-member',
+          email: 'member@example.com',
+          createdAt: new Date('2026-02-01'),
+        }),
+      ).resolves.toEqual([])
+    },
+  )
+})

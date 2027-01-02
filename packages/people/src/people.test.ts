@@ -1,3 +1,6 @@
+import { earlyAccess } from '@admin-kit/early-access'
+import { features } from '@admin-kit/features'
+import { waitlist } from '@admin-kit/waitlist'
 import { organization } from 'better-auth/plugins'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthUserDirectory, people } from './adapters/better-auth'
@@ -488,5 +491,153 @@ describe('timed blocks on Better Auth', () => {
         expiresAt: '2099-01-01T00:00:00Z',
       }),
     ).toMatchObject({ code: 'TIMED_BLOCK_UNAVAILABLE' })
+  })
+})
+
+describe('the profile of one person on Better Auth', () => {
+  type Change = { id: string; userId: string; event: string; occurredAt: Date; actorId: string }
+
+  async function install(
+    siblingOptions: { waitlist?: Parameters<typeof waitlist>[0] } = {},
+    extra: Parameters<typeof people>[0] = {},
+  ) {
+    const log: Change[] = []
+    const plugin = people({
+      hooks: {
+        onStatusChange: ({ userId, status, actor }) => {
+          log.push({
+            id: `change-${log.length}`,
+            userId,
+            event: `status:${status}`,
+            occurredAt: new Date(),
+            actorId: actor.id,
+          })
+        },
+      },
+      activity: async (_ctx, user) => log.filter((row) => row.userId === user.userId),
+      ...extra,
+    })
+    const harness = await createHarness(plugin, {
+      extraPlugins: [
+        waitlist(siblingOptions.waitlist),
+        earlyAccess({ features: ['new-editor'] }),
+        features({ registry: { 'new-editor': { default: false } } }),
+      ],
+    })
+    const admin = await harness.sessionFor('boss@example.com', 'admin')
+    const idOf = (email: string) =>
+      (harness.sqlite.prepare('SELECT id FROM user WHERE email = ?').get(email) as { id: string })
+        .id
+    const call = async (path: string, body?: unknown, headers: Headers = admin) => {
+      const response = await harness.auth.handler(
+        new Request(`${harness.ORIGIN}/api/auth${path}`, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            cookie: headers.get('cookie') ?? '',
+            origin: harness.ORIGIN,
+            'content-type': 'application/json',
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        }),
+      )
+      return { status: response.status, body: (await response.json()) as any }
+    }
+    const profile = (email: string, headers?: Headers) =>
+      call(`/people/profile?userId=${idOf(email)}`, undefined, headers)
+    return { ...harness, call, idOf, profile }
+  }
+
+  it('shows what each installed add-on and the host know, with the actor', async () => {
+    const { auth, call, signUp, idOf, profile } = await install()
+    await signUp('ada@example.com', 'Ada')
+    const joined = await call('/waitlist/join', { email: 'ada@example.com' })
+    expect(joined.status).toBe(200)
+    await signUp('bob@example.com', 'Bob')
+    const userId = idOf('ada@example.com')
+    // The waitlist links an entry to the account only once the address is verified.
+    const context = await auth.$context
+    await context.internalAdapter.updateUser(userId, { emailVerified: true })
+    const granted = await call('/features/grant', { key: 'new-editor', userId })
+    expect(granted.status).toBe(200)
+    const blocked = await call('/people/set-status', { userId, status: 'blocked' })
+    expect(blocked.status).toBe(200)
+
+    const result = await profile('ada@example.com')
+
+    expect(result.status).toBe(200)
+    expect(result.body.user).toMatchObject({
+      email: 'ada@example.com',
+      role: 'user',
+      emailVerified: true,
+    })
+    expect(result.body.activity).toMatchObject({
+      truncated: false,
+      unavailable: [],
+      restricted: false,
+    })
+    const events = result.body.activity.events
+    expect(events.map((e: any) => `${e.source}:${e.event}`).toSorted()).toEqual([
+      'features:granted',
+      'host:status:blocked',
+      'waitlist:joined',
+    ])
+    expect(events[0]).toMatchObject({
+      event: 'status:blocked',
+      actor: { id: idOf('boss@example.com'), email: 'boss@example.com' },
+    })
+    expect((await profile('bob@example.com')).body.activity.events).toEqual([])
+  })
+
+  it('keeps the rules of each plugin: a module the caller may not read stays hidden', async () => {
+    const { call, signUp, profile } = await install({
+      waitlist: { isAdmin: () => false },
+    })
+    await call('/waitlist/join', { email: 'ada@example.com' })
+    await signUp('ada@example.com', 'Ada')
+
+    const { body } = await profile('ada@example.com')
+
+    expect(body.activity).toMatchObject({ events: [], restricted: true, unavailable: [] })
+  })
+
+  it('reads a sibling by that plugin’s own permission map', async () => {
+    const { auth, call, signUp, idOf, profile } = await install(
+      { waitlist: { permissions: { admin: ['waitlist.read'] } } },
+      { permissions: { admin: ['people.read'] } },
+    )
+    await signUp('ada@example.com', 'Ada')
+    await call('/waitlist/join', { email: 'ada@example.com' })
+    const context = await auth.$context
+    await context.internalAdapter.updateUser(idOf('ada@example.com'), { emailVerified: true })
+
+    const { body } = await profile('ada@example.com')
+
+    expect(body.activity.events.map((e: any) => `${e.source}:${e.event}`)).toEqual([
+      'waitlist:joined',
+    ])
+    expect(body.activity.restricted).toBe(false)
+  })
+
+  it('refuses a signed-in person who is not an admin, and an unknown id', async () => {
+    const { call, sessionFor, profile } = await install()
+    const person = await sessionFor('eve@example.com')
+
+    expect((await profile('eve@example.com', person)).status).toBe(403)
+    const missing = await call('/people/profile?userId=nobody')
+    expect(missing).toMatchObject({ status: 404, body: { code: 'USER_NOT_FOUND' } })
+  })
+
+  it('works on a host with People alone', async () => {
+    const { call, idOf } = await setup()
+
+    const { status, body } = await call(`/people/profile?userId=${idOf('ada@example.com')}`)
+
+    expect(status).toBe(200)
+    expect(body.activity).toEqual({
+      events: [],
+      truncated: false,
+      unavailable: [],
+      restricted: false,
+    })
   })
 })

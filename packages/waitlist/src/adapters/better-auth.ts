@@ -12,6 +12,7 @@ import {
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
   betterAuthRuntime,
+  betterAuthAllows,
   type BetterAuthCtx,
   betterAuthHost,
   fromAuthContext,
@@ -103,6 +104,10 @@ export const waitlist = <const F extends AdditionalFields = {}>(
 
   return {
     id: 'waitlist' as const,
+    /** The host-neutral definition this plugin mounts. @experimental */
+    definition,
+    /** Whether the caller may read this add-on, for People's history. @experimental */
+    canRead: betterAuthAllows(runtime, 'waitlist.read'),
     schema: mergeSchema(
       buildSchema((options.additionalFields ?? {}) as AdditionalFields),
       options.schema as Parameters<typeof mergeSchema>[1],
