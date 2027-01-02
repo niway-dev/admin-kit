@@ -56,6 +56,17 @@ const addon: AddonDefinition<Ctx> = {
       handler: async ({ input }) => input,
     },
     {
+      id: 'private',
+      method: 'GET',
+      path: '/demo/private',
+      auth: 'admin',
+      noStore: true,
+      handler: async ({ request }) => {
+        if (request?.headers.has('x-crash')) throw new Error('boom')
+        return { ok: true }
+      },
+    },
+    {
       id: 'crash',
       method: 'POST',
       path: '/demo/crash',
@@ -172,6 +183,19 @@ describe('createHonoAdapter', () => {
     expect(response.status).toBe(500)
     expect(await response.text()).not.toContain('secret database detail')
     expect(logger.error).toHaveBeenCalledWith('admin-kit: route failed', expect.any(Error))
+  })
+
+  it('marks every answer of a noStore route as private, errors included', async () => {
+    for (const [headers, status] of [
+      [{ 'x-role': 'admin' }, 200],
+      [{}, 401],
+      [{ 'x-role': 'user' }, 403],
+      [{ 'x-role': 'admin', 'x-crash': '1' }, 500],
+    ] as const) {
+      const response = await app.request('/kit/demo/private', { headers })
+      expect(response.status).toBe(status)
+      expect(response.headers.get('cache-control'), String(status)).toBe('private, no-store')
+    }
   })
 
   it('sets Retry-After on a 429', async () => {

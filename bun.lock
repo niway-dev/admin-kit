@@ -62,6 +62,7 @@
       "name": "@admin-kit/admin",
       "version": "0.0.0",
       "dependencies": {
+        "@admin-kit/banners": "workspace:*",
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
         "@admin-kit/features": "workspace:*",
@@ -92,6 +93,7 @@
       },
       "devDependencies": {
         "@admin-kit/admin": "workspace:*",
+        "@admin-kit/banners": "workspace:*",
         "@admin-kit/cli": "workspace:*",
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
@@ -134,6 +136,21 @@
         "react",
         "react-dom",
       ],
+    },
+    "packages/banners": {
+      "name": "@admin-kit/banners",
+      "version": "0.0.0",
+      "dependencies": {
+        "@admin-kit/core": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@admin-kit/people": "workspace:*",
+        "better-auth": "catalog:",
+      },
+      "peerDependencies": {
+        "better-auth": "catalog:",
+      },
     },
     "packages/cli": {
       "name": "@admin-kit/cli",
@@ -253,6 +270,7 @@
       "name": "@admin-kit/ui",
       "version": "0.0.0",
       "dependencies": {
+        "@admin-kit/banners": "workspace:*",
         "@admin-kit/core": "workspace:*",
         "@admin-kit/early-access": "workspace:*",
         "@admin-kit/features": "workspace:*",
@@ -310,6 +328,8 @@
   },
   "packages": {
     "@admin-kit/admin": ["@admin-kit/admin@workspace:packages/admin"],
+
+    "@admin-kit/banners": ["@admin-kit/banners@workspace:packages/banners"],
 
     "@admin-kit/cli": ["@admin-kit/cli@workspace:packages/cli"],
 

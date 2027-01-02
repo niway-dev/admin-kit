@@ -17,6 +17,7 @@
     "../early-access/src/**/*",
     "../features/src/**/*",
     "../people/src/**/*",
+    "../banners/src/**/*",
     "../ui/src/**/*",
     "../admin/src/**/*",
     "../cli/src/**/*"

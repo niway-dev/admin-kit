@@ -478,6 +478,12 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     return toSegment({ ...existing, ...values })
   }
 
+  /** The saved filter with this id, or null. */
+  async function getSegment(ctx: Ctx, id: string): Promise<Segment | null> {
+    const row = await segments(ctx).findOne([{ field: 'id', value: id }])
+    return row ? toSegment(row) : null
+  }
+
   async function deleteSegment(ctx: Ctx, id: string) {
     return { deleted: (await segments(ctx).deleteWhere([{ field: 'id', value: id }])) > 0 }
   }
@@ -519,6 +525,7 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     resolve,
     targets,
     listSegments,
+    getSegment,
     createSegment,
     updateSegment,
     deleteSegment,

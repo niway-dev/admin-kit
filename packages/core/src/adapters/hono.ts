@@ -22,7 +22,7 @@ import type {
   RateLimitPort,
   StorePort,
 } from '../ports'
-import { executeRoute } from '../router'
+import { executeRoute, NO_STORE } from '../router'
 import { inputOf, rejectingInput, STATUS } from './http'
 
 export {
@@ -165,6 +165,8 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
       if (mounted.has(key)) throw new Error(`admin-kit: two routes answer ${key}`)
       mounted.add(key)
       app.on(route.method, route.path, async (c) => {
+        // Set before the route runs, so an error answer carries it too.
+        if (route.noStore) c.header('Cache-Control', NO_STORE)
         let executionCtx: Ctx['executionCtx']
         try {
           executionCtx = c.executionCtx

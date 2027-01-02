@@ -63,6 +63,9 @@ A single action and its bulk version share one operation.
 |              | `features.configure`  | change a flag's mode and opt-in          |
 |              | `features.grant`      | search people and grant them a flag      |
 |              | `features.revoke`     | revoke a grant                           |
+| Banners      | `banners.read`        | list announcements                       |
+|              | `banners.edit`        | create and edit drafts                   |
+|              | `banners.publish`     | publish, withdraw and archive            |
 
 **Your own actions** are `<add-on>.action.<id>`, with `waitlist`, `early-access` or `people` as the add-on. An action with the id `gift-credits` on People is `people.action.gift-credits`.
 

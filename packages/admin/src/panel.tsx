@@ -35,6 +35,7 @@ import {
   type ThemeMode,
 } from '@admin-kit/ui'
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { BannersSection } from './banners-section'
 import { EarlyAccessSection } from './early-access-section'
 import { FeaturesSection } from './features-section'
 import { PeopleSection, type PeopleRenderers } from './people-section'
@@ -108,6 +109,7 @@ const SECTION_ICON: Record<AddonId, IconName> = {
   earlyAccess: 'flask-conical',
   features: 'sparkles',
   people: 'users',
+  banners: 'megaphone',
 }
 
 const SECTION_TITLE = {
@@ -115,6 +117,7 @@ const SECTION_TITLE = {
   earlyAccess: 'earlyAccess.title',
   features: 'features.title',
   people: 'people.title',
+  banners: 'banners.title',
 } as const satisfies Record<AddonId, string>
 
 /** Below this width the sidebar becomes a top bar (see `PanelSidebar`). */
@@ -145,8 +148,8 @@ const SNIPPET = `betterAuth({
 })`
 
 /**
- * Add-on ids a host section may not take. `people` is not one: hosts had a section
- * of that id before the add-on existed, so theirs wins.
+ * Add-on ids a host section may not take. `people` and `banners` are not among
+ * them: hosts had sections of those ids before the add-ons existed, so theirs win.
  */
 const RESERVED_IDS: readonly string[] = ['waitlist', 'earlyAccess', 'features']
 
@@ -276,9 +279,13 @@ export function AdminPanel<const Id extends string = never>({
   const [pendingCounts, setPendingCounts] = useState<Partial<Record<AddonId, number>>>({})
 
   const appName = branding.appName ?? 'Admin Kit'
-  const hostOwnsPeople = sections.some((section) => section.id === 'people')
-  const addons = (state.status === 'ready' ? state.addons : []).filter(
-    (addon) => !(hostOwnsPeople && addon.id === 'people'),
+  const discovered = state.status === 'ready' ? state.addons : []
+  const addons = discovered.filter(
+    (addon) =>
+      !(
+        (addon.id === 'people' || addon.id === 'banners') &&
+        sections.some((section) => section.id === addon.id)
+      ),
   )
   const ids: (Id | AddonId)[] = [...addons, ...sections].map((entry) => entry.id)
   const wanted = sectionProp ?? picked
@@ -494,6 +501,16 @@ export function AdminPanel<const Id extends string = never>({
             ) : null}
             {addon?.id === 'features' && client.features ? (
               <FeaturesSection key="features" api={client.features} config={addon.config} />
+            ) : null}
+            {addon?.id === 'banners' && client.banners ? (
+              <BannersSection
+                key="banners"
+                api={client.banners}
+                config={addon.config}
+                {...(client.people && discovered.some((entry) => entry.id === 'people')
+                  ? { people: client.people }
+                  : {})}
+              />
             ) : null}
             {addon?.id === 'people' && client.people ? (
               <PeopleSection

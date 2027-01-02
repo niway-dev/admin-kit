@@ -42,7 +42,7 @@ import type {
   SchemaPort,
   StorePort,
 } from '../ports'
-import { executeRoute } from '../router'
+import { executeRoute, NO_STORE } from '../router'
 import { inputOf, rejectingInput, STATUS } from './http'
 
 // --- Structural Convex types ------------------------------------------------
@@ -832,6 +832,8 @@ function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>
     if (!found) return json({ code: 'NOT_FOUND', message: 'Not found' }, 404)
     const { route } = found
     const ctx: Ctx = { ...actionCtx, request }
+    // Error answers carry it too.
+    const cache: Record<string, string> = route.noStore ? { 'cache-control': NO_STORE } : {}
     try {
       const query: Record<string, string> = {}
       // The first value of a repeated parameter wins, as on the Hono transport.
@@ -839,19 +841,19 @@ function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>
       const input = await inputOf(request, route, query)
       const target = input.ok ? route : rejectingInput(route, input.error)
       const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
-      return json(output ?? null)
+      return json(output ?? null, 200, cache)
     } catch (error) {
       if (error instanceof KitError) {
         const retryAfter = error.details?.retryAfter
         return json(
           { ...error.details, code: error.code, message: error.message },
           STATUS[error.status],
-          retryAfter ? { 'retry-after': retryAfter } : {},
+          { ...cache, ...(retryAfter ? { 'retry-after': retryAfter } : {}) },
         )
       }
       if (options.onError) options.onError(error, ctx)
       else runtime.logger(ctx).error('admin-kit: route failed', error)
-      return json({ code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' }, 500)
+      return json({ code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' }, 500, cache)
     }
   }
 

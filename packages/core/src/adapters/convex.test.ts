@@ -697,6 +697,17 @@ const addon: AddonDefinition<Ctx> = {
       handler: handled,
     },
     {
+      id: 'private',
+      method: 'GET',
+      path: '/demo/private',
+      auth: 'admin',
+      noStore: true,
+      handler: async ({ request }) => {
+        if (request?.headers.has('x-crash')) throw new Error('boom')
+        return { ok: true }
+      },
+    },
+    {
       id: 'crash',
       method: 'POST',
       path: '/demo/crash',
@@ -793,6 +804,19 @@ describe('createConvexHttpHandler', () => {
     ).toMatchObject({ status: 409, body: { code: 'ENTRY_WRONG_STATUS' } })
   })
 
+  it('marks every answer of a noStore route as private, errors included', async () => {
+    for (const [init, status] of [
+      [{ role: 'admin' }, 200],
+      [{}, 401],
+      [{ role: 'user' }, 403],
+      [{ role: 'admin', headers: { 'x-crash': '1' } }, 500],
+    ] as const) {
+      const response = await call('/api/admin-kit/demo/private', init)
+      expect(response.status).toBe(status)
+      expect(response.headers.get('cache-control'), String(status)).toBe('private, no-store')
+    }
+  })
+
   it('does not leak an unexpected error', async () => {
     expect(await answer(call('/api/admin-kit/demo/crash', { method: 'POST' }))).toEqual({
       status: 500,
@@ -867,6 +891,7 @@ describe('mountConvexHttpRoutes', () => {
     expect(route.mock.calls.map(([spec]) => `${spec.method} ${spec.path}`)).toEqual([
       'GET /api/admin-kit/demo/echo',
       'POST /api/admin-kit/demo/conflict',
+      'GET /api/admin-kit/demo/private',
       'POST /api/admin-kit/demo/crash',
       'POST /api/admin-kit/demo/guarded',
     ])

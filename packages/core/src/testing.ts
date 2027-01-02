@@ -33,6 +33,8 @@ function matches(row: Row, filter: Filter): boolean {
     case 'lt':
       // Like SQL, a missing value is below nothing.
       return value != null && (value as number) < (filter.value as number)
+    case 'gt':
+      return value != null && (value as number) > (filter.value as number)
     default:
       throw new Error(`the memory host does not support the ${filter.operator} operator`)
   }

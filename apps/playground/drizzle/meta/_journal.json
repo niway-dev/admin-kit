@@ -57,6 +57,13 @@
       "when": 1798853435063,
       "tag": "0007_tags_and_segments",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798854952115,
+      "tag": "0008_banners",
+      "breakpoints": true
     }
   ]
 }

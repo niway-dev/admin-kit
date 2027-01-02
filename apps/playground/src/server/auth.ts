@@ -4,6 +4,7 @@ import {
   type IdentityPort,
   type Permissions,
 } from 'niway-admin-kit'
+import { banners } from 'niway-admin-kit/banners'
 import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters/better-auth'
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
@@ -196,8 +197,14 @@ export const peoplePlugin = (
 }
 
 /**
+ * Banners as a host configures them: the default. Because People runs with
+ * `tags: true`, a banner can also target a saved segment.
+ */
+export const bannersPlugin = (identity?: Identity) => banners({ ...access, identity })
+
+/**
  * Better Auth with email/password, the admin plugin, the waitlist, early
- * access, feature flags and people, backed by Drizzle + SQLite. `hasEarlyAccess` and
+ * access, feature flags, people and banners, backed by Drizzle + SQLite. `hasEarlyAccess` and
  * `isFeatureEnabled` are the kit's server flags, kept next to the auth instance
  * they belong to.
  */
@@ -216,6 +223,7 @@ export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions)
       earlyAccessInstance,
       featuresInstance,
       peoplePlugin(baseURL, console.info, identity),
+      bannersPlugin(identity),
     ],
   })
   return Object.assign(auth, {

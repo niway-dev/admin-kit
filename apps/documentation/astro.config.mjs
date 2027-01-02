@@ -62,6 +62,7 @@ export default defineConfig({
             { slug: 'waitlist' },
             { slug: 'early-access' },
             { slug: 'features' },
+            { slug: 'banners' },
             { slug: 'access-policies' },
             { slug: 'action-permissions' },
           ],
