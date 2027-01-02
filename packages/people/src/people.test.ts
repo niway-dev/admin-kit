@@ -1,5 +1,5 @@
 import { organization } from 'better-auth/plugins'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthUserDirectory, people } from './adapters/better-auth'
 import { createHarness } from './test-harness'
 
@@ -244,5 +244,249 @@ describe('people() on Better Auth', () => {
       email: 'ada@example.com',
       meta: { plan: 'pro' },
     })
+  })
+})
+
+describe('timed blocks on Better Auth', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const DAY = 86_400_000
+  const NOW = new Date('2027-03-01T15:00:00.000Z')
+  const freeze = (at: Date = NOW) => vi.useFakeTimers({ toFake: ['Date'], now: at })
+
+  async function blockSetup(options?: Parameters<typeof people>[0], authOptions = {}) {
+    const harness = await setup(options, authOptions)
+    const ada = harness.idOf('ada@example.com')
+    return {
+      ...harness,
+      ada,
+      setStatus: (body: Record<string, unknown>) =>
+        harness.call('/people/set-status', { userId: ada, ...body }),
+      signIn: () =>
+        harness.post('/sign-in/email', {
+          email: 'ada@example.com',
+          password: harness.PASSWORD,
+        }),
+      row: () =>
+        harness.sqlite
+          .prepare('SELECT banned, banReason, banExpires FROM user WHERE id = ?')
+          .get(ada) as {
+          banned: number | null
+          banReason: string | null
+          banExpires: string | null
+        },
+      sessions: () =>
+        (
+          harness.sqlite.prepare('SELECT COUNT(*) AS n FROM session WHERE userId = ?').get(ada) as {
+            n: number
+          }
+        ).n,
+      listed: async () => (await harness.call('/people/list?search=ada')).body.users[0],
+    }
+  }
+
+  it('blocks for a day, refuses sign-in, and lets the person back after it ends', async () => {
+    freeze()
+    const onStatusChange = vi.fn()
+    const { call, config, setStatus, signIn, row, sessions, listed } = await blockSetup({
+      hooks: { onStatusChange },
+    }).then((h) => ({ ...h, config: () => h.call('/people/config') }))
+    const end = new Date(NOW.getTime() + DAY)
+    expect((await config()).body).toMatchObject({ canSetStatus: true, canSetBlockExpiry: true })
+    expect(sessions()).toBe(1)
+
+    const blocked = await setStatus({
+      status: 'blocked',
+      reason: '  chargeback  ',
+      expiresAt: end.toISOString(),
+    })
+
+    expect(blocked.status).toBe(200)
+    expect(sessions()).toBe(0)
+    expect((await signIn()).status).toBe(403)
+    expect(await listed()).toMatchObject({
+      status: 'blocked',
+      banReason: 'chargeback',
+      banExpiresAt: end.toISOString(),
+    })
+    expect(emails(await call('/people/list?status=blocked'))).toEqual(['ada@example.com'])
+    expect((await config()).body.counts).toMatchObject({ activeUsers: 2, blockedUsers: 1 })
+    expect(onStatusChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: 'chargeback', expiresAt: end }),
+      expect.anything(),
+    )
+
+    // One millisecond before the end the block holds; at the end it is over.
+    vi.setSystemTime(end.getTime() - 1)
+    expect((await listed()).status).toBe('blocked')
+    vi.setSystemTime(end)
+    const over = await listed()
+    expect(over.status).toBe('active')
+    expect(over).not.toHaveProperty('banReason')
+    expect(over).not.toHaveProperty('banExpiresAt')
+    expect(emails(await call('/people/list?status=blocked'))).toEqual([])
+    expect(emails(await call('/people/list?status=active'))).toContain('ada@example.com')
+    expect((await config()).body.counts).toMatchObject({ activeUsers: 3, blockedUsers: 0 })
+
+    vi.setSystemTime(end.getTime() + 1000)
+    expect((await signIn()).status).toBe(200)
+    expect(row()).toEqual({ banned: 0, banReason: null, banExpires: null })
+  })
+
+  it('reads the end in any offset as the same instant', async () => {
+    freeze()
+    const { setStatus, listed } = await blockSetup()
+    await setStatus({ status: 'blocked', expiresAt: '2027-03-02T10:00:00-05:00' })
+    expect((await listed()).banExpiresAt).toBe('2027-03-02T15:00:00.000Z')
+  })
+
+  it('clears the reason and the end date when unblocked early', async () => {
+    freeze()
+    const { setStatus, signIn, row } = await blockSetup()
+    await setStatus({
+      status: 'blocked',
+      reason: 'spam',
+      expiresAt: new Date(NOW.getTime() + DAY).toISOString(),
+    })
+    expect(row()).toMatchObject({ banned: 1, banReason: 'spam' })
+
+    await setStatus({ status: 'active' })
+
+    expect(row()).toEqual({ banned: 0, banReason: null, banExpires: null })
+    expect((await signIn()).status).toBe(200)
+  })
+
+  it('keeps a block without an end date for good', async () => {
+    freeze()
+    const { setStatus, signIn, row, call, post, PASSWORD } = await blockSetup()
+    await setStatus({ status: 'blocked', reason: '   ' })
+    vi.setSystemTime(NOW.getTime() + 3650 * DAY)
+    // The admin's own session is long gone by then.
+    const admin = await post('/sign-in/email', { email: 'boss@example.com', password: PASSWORD })
+    const cookie = admin.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
+    const list = await call('/people/list?search=ada', undefined, new Headers({ cookie }))
+    expect(list.body.users[0]).toMatchObject({
+      status: 'blocked',
+      banReason: null,
+      banExpiresAt: null,
+    })
+    expect(row().banExpires).toBeNull()
+    expect((await signIn()).status).toBe(403)
+  })
+
+  it('returns to inactive when a timed block ends', async () => {
+    freeze()
+    const { setStatus, listed } = await blockSetup(
+      { directory: betterAuthUserDirectory({ inactive: { field: 'deactivated' } }) },
+      {
+        user: {
+          additionalFields: {
+            deactivated: { type: 'boolean', defaultValue: false, input: false },
+          },
+        },
+      },
+    )
+    await setStatus({ status: 'inactive' })
+    await setStatus({ status: 'blocked', expiresAt: new Date(NOW.getTime() + DAY).toISOString() })
+    expect((await listed()).status).toBe('blocked')
+    vi.setSystemTime(NOW.getTime() + DAY)
+    expect((await listed()).status).toBe('inactive')
+  })
+
+  it.each([
+    ['a past end', { status: 'blocked', expiresAt: '2027-03-01T14:59:59Z' }, 'EXPIRY_IN_PAST'],
+    ['the present as end', { status: 'blocked', expiresAt: NOW.toISOString() }, 'EXPIRY_IN_PAST'],
+    [
+      'an end on activation',
+      { status: 'active', expiresAt: '2028-01-01T00:00:00Z' },
+      'EXPIRY_NOT_ALLOWED',
+    ],
+    [
+      'an end without a zone',
+      { status: 'blocked', expiresAt: '2028-01-01T00:00:00' },
+      'VALIDATION_ERROR',
+    ],
+    [
+      'a reason over 500 characters',
+      { status: 'blocked', reason: 'x'.repeat(501) },
+      'VALIDATION_ERROR',
+    ],
+  ])('refuses %s and changes nothing', async (_name, body, code) => {
+    freeze()
+    const { setStatus, row, sessions } = await blockSetup()
+    const result = await setStatus(body)
+    expect(result).toMatchObject({ status: 400, body: { code } })
+    expect(row().banned).toBeFalsy()
+    expect(sessions()).toBe(1)
+  })
+
+  it('does not let an admin block themselves for a while', async () => {
+    freeze()
+    const { call, idOf } = await blockSetup()
+    const result = await call('/people/set-status', {
+      userId: idOf('boss@example.com'),
+      status: 'blocked',
+      expiresAt: new Date(NOW.getTime() + DAY).toISOString(),
+    })
+    expect(result.body.code).toBe('CANNOT_BLOCK_SELF')
+  })
+
+  it('reports sessions it could not end, keeps the block, and ends them on a retry', async () => {
+    const { auth, setStatus, row, sessions } = await blockSetup()
+    const { internalAdapter } = await auth.$context
+    const spy = vi
+      .spyOn(internalAdapter, 'deleteUserSessions')
+      .mockRejectedValueOnce(new Error('session store down'))
+
+    const failed = await setStatus({ status: 'blocked' })
+
+    expect(failed).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+    expect(row().banned).toBe(1)
+    expect(sessions()).toBe(1)
+    expect((await setStatus({ status: 'blocked' })).status).toBe(200)
+    expect(sessions()).toBe(0)
+    spy.mockRestore()
+  })
+
+  it('offers no end date without the admin plugin, which is what would lift it', async () => {
+    const plugin = people({
+      isAdmin: () => true,
+      directory: betterAuthUserDirectory({ allowStatusUpdate: true }),
+    })
+    const { auth, signUp, ORIGIN } = await createHarness(plugin, {
+      withoutAdmin: true,
+      user: { additionalFields: { banned: { type: 'boolean', required: false, input: false } } },
+    })
+    const cookie = (await signUp('boss@example.com'))
+      .getSetCookie()
+      .map((c: string) => c.split(';')[0])
+      .join('; ')
+    const call = async (path: string, body?: unknown) => {
+      const response = await auth.handler(
+        new Request(`${ORIGIN}/api/auth${path}`, {
+          method: body ? 'POST' : 'GET',
+          headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        }),
+      )
+      return (await response.json()) as any
+    }
+
+    expect(await call('/people/config')).toMatchObject({
+      canSetStatus: true,
+      canSetBlockExpiry: false,
+    })
+    expect(
+      await call('/people/set-status', {
+        userId: 'x',
+        status: 'blocked',
+        expiresAt: '2099-01-01T00:00:00Z',
+      }),
+    ).toMatchObject({ code: 'TIMED_BLOCK_UNAVAILABLE' })
   })
 })

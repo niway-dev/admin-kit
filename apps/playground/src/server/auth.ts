@@ -173,6 +173,10 @@ export const peoplePlugin = (
     hooks: {
       onInvite: ({ invitation }) => log(`people: send invite to ${invitation.email}`),
       onRevoke: ({ invitation }) => log(`people: invitation of ${invitation.email} revoked`),
+      onStatusChange: ({ userId, status, expiresAt }) =>
+        log(
+          `people: ${userId} is ${status}${expiresAt ? ` until ${expiresAt.toISOString()}` : ''}`,
+        ),
     },
   })
 

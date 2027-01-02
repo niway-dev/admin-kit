@@ -31,10 +31,12 @@ type Wire<T> = { [K in keyof T]: T[K] extends Date | null ? string | Date | null
 /** One person as the panel receives them: dates arrive as ISO strings. */
 export type ListedPerson<Extra extends Record<string, unknown> = Record<string, unknown>> = Omit<
   DirectoryUser,
-  'createdAt' | 'lastActiveAt'
+  'createdAt' | 'lastActiveAt' | 'banExpiresAt'
 > & {
   createdAt: string | Date
   lastActiveAt?: string | Date | null
+  /** When a timed block ends. */
+  banExpiresAt?: string | Date | null
   /** What the host's `enrich` returned. */
   meta: Extra | null
 }
@@ -50,6 +52,8 @@ export type PeopleConfig = {
   invitationMode: InvitationMode
   signUpUrl: string | null
   canSetStatus: boolean
+  /** Whether a block may be given an end date. Missing on an older server. */
+  canSetBlockExpiry?: boolean
   actions: ActionDescriptor[]
   maxBatchSize: number
   counts: PeopleCounts
@@ -81,7 +85,13 @@ export function createPeopleClient(http: HttpClient) {
   return {
     config: () => http.get<PeopleConfig>('/people/config'),
     list: (query: PeopleListQuery = {}) => http.get<PeopleList>('/people/list', query),
-    setStatus: (body: { userId: string; status: UserStatus; reason?: string }) =>
+    setStatus: (body: {
+      userId: string
+      status: UserStatus
+      reason?: string
+      /** An ISO instant, only with `blocked` and `canSetBlockExpiry`. */
+      expiresAt?: string
+    }) =>
       http.post<{ userId: string; status: UserStatus; hookError?: string }>(
         '/people/set-status',
         body,

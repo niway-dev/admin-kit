@@ -48,6 +48,7 @@ type UserRow = {
   name?: string | null
   image?: string | null
   banned?: boolean | number | null
+  banReason?: string | null
   banExpires?: Date | string | number | null
   createdAt: Date | string | number
 } & Record<string, unknown>
@@ -107,14 +108,24 @@ export function betterAuthUserDirectory(
     }
   }
 
-  const toUser = (row: UserRow): DirectoryUser => ({
-    id: String(row.id),
-    email: row.email,
-    name: row.name ?? null,
-    avatarUrl: row.image ?? null,
-    status: isBlocked(row) ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
-    createdAt: new Date(row.createdAt),
-  })
+  const toUser = (row: UserRow): DirectoryUser => {
+    const blocked = isBlocked(row)
+    return {
+      id: String(row.id),
+      email: row.email,
+      name: row.name ?? null,
+      avatarUrl: row.image ?? null,
+      status: blocked ? 'blocked' : inactive && row[inactive.field] ? 'inactive' : 'active',
+      createdAt: new Date(row.createdAt),
+      // An expired ban stays in the row until the next sign-in; its reason and date are stale.
+      ...(blocked
+        ? {
+            banReason: row.banReason ?? null,
+            banExpiresAt: row.banExpires ? new Date(row.banExpires) : null,
+          }
+        : {}),
+    }
+  }
 
   /** The filters of one status, or null when no row can have it. */
   async function statusWhere(ctx: BetterAuthCtx, status: UserStatus): Promise<Where[] | null> {
@@ -203,7 +214,7 @@ export function betterAuthUserDirectory(
   }
 
   if (options.allowStatusUpdate !== false) {
-    directory.setUserStatus = async (ctx, { userId, status, reason }) => {
+    directory.setUserStatus = async (ctx, { userId, status, reason, expiresAt }) => {
       if (!writable(ctx.options)) {
         throw new KitError(
           'BAD_REQUEST',
@@ -219,15 +230,24 @@ export function betterAuthUserDirectory(
           `The user table cannot mark an account as ${status}`,
         )
       }
+      // The admin plugin is what lifts an expired ban; without it the ban would never end.
+      if (expiresAt && !hasAdminPlugin(ctx.options)) {
+        throw new KitError(
+          'BAD_REQUEST',
+          'TIMED_BLOCK_UNAVAILABLE',
+          'A block with an end date needs the admin plugin',
+        )
+      }
       const update: Record<string, unknown> = {
         ...(blockable
           ? {
               banned: status === 'blocked',
               banReason: status === 'blocked' ? (reason ?? null) : null,
-              banExpires: null,
+              banExpires: status === 'blocked' ? (expiresAt ?? null) : null,
             }
           : {}),
-        ...(inactive ? { [inactive.field]: status === 'inactive' } : {}),
+        // A timed block keeps the inactive mark, which shows again when the block ends.
+        ...(inactive && !expiresAt ? { [inactive.field]: status === 'inactive' } : {}),
       }
       const changed = await ctx.adapter.updateMany({
         model: 'user',
@@ -237,7 +257,17 @@ export function betterAuthUserDirectory(
       if (changed === 0) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'User not found')
       // Better Auth checks the ban when a session is created, so end the live ones.
       if (status === 'blocked') {
-        await ctx.endpoint?.context.internalAdapter.deleteUserSessions(userId)
+        try {
+          await ctx.endpoint?.context.internalAdapter.deleteUserSessions(userId)
+        } catch (error) {
+          ctx.endpoint?.context.logger.error('admin-kit: could not end the sessions', error)
+          // The block stays: it already refuses new sign-ins, and blocking again retries.
+          throw new KitError(
+            'CONFLICT',
+            'SESSIONS_NOT_ENDED',
+            'The account is blocked, but its sessions could not be ended. Block it again to retry.',
+          )
+        }
       }
     }
   }
@@ -335,7 +365,10 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
 
     init(context: AuthContextArg) {
-      if (writable && !writable(context.options)) delete directory.setUserStatus
+      if (writable) {
+        if (!writable(context.options)) delete directory.setUserStatus
+        else if (hasAdminPlugin(context.options)) directory.supportsBlockExpiry = true
+      }
       provideContext(context)
       if (!invitationsEnabled) return
       return {

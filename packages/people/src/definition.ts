@@ -1,5 +1,6 @@
 import {
   type AddonDefinition,
+  type Can,
   type HostAdapter,
   type HostUser,
   type RouteDefinition,
@@ -61,6 +62,8 @@ export function peopleDefinition<
       userId: z.string().min(1),
       status: z.enum(USER_STATUSES),
       reason: z.string().trim().max(500).optional(),
+      /** When the block ends, as an ISO instant with `Z` or an offset. Only with `blocked`. */
+      expiresAt: z.iso.datetime({ offset: true }).optional(),
     }),
     runAction: z.object({
       actionId: z.string().min(1),
@@ -73,6 +76,9 @@ export function peopleDefinition<
   }
 
   const route = <Input, Output>(definition: RouteDefinition<Ctx, Input, Output>) => definition
+
+  const canSetStatus = (can: Can | undefined) =>
+    options.directory.setUserStatus !== undefined && (!can || can('people.status'))
 
   const routes = {
     peopleConfig: route({
@@ -87,8 +93,8 @@ export function peopleDefinition<
         invitationsEnabled: invitationOptions.enabled,
         invitationMode: invitationOptions.mode,
         signUpUrl: invitationOptions.signUpUrl,
-        canSetStatus:
-          options.directory.setUserStatus !== undefined && (!can || can('people.status')),
+        canSetStatus: canSetStatus(can),
+        canSetBlockExpiry: canSetStatus(can) && options.directory.supportsBlockExpiry === true,
         actions: describeActions(permittedActions('people', actions, can)),
         maxBatchSize,
         counts: await service.counts(ctx),
@@ -103,12 +109,16 @@ export function peopleDefinition<
       auth: 'admin',
       operation: 'people.read',
       input: schemas.list,
-      handler: ({ ctx, input }) =>
-        service.list(ctx, {
+      handler: async ({ ctx, input, can }) => {
+        const page = await service.list(ctx, {
           ...input,
           search: input.search || undefined,
           limit: input.limit ?? 25,
-        }),
+        })
+        // A block reason is a moderator's note: only whoever may block reads it.
+        if (!can || can('people.status')) return page
+        return { ...page, users: page.users.map(withoutReason) }
+      },
     }),
 
     peopleSetStatus: route({
@@ -182,6 +192,12 @@ export function peopleDefinition<
     schemas,
     service,
   }
+}
+
+function withoutReason<User extends { banReason?: string | null }>(user: User): User {
+  const copy = { ...user }
+  delete copy.banReason
+  return copy
 }
 
 /** On `admin` routes `executeRoute` has already resolved the caller. */

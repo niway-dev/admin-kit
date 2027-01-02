@@ -50,10 +50,40 @@ Then:
 | List and search   | Newest first, searched by name or email                                            |
 | Status            | `active` or `blocked`, with counts and a filter. An expired ban counts as active   |
 | Block             | Needs the Better Auth `admin` plugin. Sets the ban and ends the account's sessions |
-| Activate          | Lifts the block                                                                    |
+| Activate          | Lifts the block and clears its reason and end date                                 |
 | Inactive accounts | Only with a column of yours: `betterAuthUserDirectory({ inactive: { field } })`    |
 
 An admin cannot block their own account.
+
+## Block for a while
+
+Blocking asks for an optional reason (up to 500 characters) and for how long: until you unblock
+them, 1 hour, 24 hours, 7 days, or a date and time in your own time zone. Before you confirm, the
+dialog shows when the block ends and says that every current session of the person ends now.
+
+- The block stops applying at that instant. No job runs: the next sign-in works, and Better Auth
+  clears the ban then.
+- The account's drawer shows when the block ends and why. Only a caller who may change a status
+  (`people.status` with [action permissions](/action-permissions/)) receives the reason.
+- End dates need the Better Auth `admin` plugin. With `allowStatusUpdate: true` alone, a block
+  lasts until someone lifts it.
+- If the sessions could not be ended, the block stays and the panel says so. Block again to retry.
+
+From your own code, send an ISO instant with a time zone to the typed client:
+
+```ts
+import { createAdminKitClient } from 'niway-admin-kit/client'
+
+await createAdminKitClient().people!.setStatus({
+  userId,
+  status: 'blocked',
+  reason: 'Chargeback',
+  expiresAt: '2027-03-02T15:00:00Z',
+})
+```
+
+A past instant, or an end on any status but `blocked`, is refused. The `onStatusChange` hook
+receives `expiresAt` as a date, or `null`.
 
 You can also put your own data beside each account, such as a plan or usage. `enrich` is called once
 per page with its users, and `actions` adds your own buttons on a person:
@@ -160,3 +190,8 @@ enforces the `banned` column.
 
 `niway-admin-kit/people/definition` (experimental) is the same add-on over your own
 `UserDirectoryPort`. [Providers](/providers/) shows how a host mounts a definition.
+
+A directory gets no end date until it declares `supportsBlockExpiry: true`. Declare it only if
+`setUserStatus` honors `expiresAt`, ends the account's sessions, and `listUsers` stops reporting
+the account as `blocked` after that instant. Return `banReason` and `banExpiresAt` on a blocked
+account to show them in the panel.
