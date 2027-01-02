@@ -168,7 +168,8 @@ by user id, never by email alone.
 - A deleted person's address can be invited and can sign up again.
 - An attempt that dies without writing its failure shows as running for up to two minutes.
 - The incomplete list holds the 50 newest.
-- The Convex component package has no `peopleDeletion` table, so `accountDeletion` does not run on it.
+- On the Convex component `accountDeletion` needs 1.6.0 or later, which added `peopleDeletion`.
+- `people.api.purgeUser` removes People's rows only. Other add-ons' rows and the account are the host's.
 - Concurrency is tested against SQLite only.
 
 ## Verification

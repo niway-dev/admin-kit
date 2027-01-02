@@ -58,7 +58,8 @@ role allows reading notes see them. Experimental.
 
 ## Gotchas
 
-- Deleting an account in the host deletes the notes about it (the foreign key cascades).
+- Deleting an account in the host deletes the notes about it (the foreign key cascades). Convex has no
+  foreign keys: there the host calls `people.api.purgeUser`.
 - Without a `permissions` map every admin may read, write and moderate notes. A map with `'*'`
   grants all three.
 - Rolling back: remove `notes: true`, then drop `peopleNote`. The notes are lost with the table.

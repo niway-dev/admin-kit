@@ -733,6 +733,29 @@ describe('peopleDefinition sessions', () => {
   })
 })
 
+describe('purgeUser', () => {
+  it('removes the tags and notes of one account, without the privacy options', async () => {
+    const { call, definition } = setup({
+      tags: true,
+      notes: true,
+      directory: fakeDirectory(undefined, {
+        findUsersByIds: async (_ctx, ids) => ids.map((id) => account(id)),
+      }),
+    })
+    const tag = await call('peopleCreateTag', { name: 'Beta' })
+    await call('peopleAssignTags', { tagIds: [tag.id], userIds: ['ada', 'bob'] })
+    await call('peopleCreateNote', { userId: 'ada', body: 'About Ada' })
+    await call('peopleCreateNote', { userId: 'bob', body: 'About Bob' })
+
+    await definition.api.purgeUser(memoryCtx(), { userId: 'ada' })
+
+    await expect(call('peopleNotes', { userId: 'ada' })).resolves.toMatchObject({ total: 0 })
+    await expect(call('peopleNotes', { userId: 'bob' })).resolves.toMatchObject({ total: 1 })
+    const tagged = await call('peopleList', { tags: tag.id })
+    expect(tagged.users.map((user: DirectoryUser) => user.id)).toEqual(['bob'])
+  })
+})
+
 describe('invite codes on a host of its own', () => {
   const ids = (definition: ReturnType<typeof setup>['definition']) =>
     definition.routes.map((route) => route.id).filter((id) => id.includes('InviteCode'))

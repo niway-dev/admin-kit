@@ -205,6 +205,8 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
+  /** Only then do invitations have the `acceptedUserId` column. */
+  const linksAccounts = Boolean(options.accountExport) || options.accountDeletion !== undefined
   // Set by `wire`. Until then which add-ons hold data is unknown, so nothing is deleted.
   let siblings: ReadonlyMap<DataModule, UserDataProvider<Ctx>> | null = null
 
@@ -489,7 +491,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     const own = [{ field: 'userId', value: userId }]
     if (tagsEnabled) await deleteUserRows(host.store(ctx, USER_TAG_MODEL), own)
     if (notesEnabled) await deleteUserRows(host.store(ctx, NOTE_MODEL), own)
-    if (invitationsEnabled) {
+    if (invitationsEnabled && linksAccounts) {
       await deleteUserRows(host.store(ctx, INVITATION_MODEL), [
         { field: 'acceptedUserId', value: userId },
       ])
@@ -744,6 +746,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     wire(found: ReadonlyMap<DataModule, UserDataProvider<Ctx>>) {
       siblings = found
     },
+    purgePeople,
     overview,
     prepareExport,
     download,

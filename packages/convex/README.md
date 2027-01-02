@@ -2,10 +2,10 @@
 
 [niway-admin-kit](https://www.npmjs.com/package/niway-admin-kit) as a
 [Convex component](https://docs.convex.dev/components), installed as `adminKit`:
-the tables for Waitlist, Early Access, Feature Flags and People live in their own
-namespace, outside your app's schema. The routes, your hooks, your auth and the
-admin check stay in your app, and the panel is `<AdminPanel />` from
-`niway-admin-kit`. Experimental.
+the tables for Waitlist, Early Access, Feature Flags and People (with tags, notes,
+invite codes and account deletion) live in their own namespace, outside your
+app's schema. The routes, your hooks, your auth and the admin check stay in your
+app, and the panel is `<AdminPanel />` from `niway-admin-kit`. Experimental.
 
 Full guide: https://admin-kit.niway.dev/convex/
 
@@ -107,6 +107,13 @@ Fields you declare with `additionalFields` on the waitlist or early access are
 stored in one record column, `extra`. The store filters and sorts them like any
 other field, but they have no index. Their names cannot start with `$` or `_`,
 which Convex refuses as record keys.
+
+## People
+
+Every People option works on the component. Invite codes need
+`inviteCodes: { atomic: convexInviteCodeAtomic(store) }`. Convex has no foreign keys,
+so call `people.api.purgeUser(ctx, { userId })` where your app deletes an account.
+[More in the guide](https://admin-kit.niway.dev/convex/#people).
 
 ## Testing
 

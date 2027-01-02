@@ -1,7 +1,7 @@
 ---
 title: Convex component
 description: niway-admin-kit-convex, the kit as a Convex component - isolated tables and two store functions, with all domain logic left in niway-admin-kit.
-lastVerified: 2027-01-01
+lastVerified: 2027-01-02
 status: active
 paths:
   - packages/convex
@@ -41,7 +41,15 @@ People in a namespace of their own, outside its schema. It mounts the routes in 
 - **No domain logic in `packages/convex`:** services, routes, hooks and UI stay in
   `niway-admin-kit`.
 - **One version:** `niway-admin-kit-convex` depends on the `niway-admin-kit` released with it.
-- **The schema is fixed at publish time:** all four add-ons' tables, with their default names.
+- **The schema is fixed at publish time:** all four add-ons' tables, with their default names,
+  including the optional ones of People: tags, segments, notes, invite codes and deletions.
+  `component/models.ts` asks for every option, so a new People option must be added there or it
+  fails on Convex. Columns added to a published table must be optional.
+- **Invite codes need `convexInviteCodeAtomic(store)`**, passed as `inviteCodes.atomic`. It is one
+  `updateWhere`, which is one mutation, so Convex's serializable transactions hold the cap.
+- **No foreign keys, so no cascade.** A host that deletes an account outside the panel calls
+  `people.api.purgeUser(ctx, { userId })`. The panel's own deletion already purges.
+- **Not in the component:** banners, feedback and the waitlist's referrals.
 
 ## Decisions
 
@@ -57,6 +65,10 @@ People in a namespace of their own, outside its schema. It mounts the routes in 
 - **Host fields go in an `extra` record, not in generated columns.** A component's schema cannot be
   built from the host's configuration. _Rejected:_ no `additionalFields` on Convex; a forked
   component per host. _Reopen when:_ a host needs an index or uniqueness on one of them.
+- **Every optional People table ships, empty until its option is on.** A host cannot add a table to
+  a component, so a missing one cannot be worked around. _Rejected:_ only the default tables, which
+  blocked notes, tags, invite codes and deletion on Convex up to 1.5.0. _Reopen when:_ Convex lets a
+  host extend a component's schema.
 - **The CLI edits `convex.config.ts` only and prints the rest.** Registration has one known shape;
   identity and HTTP routing are the app's own. _Rejected:_ writing `http.ts`, which hosts already
   fill with their routes. _Reopen when:_ the printed wiring proves error-prone.
@@ -65,6 +77,7 @@ People in a namespace of their own, outside its schema. It mounts the routes in 
 
 - Convex filters, sorts and counts here in memory over what an index selects, so per-function read
   limits bound table size. `memoryRateLimit` does not hold across isolates.
+- Filtering by tag reads the whole `peopleUserTag` table: an `in` filter uses no index here.
 - `extra` fields have no index, and their names cannot start with `$` or `_`.
 - An HTTP action reads the caller from `Authorization: Bearer`, not from the app's cookies: the
   panel's client has to send the Convex token.
@@ -72,4 +85,6 @@ People in a namespace of their own, outside its schema. It mounts the routes in 
   backend passed before PR #111; no hosted cloud deployment has been checked.
 - `_generated/` is committed. After changing the component run `bun run build:codegen` in
   `packages/convex` (it worked with the root `esbuild` override, 0.28.2).
+- `packages/convex/src/people.test.ts` runs every People option over HTTP on the component with
+  `convex-test`, which runs mutations one at a time: it checks the version guard, not a real race.
 - `src/test.ts` lists the component's modules by hand: a new module with functions goes there.

@@ -713,6 +713,12 @@ export function peopleDefinition<
     triggers: { userSignedUp: service.userSignedUp },
     api: {
       isInvited: service.isInvited,
+      /**
+       * Removes what People keeps about an account: its tags, the notes about it and,
+       * with `accountExport` or `accountDeletion`, the invitation it accepted. For a
+       * host that deletes accounts itself on a store without foreign keys (Convex).
+       */
+      purgeUser: (ctx: Ctx, { userId }: { userId: string }) => privacy.purgePeople(ctx, userId),
       // Absent without tags, so whoever asks through `wire` finds no provider.
       ...(tagsEnabled
         ? { isInSegment: audiences.isInSegment, getSegment: audiences.getSegment }
