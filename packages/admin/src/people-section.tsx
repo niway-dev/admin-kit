@@ -290,7 +290,11 @@ export function PeopleSection({
         status: request.status,
         ...block,
       })
-      if (result.error) throw new Error(result.error.message)
+      if (result.error) {
+        // A failed change can still be stored (SESSIONS_NOT_ENDED): show what the server has.
+        refresh()
+        throw new Error(result.error.message)
+      }
       toast({
         tone: 'success',
         title: t('people.toast.status', { name, status: statusLabel(request.status) }),

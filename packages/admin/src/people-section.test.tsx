@@ -147,6 +147,8 @@ describe('People section', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
     await userEvent.click(screen.getByRole('button', { name: 'Block' }))
     expect(await screen.findByText('You cannot block your own account')).toBeDefined()
+    // The change may be stored all the same, so the list is read again.
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
   })
 
   it('offers no status change when the directory has none', async () => {
