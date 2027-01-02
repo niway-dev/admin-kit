@@ -16,6 +16,7 @@
     "../waitlist/src/**/*",
     "../early-access/src/**/*",
     "../features/src/**/*",
+    "../feedback/src/**/*",
     "../people/src/**/*",
     "../banners/src/**/*",
     "../ui/src/**/*",

@@ -21,6 +21,8 @@ export default defineConfig({
     'src/people-definition.ts',
     'src/banners.ts',
     'src/banners-definition.ts',
+    'src/feedback.ts',
+    'src/feedback-definition.ts',
     'src/client.ts',
     'src/adapters-better-auth.ts',
     'src/adapters-cloudflare-access.ts',

@@ -2,5 +2,5 @@ export { AdminPanel, type AdminPanelProps, type AdminSection, type Branding } fr
 export type { PeopleRenderers, PeopleRenderHelpers } from './people-section'
 export type { AddonId } from './use-addons'
 export { createAdminKitClient } from './client'
-export type { AdminKitClient, EarlyAccessApi, FeaturesApi, PeopleApi } from './client'
+export type { AdminKitClient, EarlyAccessApi, FeaturesApi, FeedbackApi, PeopleApi } from './client'
 export type { ListedPerson } from '@admin-kit/people/client'

@@ -293,3 +293,51 @@ export const bannerDismissal = sqliteTable(
     index('bannerDismissal_userId_idx').on(table.userId),
   ],
 )
+
+// The kit's feedback models, as `auth generate` writes them for this host. The
+// vote rows are the count; `voteKey` is the unique item/person pair.
+export const feedbackItem = sqliteTable(
+  'feedbackItem',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    category: text('category'),
+    status: text('status').notNull().default('open'),
+    published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    publicTitle: text('public_title'),
+    publicBody: text('public_body'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('feedbackItem_userId_idx').on(table.userId),
+    index('feedbackItem_category_idx').on(table.category),
+    index('feedbackItem_status_idx').on(table.status),
+    index('feedbackItem_published_idx').on(table.published),
+    index('feedbackItem_publishedAt_idx').on(table.publishedAt),
+  ],
+)
+
+export const feedbackVote = sqliteTable(
+  'feedbackVote',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => feedbackItem.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    voteKey: text('vote_key').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('feedbackVote_itemId_idx').on(table.itemId),
+    index('feedbackVote_userId_idx').on(table.userId),
+  ],
+)

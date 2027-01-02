@@ -9,6 +9,7 @@ import { betterAuthIdentity, type BetterAuthCtx } from 'niway-admin-kit/adapters
 import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
 import { features } from 'niway-admin-kit/features'
+import { feedback } from 'niway-admin-kit/feedback'
 import { people, type HostActivityEvent } from 'niway-admin-kit/people'
 import { waitlist } from 'niway-admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
@@ -217,8 +218,15 @@ export const peoplePlugin = (
 export const bannersPlugin = (identity?: Identity) => banners({ ...access, identity })
 
 /**
+ * The feedback inbox as a host configures it: ideas from signed-in people,
+ * private until an admin publishes their public wording, and two categories.
+ */
+export const feedbackPlugin = (identity?: Identity) =>
+  feedback({ ...access, identity, categories: ['Data', 'Editor'] })
+
+/**
  * Better Auth with email/password, the admin plugin, the waitlist, early
- * access, feature flags, people and banners, backed by Drizzle + SQLite. `hasEarlyAccess` and
+ * access, feature flags, people, banners and feedback, backed by Drizzle + SQLite. `hasEarlyAccess` and
  * `isFeatureEnabled` are the kit's server flags, kept next to the auth instance
  * they belong to.
  */
@@ -238,6 +246,7 @@ export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions)
       featuresInstance,
       peoplePlugin(baseURL, console.info, identity),
       bannersPlugin(identity),
+      feedbackPlugin(identity),
     ],
   })
   return Object.assign(auth, {

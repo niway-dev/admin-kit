@@ -1,6 +1,7 @@
 export * from '@admin-kit/core/client'
 export * from '@admin-kit/early-access/client'
 export * from '@admin-kit/features/client'
+export * from '@admin-kit/feedback/client'
 export * from '@admin-kit/people/client'
 export * from '@admin-kit/banners/client'
 export * from '@admin-kit/waitlist/client'

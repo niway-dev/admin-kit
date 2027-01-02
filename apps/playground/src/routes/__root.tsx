@@ -61,6 +61,7 @@ function Shell() {
         <Link to="/waitlist">Waitlist</Link>
         <Link to="/early-access">Early access</Link>
         <Link to="/labs">Labs</Link>
+        <Link to="/feedback">Feedback</Link>
         <Link to="/admin">Admin</Link>
         {session ? null : (
           <>

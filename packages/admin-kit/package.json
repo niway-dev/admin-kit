@@ -64,6 +64,14 @@
       "types": "./dist/banners-definition.d.ts",
       "default": "./dist/banners-definition.js"
     },
+    "./feedback": {
+      "types": "./dist/feedback.d.ts",
+      "default": "./dist/feedback.js"
+    },
+    "./feedback/definition": {
+      "types": "./dist/feedback-definition.d.ts",
+      "default": "./dist/feedback-definition.js"
+    },
     "./client": {
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
@@ -137,6 +145,7 @@
     "@admin-kit/core": "workspace:*",
     "@admin-kit/early-access": "workspace:*",
     "@admin-kit/features": "workspace:*",
+    "@admin-kit/feedback": "workspace:*",
     "@admin-kit/people": "workspace:*",
     "@admin-kit/ui": "workspace:*",
     "@admin-kit/waitlist": "workspace:*",

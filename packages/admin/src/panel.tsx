@@ -38,6 +38,7 @@ import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } fro
 import { BannersSection } from './banners-section'
 import { EarlyAccessSection } from './early-access-section'
 import { FeaturesSection } from './features-section'
+import { FeedbackSection } from './feedback-section'
 import { PeopleSection, type PeopleRenderers } from './people-section'
 import { useAddons, type AddonId } from './use-addons'
 import { WaitlistSection } from './waitlist-section'
@@ -55,7 +56,8 @@ export type Branding = {
 export type AdminSection<Id extends string = string> = {
   /**
    * Unique. `waitlist`, `earlyAccess`, `features` and anything starting `kit-` are reserved.
-   * `people` is yours if you use it: the panel then leaves out its own People section.
+   * `people`, `banners` and `feedback` are yours if you use them: the panel then leaves out
+   * its own section of that name.
    */
   id: Id
   title: string
@@ -110,6 +112,7 @@ const SECTION_ICON: Record<AddonId, IconName> = {
   features: 'sparkles',
   people: 'users',
   banners: 'megaphone',
+  feedback: 'inbox',
 }
 
 const SECTION_TITLE = {
@@ -118,6 +121,7 @@ const SECTION_TITLE = {
   features: 'features.title',
   people: 'people.title',
   banners: 'banners.title',
+  feedback: 'feedback.title',
 } as const satisfies Record<AddonId, string>
 
 /** Below this width the sidebar becomes a top bar (see `PanelSidebar`). */
@@ -148,10 +152,11 @@ const SNIPPET = `betterAuth({
 })`
 
 /**
- * Add-on ids a host section may not take. `people` and `banners` are not among
+ * Add-on ids a host section may not take. The ones in `HOST_MAY_OWN` are not among
  * them: hosts had sections of those ids before the add-ons existed, so theirs win.
  */
 const RESERVED_IDS: readonly string[] = ['waitlist', 'earlyAccess', 'features']
+const HOST_MAY_OWN: readonly string[] = ['people', 'banners', 'feedback']
 
 /** Host ids must not collide with the add-ons' or with the kit's own, nor each other. */
 function checkSectionIds(sections: readonly AdminSection[]) {
@@ -279,13 +284,11 @@ export function AdminPanel<const Id extends string = never>({
   const [pendingCounts, setPendingCounts] = useState<Partial<Record<AddonId, number>>>({})
 
   const appName = branding.appName ?? 'Admin Kit'
-  const discovered = state.status === 'ready' ? state.addons : []
-  const addons = discovered.filter(
-    (addon) =>
-      !(
-        (addon.id === 'people' || addon.id === 'banners') &&
-        sections.some((section) => section.id === addon.id)
-      ),
+  const hostOwned = new Set<string>(
+    sections.map((section) => section.id).filter((id) => HOST_MAY_OWN.includes(id)),
+  )
+  const addons = (state.status === 'ready' ? state.addons : []).filter(
+    (addon) => !hostOwned.has(addon.id),
   )
   const ids: (Id | AddonId)[] = [...addons, ...sections].map((entry) => entry.id)
   const wanted = sectionProp ?? picked
@@ -520,6 +523,14 @@ export function AdminPanel<const Id extends string = never>({
                 onPendingChange={onPendingChange('people')}
                 {...(earlyAccess ? { earlyAccess } : {})}
                 {...people}
+              />
+            ) : null}
+            {addon?.id === 'feedback' && client.feedback ? (
+              <FeedbackSection
+                key="feedback"
+                api={client.feedback}
+                config={addon.config}
+                onPendingChange={onPendingChange('feedback')}
               />
             ) : null}
             {failed ? (

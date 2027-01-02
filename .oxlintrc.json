@@ -17,7 +17,8 @@
         "packages/early-access/src/**",
         "packages/features/src/**",
         "packages/people/src/**",
-        "packages/banners/src/**"
+        "packages/banners/src/**",
+        "packages/feedback/src/**"
       ],
       "rules": {
         "no-restricted-imports": [

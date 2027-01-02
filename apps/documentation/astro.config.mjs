@@ -28,7 +28,7 @@ export default defineConfig({
         starlightLlmsTxt({
           projectName: 'Admin Kit (niway-admin-kit)',
           description:
-            'Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations. The tables go in your own database, or the kit runs as a separate service. People is experimental. Feature flags are also included.',
+            'Admin Kit gives your app an admin panel for managing users, invitations, waitlists, and early access. Choose the modules you need. Each comes with backend logic and migrations. The tables go in your own database, or the kit runs as a separate service. People is experimental. Feature flags and a feedback inbox are also included.',
           details:
             'To install it into an app, read https://admin-kit.niway.dev/agents/ first. The npm package is `niway-admin-kit`, not `admin-kit`.',
           // Keep only the default command of the package manager switch.
@@ -63,6 +63,7 @@ export default defineConfig({
             { slug: 'early-access' },
             { slug: 'features' },
             { slug: 'banners' },
+            { slug: 'feedback' },
             { slug: 'access-policies' },
             { slug: 'action-permissions' },
           ],

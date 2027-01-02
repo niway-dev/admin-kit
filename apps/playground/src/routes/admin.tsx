@@ -49,6 +49,7 @@ const SECTION_IDS: readonly SectionId[] = [
   'features',
   'people',
   'banners',
+  'feedback',
   'invites',
 ]
 
