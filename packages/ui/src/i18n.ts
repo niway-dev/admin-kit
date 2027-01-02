@@ -458,6 +458,10 @@ const en = {
   'banners.status.withdrawn': 'Withdrawn',
   'banners.status.archived': 'Archived',
   'banners.unpublished': 'Unpublished changes',
+  'banners.untitled': 'Unreadable banner',
+  'banners.unreadable': 'Unreadable draft',
+  'banners.unreadableHint':
+    'The saved draft cannot be read. Write it again and save, or take the banner down.',
   'banners.editorTitle.new': 'New banner',
   'banners.editorTitle.edit': 'Edit banner',
   'banners.drawer.description': 'People see a change only after you publish it.',
@@ -521,7 +525,6 @@ const en = {
   'banners.toast.failed': 'The request failed',
   'banners.dismiss': 'Dismiss announcement',
   'banners.dismissFailed': 'This announcement could not be dismissed. Try again.',
-  'banners.loadFailed': 'Announcements could not be loaded.',
 } as const
 
 export type MessageKey = keyof typeof en
@@ -987,6 +990,10 @@ const es: Record<MessageKey, string> = {
   'banners.status.withdrawn': 'Retirado',
   'banners.status.archived': 'Archivado',
   'banners.unpublished': 'Cambios sin publicar',
+  'banners.untitled': 'Anuncio ilegible',
+  'banners.unreadable': 'Borrador ilegible',
+  'banners.unreadableHint':
+    'No se puede leer el borrador guardado. Escríbelo de nuevo y guárdalo, o retira el anuncio.',
   'banners.editorTitle.new': 'Nuevo anuncio',
   'banners.editorTitle.edit': 'Editar anuncio',
   'banners.drawer.description': 'Un cambio se ve solo después de publicarlo.',
@@ -1051,7 +1058,6 @@ const es: Record<MessageKey, string> = {
   'banners.toast.failed': 'La solicitud falló',
   'banners.dismiss': 'Cerrar anuncio',
   'banners.dismissFailed': 'No se pudo cerrar este anuncio. Inténtalo de nuevo.',
-  'banners.loadFailed': 'No se pudieron cargar los anuncios.',
 }
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { en, es }

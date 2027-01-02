@@ -67,7 +67,11 @@ describe('bannersDefinition', () => {
       ['/banners/withdraw', 'admin', 'banners.publish'],
       ['/banners/archive', 'admin', 'banners.publish'],
     ])
-    expect(definition.route.bannersActive.noStore).toBe(true)
+    expect(definition.routes.filter((route) => route.noStore).map((route) => route.path)).toEqual([
+      '/banners/active',
+      '/banners/config',
+      '/banners/list',
+    ])
   })
 
   it('hides a segment banner, and says so in the log, when the segment cannot be checked', async () => {

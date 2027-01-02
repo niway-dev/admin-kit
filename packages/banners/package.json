@@ -8,6 +8,7 @@
     "./definition": "./src/neutral.ts",
     "./client": "./src/client.ts",
     "./model": "./src/model.ts",
+    "./link": "./src/link.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

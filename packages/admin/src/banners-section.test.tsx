@@ -115,6 +115,35 @@ describe('BannersSection', () => {
     expect(api.publish.mock.calls[0]![0]).toMatchObject({ id: 'b1', version: 1 })
   })
 
+  it('lists a banner with an unreadable draft so it can be taken down', async () => {
+    const broken = banner({ draft: null, published: null })
+    const api = bannersApi({ list: vi.fn(() => ok({ banners: [broken], now: '' })) })
+    renderSection(api)
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Unreadable banner' }))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByRole('alert').textContent).toContain('cannot be read')
+    expect(within(drawer).getByRole('button', { name: 'Archive' })).toBeTruthy()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Withdraw' }))
+    expect(api.withdraw.mock.calls[0]![0]).toMatchObject({ id: 'b1', version: 2 })
+  })
+
+  it('previews no link the server would refuse', async () => {
+    renderSection(bannersApi({ list: vi.fn(() => ok({ banners: [], now: '' })) }))
+    await userEvent.click(await screen.findByRole('button', { name: 'New banner' }))
+    const drawer = await screen.findByRole('dialog')
+    await userEvent.type(within(drawer).getByLabelText('Link text (optional)'), 'Open')
+    const address = within(drawer).getByLabelText('Link address')
+    const preview = within(drawer).getByRole('region', { name: 'Preview' })
+    for (const href of ['http://example.com', 'editor', 'https://user:secret@example.com']) {
+      await userEvent.clear(address)
+      await userEvent.type(address, href)
+      expect(within(preview).queryByRole('link'), href).toBeNull()
+    }
+    await userEvent.clear(address)
+    await userEvent.type(address, 'https://example.com')
+    expect(within(preview).getByRole('link', { name: 'Open' })).toBeTruthy()
+  })
+
   it('says when someone else changed the banner, and loads the latest', async () => {
     const api = bannersApi({
       update: vi.fn(() => failed(409, 'BANNER_CHANGED')),

@@ -99,7 +99,7 @@ describe('BannerSlot', () => {
     expect(banners.dismiss).toHaveBeenLastCalledWith('a', 1)
   })
 
-  it('offers a retry when the request fails or is rejected', async () => {
+  it('shows nothing when a load fails, and asks again when the tab comes back', async () => {
     let call = 0
     const banners = api(async () => {
       call += 1
@@ -107,9 +107,13 @@ describe('BannerSlot', () => {
       if (call === 2) return failure(500)
       return answer([item('a', 'Back again')])
     })
-    render(<BannerSlot client={{ banners }} path="/" />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    const view = render(<BannerSlot client={{ banners }} path="/" />)
+    for (const calls of [1, 2]) {
+      await waitFor(() => expect(banners.active).toHaveBeenCalledTimes(calls))
+      expect(view.container.textContent).toBe('')
+      expect(screen.queryByRole('alert')).toBeNull()
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    }
     expect(await screen.findByText('Back again')).toBeTruthy()
   })
 
@@ -156,6 +160,71 @@ describe('BannerSlot', () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(screen.queryByText('Closing soon')).toBeNull()
     expect(banners.active).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('arms the timer again when an answer repeats the same boundary', async () => {
+    vi.useFakeTimers()
+    const maxDelay = 2 ** 31 - 1
+    const startsAt = new Date(Date.now() + maxDelay + 60_000).toISOString()
+    const banners = api(async () =>
+      Date.now() < Date.parse(startsAt)
+        ? answer([], { nextChangeAt: startsAt })
+        : answer([item('a', 'At last')]),
+    )
+    render(<BannerSlot client={{ banners }} path="/" />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    // Longer than a timer can wait: it wakes early and gets the same answer.
+    await act(() => vi.advanceTimersByTimeAsync(maxDelay))
+    expect(banners.active).toHaveBeenCalledTimes(2)
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(screen.getByText('At last')).toBeTruthy()
+    expect(banners.active).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['page', { path: '/new', refreshKey: 'ada' }],
+    ['person', { path: '/old', refreshKey: 'bob' }],
+  ])('ignores a dismissal that answers after the %s changed', async (_, next) => {
+    for (const outcome of ['saved', 'failed'] as const) {
+      const pending: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = []
+      const banners = api(
+        async () => answer([item('a', 'Same everywhere')], { signedIn: true }),
+        () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+      )
+      const view = render(<BannerSlot client={{ banners }} path="/old" refreshKey="ada" />)
+      await userEvent.click(await dismissButton())
+      view.rerender(<BannerSlot client={{ banners }} {...next} />)
+      await waitFor(() => expect(banners.active).toHaveBeenCalledTimes(2))
+      // The new visit can dismiss it while the old request is still out.
+      await userEvent.click(await dismissButton())
+      expect(banners.dismiss).toHaveBeenCalledTimes(2)
+
+      await act(async () =>
+        outcome === 'saved'
+          ? pending[0]!.resolve({ data: { dismissed: true }, error: null })
+          : pending[0]!.reject(new TypeError('offline')),
+      )
+      expect(screen.getByText('Same everywhere')).toBeTruthy()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(await dismissButton()).toHaveProperty('disabled', true)
+      expect(banners.active).toHaveBeenCalledTimes(2)
+      view.unmount()
+    }
+  })
+
+  it('drops a banner the server no longer has when it is dismissed', async () => {
+    let listed = [item('a', 'Withdrawn meanwhile')]
+    const banners = api(
+      async () => answer(listed, { signedIn: true }),
+      async () => {
+        listed = []
+        return failure(404)
+      },
+    )
+    render(<BannerSlot client={{ banners }} path="/" />)
+    await userEvent.click(await dismissButton())
+    await waitFor(() => expect(screen.queryByText('Withdrawn meanwhile')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

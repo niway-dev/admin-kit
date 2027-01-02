@@ -1,8 +1,8 @@
+import { isAllowedBannerLink } from '@admin-kit/banners/link'
 import * as stylex from '@stylexjs/stylex'
 import type { KeyboardEvent } from 'react'
 import { useAdminKit } from '../context'
 import { color, font, radius, weight } from '../tokens.stylex'
-import { safeUrl } from '../url'
 import { IconButton } from './icon-button'
 import { shared } from './shared'
 
@@ -60,7 +60,8 @@ export function BannerView({
   error,
 }: BannerViewProps) {
   const { t } = useAdminKit()
-  const href = safeUrl(cta?.href)
+  // The server's rule, so the panel's preview offers no link it would refuse.
+  const href = cta && isAllowedBannerLink(cta.href) ? cta.href : null
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape' && onDismiss && !dismissing) {

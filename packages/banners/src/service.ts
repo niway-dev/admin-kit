@@ -2,6 +2,7 @@ import { type HostAdapter, type HostUser, type RecordStore, KitError } from '@ad
 import {
   BANNER_MODEL,
   DISMISSAL_MODEL,
+  LAST_INSTANT,
   MAX_BANNERS,
   MAX_PUBLISHED,
   bannerContentSchema,
@@ -29,7 +30,8 @@ export type ListedBanner = {
   status: BannerStatus
   revision: number
   version: number
-  draft: BannerContent
+  /** Null when the stored draft can no longer be read: rewrite, withdraw or archive it. */
+  draft: BannerContent | null
   /** What people see now, or saw last. Null before the first publication. */
   published: BannerContent | null
   hasUnpublishedChanges: boolean
@@ -44,7 +46,7 @@ export type ActiveBanner = Pick<BannerContent, 'title' | 'body' | 'cta' | 'tone'
 }
 
 /** The `liveUntil` of a banner with no end. */
-const NO_END = new Date('9999-12-31T00:00:00.000Z')
+const NO_END = new Date(LAST_INSTANT)
 const LIVE_STATES: BannerState[] = ['draft', 'published', 'withdrawn']
 
 function readContent(value: string): BannerContent | null {
@@ -85,9 +87,9 @@ export function createBannersService<Ctx>(config: {
     return 'live'
   }
 
-  function toListed(row: BannerRow, now: Date): ListedBanner | null {
+  /** Every row is listed: an unreadable one still counts and may still be live. */
+  function toListed(row: BannerRow, now: Date): ListedBanner {
     const draft = readContent(row.draft)
-    if (!draft) return null
     const published = row.published ? readContent(row.published) : null
     return {
       id: row.id,
@@ -143,7 +145,7 @@ export function createBannersService<Ctx>(config: {
       await find(ctx, row.id)
       throw changed()
     }
-    return toListed({ ...row, ...next }, new Date())!
+    return toListed({ ...row, ...next }, new Date())
   }
 
   async function list(ctx: Ctx) {
@@ -154,7 +156,7 @@ export function createBannersService<Ctx>(config: {
     })
     const now = new Date()
     return {
-      banners: rows.flatMap((row) => toListed(row, now) ?? []),
+      banners: rows.map((row) => toListed(row, now)),
       now,
     }
   }
@@ -183,7 +185,7 @@ export function createBannersService<Ctx>(config: {
       createdBy: actor.id,
       updatedBy: actor.id,
     })
-    return toListed(row, now)!
+    return toListed(row, now)
   }
 
   /** Changes the draft only: what people see stays until the next publication. */
@@ -368,11 +370,11 @@ export function createBannersService<Ctx>(config: {
     }
   }
 
-  /** Records that this person closed this publication of a banner. Repeats change nothing. */
+  /** Records that this person closed the current publication of a banner. Repeats change nothing. */
   async function dismiss(ctx: Ctx, userId: string, input: { id: string; revision: number }) {
     const row = await banners(ctx).findOne([{ field: 'id', value: input.id }])
-    // Never published is "not found": nobody learns that a draft exists.
-    if (!row || row.revision < input.revision) throw notFound()
+    // Anything else is "not found": nobody learns that a draft exists.
+    if (!row || row.state !== 'published' || row.revision !== input.revision) throw notFound()
     const key = dismissalKey(row.id, input.revision, userId)
     const store = dismissals(ctx)
     const where = [{ field: 'dismissalKey', value: key }]

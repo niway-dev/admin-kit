@@ -101,6 +101,8 @@ export function bannersDefinition<Ctx = unknown>(options: BannersDefinitionOptio
       path: '/banners/config',
       auth: 'admin',
       operation: 'banners.read',
+      // `operations` differs per caller.
+      noStore: true,
       handler: async ({ can }) => ({
         contractVersion: BANNERS_CONTRACT_VERSION,
         models: { banner: BANNER_MODEL, dismissal: DISMISSAL_MODEL },

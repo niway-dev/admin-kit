@@ -79,7 +79,15 @@ describe('banners: drafts and publication', () => {
     expect(Object.keys(response.body.banners[0]).toSorted()).toEqual(
       ['body', 'cta', 'endsAt', 'id', 'revision', 'title', 'tone'].toSorted(),
     )
-    expect((await h.call('/banners/list')).headers.get('cache-control')).toBe('private, no-store')
+    const ada = await h.signUp('ada@example.com')
+    for (const path of ['/banners/list', '/banners/config']) {
+      expect((await h.call(path)).headers.get('cache-control'), path).toBe('private, no-store')
+      // A refusal depends on the caller too.
+      for (const who of [null, ada.headers]) {
+        const refused = await h.call(path, undefined, who)
+        expect(refused.headers.get('cache-control'), path).toBe('private, no-store')
+      }
+    }
   })
 
   it('refuses links that are not a local path or HTTPS, and bodies over 500 characters', async () => {
@@ -109,6 +117,66 @@ describe('banners: drafts and publication', () => {
 
     await h.create({ cta: { label: 'Go', href: 'https://example.com/editor?a=1' } })
     await h.create({ cta: null, body: 'x'.repeat(500) })
+  })
+
+  it('refuses paths a browser would rewrite, saved or asked for', async () => {
+    const h = await setup()
+    for (const path of [
+      '/\t/docs',
+      '/\n/docs',
+      '/do\rcs',
+      '/docs\\api',
+      '//evil.example',
+      '/a b',
+    ]) {
+      const saved = await h.call('/banners/create', {
+        content: { ...ANNOUNCEMENT, paths: [path] },
+      })
+      expect(saved.status, JSON.stringify(path)).toBe(400)
+      const asked = await h.call(
+        `/banners/active?path=${encodeURIComponent(path)}`,
+        undefined,
+        null,
+      )
+      expect(asked.status, JSON.stringify(path)).toBe(400)
+    }
+    // Encoded, it would not fit what reading it back accepts.
+    const long = { ...ANNOUNCEMENT, paths: [`/${'é'.repeat(100)}`] }
+    expect((await h.call('/banners/create', { content: long })).status).toBe(400)
+  })
+
+  it('refuses dates a MySQL timestamp cannot hold, and stores "no end" as one it can', async () => {
+    const h = await setup()
+    for (const extra of [
+      { endsAt: '2038-01-01T00:00:00.000Z' },
+      { startsAt: '2040-01-01T00:00:00.000Z' },
+    ]) {
+      const response = await h.call('/banners/create', { content: { ...ANNOUNCEMENT, ...extra } })
+      expect(response.status, JSON.stringify(extra)).toBe(400)
+    }
+    await h.create({ endsAt: '2037-12-31T23:59:59.000Z' })
+    const live = await h.publish()
+    const row = h.sqlite.prepare('SELECT liveUntil FROM banner WHERE id = ?').get(live.id) as {
+      liveUntil: string | number
+    }
+    expect(new Date(row.liveUntil).getTime()).toBeLessThan(Date.parse('2038-01-19T03:14:07Z'))
+    expect(await h.titles()).toHaveLength(1)
+  })
+
+  it('lists a banner whose draft cannot be read, so it can still be taken down', async () => {
+    const h = await setup()
+    const live = await h.publish()
+    h.sqlite.prepare('UPDATE banner SET draft = ? WHERE id = ?').run('{"title":', live.id)
+    const [listed] = (await h.call('/banners/list')).body.banners
+    expect(listed).toMatchObject({ id: live.id, draft: null, status: 'live' })
+    expect(await h.titles()).toHaveLength(1)
+
+    const withdrawn = await h.call('/banners/withdraw', { id: live.id, version: listed.version })
+    expect(withdrawn.body).toMatchObject({ status: 'withdrawn', draft: null })
+    expect(await h.titles()).toEqual([])
+    const target = { id: live.id, version: withdrawn.body.version }
+    expect((await h.call('/banners/publish', target)).body.code).toBe('INVALID_DRAFT')
+    expect((await h.call('/banners/archive', target)).body.status).toBe('archived')
   })
 
   it('refuses a write made over a version someone else already changed', async () => {
@@ -321,6 +389,23 @@ describe('banners: dismissals', () => {
     // Publishing again is a new message: everyone sees it.
     await h.call('/banners/publish', { id: banner.id, version: banner.version })
     expect(await h.titles(ada.headers)).toHaveLength(1)
+  })
+
+  it('accepts a dismissal of the current publication only', async () => {
+    const h = await setup()
+    const ada = await h.signUp('ada@example.com')
+    const first = await h.publish()
+    const dismiss = (revision: number) =>
+      h.call('/banners/dismiss', { id: first.id, revision }, ada.headers)
+    const second = (await h.call('/banners/publish', { id: first.id, version: first.version })).body
+
+    expect((await dismiss(1)).body.code).toBe('BANNER_NOT_FOUND')
+    const withdrawn = (await h.call('/banners/withdraw', { id: first.id, version: second.version }))
+      .body
+    expect((await dismiss(2)).body.code).toBe('BANNER_NOT_FOUND')
+    await h.call('/banners/archive', { id: first.id, version: withdrawn.version })
+    expect((await dismiss(2)).body.code).toBe('BANNER_NOT_FOUND')
+    expect(h.sqlite.prepare('SELECT COUNT(*) AS n FROM bannerDismissal').get()).toEqual({ n: 0 })
   })
 
   it('does not reveal drafts through dismissal', async () => {

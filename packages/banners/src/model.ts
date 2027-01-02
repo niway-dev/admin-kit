@@ -1,5 +1,8 @@
 import type { ModelDefinition } from '@admin-kit/core'
 import * as z from 'zod'
+import { MAX_URL_LENGTH, ORIGIN, UNSAFE, isAllowedBannerLink } from './link'
+
+export { MAX_URL_LENGTH, isAllowedBannerLink }
 
 /** The version of the `/banners/*` response contract. */
 export const BANNERS_CONTRACT_VERSION = 1
@@ -17,7 +20,6 @@ export type BannerAudience = (typeof BANNER_AUDIENCES)[number]
 export const MAX_TITLE_LENGTH = 120
 export const MAX_BODY_LENGTH = 500
 export const MAX_CTA_LABEL_LENGTH = 60
-export const MAX_URL_LENGTH = 2000
 export const MAX_PATHS = 20
 export const MAX_PATH_LENGTH = 200
 export const MAX_PRIORITY = 100
@@ -25,6 +27,11 @@ export const MAX_PRIORITY = 100
 export const MAX_BANNERS = 200
 /** Published banners that have not ended: what one `/banners/active` request reads. */
 export const MAX_PUBLISHED = 50
+/**
+ * The latest start or end an operator may set, and the stored end of a banner
+ * without one. Below 2038-01-19, where a MySQL `TIMESTAMP` stops.
+ */
+export const LAST_INSTANT = '2038-01-01T00:00:00.000Z'
 
 /** What the operator writes. Stored twice: the draft, and the copy people see. */
 export type BannerContent = {
@@ -130,33 +137,13 @@ export function buildModels(): ModelDefinition[] {
   ]
 }
 
-const ORIGIN = 'https://banner.invalid'
-// Whitespace and control characters: browsers drop some of them before parsing.
-const UNSAFE = /[\s\p{Cc}\p{Cf}\\]/u
-
-/**
- * Whether a link may go on a banner: a path on the same origin (`/editor`) or a
- * full `https://` URL without credentials. Protocol-relative (`//host`), other
- * schemes and anything a browser would rewrite before following are refused.
- */
-export function isAllowedBannerLink(value: string): boolean {
-  if (!value || value.length > MAX_URL_LENGTH || UNSAFE.test(value)) return false
-  const local = value.startsWith('/')
-  if (local ? value.startsWith('//') : !/^https:\/\/[^/?#]/i.test(value)) return false
-  try {
-    const url = local ? new URL(value, ORIGIN) : new URL(value)
-    if (local) return url.origin === ORIGIN
-    return url.protocol === 'https:' && url.hostname !== '' && !url.username && !url.password
-  } catch {
-    return false
-  }
-}
-
 /** A pathname as a browser writes it, without query, hash or trailing slash; null if unusable. */
 export function normalizePath(value: string): string | null {
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null
+  // The URL parser drops tabs and newlines, which would turn `/\t/docs` into `/`.
+  if (!value.startsWith('/') || value.startsWith('//') || UNSAFE.test(value)) return null
   try {
-    const { pathname } = new URL(value, ORIGIN)
+    const { origin, pathname } = new URL(value, ORIGIN)
+    if (origin !== ORIGIN) return null
     return pathname.replace(/\/+$/, '') || '/'
   } catch {
     return null
@@ -171,14 +158,22 @@ export function coversPath(prefixes: readonly string[], path: string): boolean {
   )
 }
 
-const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value).toISOString())
+const instant = z.iso
+  .datetime({ offset: true })
+  .refine((value) => Date.parse(value) < Date.parse(LAST_INSTANT), 'Use a date before 2038')
+  .transform((value) => new Date(value).toISOString())
 
 const pathPrefix = z
   .string()
   .trim()
   .max(MAX_PATH_LENGTH)
-  .refine((value) => normalizePath(value) !== null, 'A path starts with one "/"')
+  .refine(
+    (value) => normalizePath(value) !== null,
+    'A path starts with one "/" and has no spaces, backslashes or control characters',
+  )
   .transform((value) => normalizePath(value)!)
+  // Encoding can lengthen a path, and a stored one is checked again when read.
+  .refine((value) => value.length <= MAX_PATH_LENGTH, 'That path is too long')
 
 /** What a banner may say, checked when it is written and again when it is read back. */
 export const bannerContentSchema = z

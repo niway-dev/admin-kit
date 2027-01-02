@@ -165,6 +165,8 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
       if (mounted.has(key)) throw new Error(`admin-kit: two routes answer ${key}`)
       mounted.add(key)
       app.on(route.method, route.path, async (c) => {
+        // Set before the route runs, so an error answer carries it too.
+        if (route.noStore) c.header('Cache-Control', NO_STORE)
         let executionCtx: Ctx['executionCtx']
         try {
           executionCtx = c.executionCtx
@@ -176,7 +178,6 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
         const input = await inputOf(c.req.raw, route, c.req.query())
         const target = input.ok ? route : rejectingInput(route, input.error)
         const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
-        if (route.noStore) c.header('Cache-Control', NO_STORE)
         return c.json((output ?? null) as never)
       })
     }

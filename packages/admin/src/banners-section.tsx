@@ -267,35 +267,45 @@ export function BannersSection({ api, config, people }: BannersSectionProps) {
           <TableBody>
             {rows.map((row) => {
               // A published banner is described by what people see, not by the draft.
-              const shown = row.state === 'published' && row.published ? row.published : row.draft
+              // A draft the server cannot read leaves the last publication, if any.
+              const shown =
+                row.state === 'published' && row.published
+                  ? row.published
+                  : (row.draft ?? row.published)
+              const title = shown?.title ?? t('banners.untitled')
               return (
                 <TableRow key={row.id}>
                   <TableCell>
-                    <Truncate maxWidth={260} title={shown.title}>
-                      {shown.title}
+                    <Truncate maxWidth={260} title={title}>
+                      {title}
                     </Truncate>
                   </TableCell>
                   <TableCell>
                     <Badge tone={STATUS_TONE[row.status]} dot>
                       {t(`banners.status.${row.status}`)}
                     </Badge>
-                    {row.state === 'published' && row.hasUnpublishedChanges ? (
+                    {row.draft === null ? (
+                      <>
+                        {' '}
+                        <Badge tone="danger">{t('banners.unreadable')}</Badge>
+                      </>
+                    ) : row.state === 'published' && row.hasUnpublishedChanges ? (
                       <>
                         {' '}
                         <Badge tone="warning">{t('banners.unpublished')}</Badge>
                       </>
                     ) : null}
                   </TableCell>
-                  <TableCell muted>{audienceText(shown.audience, shown.segmentId)}</TableCell>
-                  <TableCell muted>{describeWindow(shown)}</TableCell>
-                  <TableCell mono>{shown.priority}</TableCell>
+                  <TableCell muted>
+                    {shown ? audienceText(shown.audience, shown.segmentId) : '—'}
+                  </TableCell>
+                  <TableCell muted>{shown ? describeWindow(shown) : '—'}</TableCell>
+                  <TableCell mono>{shown?.priority ?? '—'}</TableCell>
                   <TableCell>
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={t(canEdit ? 'banners.editFor' : 'banners.viewFor', {
-                        title: shown.title,
-                      })}
+                      aria-label={t(canEdit ? 'banners.editFor' : 'banners.viewFor', { title })}
                       onClick={() => open(row)}
                     >
                       {t(canEdit ? 'banners.edit' : 'banners.view')}
@@ -355,7 +365,7 @@ function BannerEditor({
   const audienceText = useAudienceText(segments)
   /** The banner as the server last answered: its version guards the next write. */
   const [record, setRecord] = useState(banner)
-  const [form, setForm] = useState(() => toForm(banner?.draft))
+  const [form, setForm] = useState(() => toForm(banner?.draft ?? banner?.published ?? undefined))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
   const [archiving, setArchiving] = useState(false)
@@ -369,10 +379,10 @@ function BannerEditor({
     }
   }, [])
 
-  const content = toContent(form, record?.draft)
+  const stored = record?.draft ?? undefined
+  const content = toContent(form, stored)
   const dirty =
-    !record ||
-    JSON.stringify(content) !== JSON.stringify(toContent(toForm(record.draft), record.draft))
+    !stored || JSON.stringify(content) !== JSON.stringify(toContent(toForm(stored), stored))
   const complete = content.title !== '' && content.body !== ''
   const scheduled = content.startsAt !== null && Date.parse(content.startsAt) > Date.now()
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -492,6 +502,11 @@ function BannerEditor({
       description={t('banners.drawer.description')}
     >
       <DrawerBody>
+        {record && record.draft === null ? (
+          <div role="alert">
+            <Text>{t('banners.unreadableHint')}</Text>
+          </div>
+        ) : null}
         <FormStack>
           <FormField label={t('banners.field.title')}>
             <Input

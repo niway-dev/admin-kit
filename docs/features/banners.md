@@ -33,9 +33,22 @@ targets, on the pages it targets. Experimental.
 - `banners.read` covers config and list, `banners.edit` create and update, `banners.publish`
   publish, withdraw and archive.
 - Writes carry the `version` read; a stale one is 409 `BANNER_CHANGED`.
-- Links are a same-origin path or `https://` without credentials. Text is plain.
+- Links are a same-origin path or `https://` without credentials. Text is plain. The rule lives in
+  `link.ts`, which the slot and the panel's preview apply too.
+- Path prefixes and `?path=` refuse whitespace, control characters and backslashes, which a URL
+  parser would drop or rewrite.
+- Starts and ends are before 2038-01-01, which also stands for "no end": a MySQL `TIMESTAMP`
+  stops in January 2038.
+- A dismissal is accepted only for the current revision of a published banner; anything else is 404.
+- `/banners/config` and `/banners/list` are `private, no-store`, refusals included.
+- A row whose draft no longer parses is listed with `draft: null`, so it can still be rewritten,
+  withdrawn or archived.
+- A failed load renders nothing; `BannerSlot` asks again on navigation or focus. A failed
+  dismissal is said, because the person acted.
 - `/banners/active` returns no targeting data and is `Cache-Control: private, no-store`.
 - Bounds: 200 banners not archived, 50 published and not over, title 120 and body 500 characters.
+  The 50 is approximate: it is counted and then written, so publishes of different banners at the
+  same moment can pass it.
 - A missing provider, segment or check shows nothing to anyone.
 - Without the plugin there are no routes or tables, and the panel has no section.
 
