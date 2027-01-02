@@ -376,7 +376,8 @@ people({
 ```
 
 The memory adapter holds the cap inside one process only. Without Better Auth, pass the same
-`atomic` and call `definition.service.inviteCodes.reserve(ctx, claim)`.
+`atomic` and call `definition.service.inviteCodes.reserve(ctx, claim)`. On Convex, the component
+package has [that write ready](/convex/#people).
 
 To roll back, remove `inviteCodes` and drop `peopleInviteCode`. Accounts are not touched.
 
@@ -457,7 +458,7 @@ With your own `UserDirectoryPort`, implement `findUsersByIds`, `setUserStatus`,
 `revokeAllUserSessions` and `deleteUser`; `exportUserData` adds your own fields to the archive.
 `deleteUser` must resolve only once the account, its sign-in methods, sessions and cached copies are
 gone, and throw otherwise. It can be called again with the same `operationId`, also when the account
-is already gone. The Convex component package does not support account deletion.
+is already gone. It also works on the [Convex component](/convex/#people), from 1.6.0.
 
 To roll back, finish incomplete deletions, remove the options and drop `peopleDeletion`.
 

@@ -351,7 +351,32 @@ The component stores them in one record column, `extra`. You can filter and sort
 
 ## People
 
-The component has the invitations table of [People](/people/) (experimental). The CLI does not wire this add-on: pass `peopleDefinition` from `niway-admin-kit/people/definition` your `host` and a `UserDirectoryPort` over your users, and add it to `addons`.
+The component has every table of [People](/people/) (experimental): invitations, tags, segments, notes, invite codes and account deletions. Before 1.6.0 it had invitations only. The CLI does not wire this add-on: pass `peopleDefinition` your `host` and a `UserDirectoryPort` over your users, turn on what you want, and add it to `addons`.
+
+```ts
+import { peopleDefinition } from 'niway-admin-kit/people/definition'
+import { convexInviteCodeAtomic } from 'niway-admin-kit-convex'
+
+export const people = peopleDefinition({
+  host,
+  directory, // your `UserDirectoryPort`
+  tags: true,
+  notes: true,
+  inviteCodes: { atomic: convexInviteCodeAtomic(store) }, // the store you gave `convexHost`
+})
+```
+
+`accountExport` and `accountDeletion` work too; [see what the directory must implement](/people/#export-or-delete-an-account).
+
+Convex has no foreign keys, so nothing is removed when your app deletes an account by itself. Call this from that code, or the person's tags and the notes about them stay:
+
+```ts
+await people.api.purgeUser(ctx, { userId })
+```
+
+It removes the rows of People only. With `accountExport` or `accountDeletion` on, that includes the invitation the account accepted. Deleting from the panel already does it.
+
+Banners, feedback and waitlist referrals have no tables in the component yet.
 
 ## Operate from the terminal
 

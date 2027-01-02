@@ -42,7 +42,8 @@ decides what a code lets someone do: the kit intercepts no sign-up. Experimental
 - Under contention `reserve` and `commit` (and `release`) can throw `INVITE_CODE_BUSY` (409) after 50
   lost writes. It is not a refusal and nothing was written: the host retries the same call.
 - It is on only with an atomic write: Better Auth's `kysely`, `drizzle`, `mongodb-adapter` and
-  `memory` adapters, or the host's `inviteCodes.atomic.compareAndSet`.
+  `memory` adapters, or the host's `inviteCodes.atomic.compareAndSet`. On the Convex component that is
+  `convexInviteCodeAtomic(store)`.
 
 ## Decisions
 

@@ -10,6 +10,11 @@ import {
   type ConvexBridgeStoreOptions,
   createConvexBridgeStore,
 } from 'niway-admin-kit/adapters/convex'
+import {
+  INVITE_CODE_MODEL,
+  type InviteCodeAtomic,
+  type InviteCodeRow,
+} from 'niway-admin-kit/people/definition'
 import type { ComponentApi } from '../component/_generated/component.js'
 
 export {
@@ -64,4 +69,29 @@ export function createConvexComponentStore<Ctx>(
     AdminKitComponent['store']['read'],
     AdminKitComponent['store']['write']
   >({ ...options, refs: { query: component.store.read, mutation: component.store.write } })
+}
+
+/**
+ * The atomic write People's invite codes need, over the same store as the host:
+ *
+ *   peopleDefinition({ host, directory, inviteCodes: { atomic: convexInviteCodeAtomic(store) } })
+ *
+ * It is one `updateWhere`, which runs as one Convex mutation: a serializable
+ * transaction, so two sign-ups never take the same use.
+ *
+ * @experimental
+ */
+export function convexInviteCodeAtomic<Ctx>(store: StorePort<Ctx>): InviteCodeAtomic<Ctx> {
+  return {
+    async compareAndSet(ctx, { id, version, values }) {
+      const changed = await store.store<InviteCodeRow>(ctx, INVITE_CODE_MODEL).updateWhere(
+        [
+          { field: 'id', value: id },
+          { field: 'version', value: version },
+        ],
+        { ...values, version: version + 1 },
+      )
+      return changed === 1
+    },
+  }
 }
