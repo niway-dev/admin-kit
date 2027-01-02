@@ -44,7 +44,8 @@ import {
   type ActionMenuItem,
 } from '@admin-kit/ui'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { formatDate } from './format'
+import { BlockDialog, type Block } from './block-dialog'
+import { formatDate, formatInstant } from './format'
 import { actionIcon, allows } from './helpers'
 
 /** What a host's renderer may do after it changed something. */
@@ -266,7 +267,7 @@ export function PeopleSection({
   ]
 
   /** Throws so the dialog stays open and shows why. */
-  async function runConfirmed(request: Confirm) {
+  async function runConfirmed(request: Confirm, block: Block = {}) {
     if (request.kind === 'revoke') {
       const result = await api.revoke([request.invitation.id])
       if (result.error) throw new Error(result.error.message)
@@ -284,8 +285,16 @@ export function PeopleSection({
     }
     const name = nameOf(request.person)
     if (request.kind === 'status') {
-      const result = await api.setStatus({ userId: request.person.id, status: request.status })
-      if (result.error) throw new Error(result.error.message)
+      const result = await api.setStatus({
+        userId: request.person.id,
+        status: request.status,
+        ...block,
+      })
+      if (result.error) {
+        // A failed change can still be stored (SESSIONS_NOT_ENDED): show what the server has.
+        refresh()
+        throw new Error(result.error.message)
+      }
       toast({
         tone: 'success',
         title: t('people.toast.status', { name, status: statusLabel(request.status) }),
@@ -298,7 +307,14 @@ export function PeopleSection({
         })
       }
       setDetail((current) =>
-        current?.id === request.person.id ? { ...current, status: request.status } : current,
+        current?.id === request.person.id
+          ? {
+              ...current,
+              status: request.status,
+              banReason: block.reason ?? null,
+              banExpiresAt: block.expiresAt ?? null,
+            }
+          : current,
       )
     } else {
       const result = await api.runAction(request.actionId, [request.person.id])
@@ -310,6 +326,8 @@ export function PeopleSection({
     refresh()
   }
 
+  // Blocking asks for a reason and an end date, so it has its own dialog.
+  const blocking = confirm?.kind === 'status' && confirm.status === 'blocked' ? confirm : null
   const confirmCopy = !confirm
     ? null
     : confirm.kind === 'revoke'
@@ -329,30 +347,35 @@ export function PeopleSection({
             label: confirm.label,
             tone: 'accent' as const,
           }
-        : {
-            title: t(`people.confirm.${confirm.status}.title`),
-            body: t(`people.confirm.${confirm.status}.body`, { name: nameOf(confirm.person) }),
-            label: t(
-              confirm.status === 'blocked'
-                ? 'people.block'
-                : confirm.status === 'active'
-                  ? 'people.activate'
-                  : 'people.deactivate',
-            ),
-            tone: confirm.status === 'blocked' ? ('danger' as const) : ('accent' as const),
-          }
+        : confirm.status === 'blocked'
+          ? null
+          : {
+              title: t(`people.confirm.${confirm.status}.title`),
+              body: t(`people.confirm.${confirm.status}.body`, { name: nameOf(confirm.person) }),
+              label: t(confirm.status === 'active' ? 'people.activate' : 'people.deactivate'),
+              tone: 'accent' as const,
+            }
 
   const confirmDialog = (
-    <ConfirmDialog
-      open={confirm !== null}
-      onOpenChange={(open) => !open && setConfirm(null)}
-      title={confirmCopy?.title ?? ''}
-      description={confirmCopy?.body}
-      confirmLabel={confirmCopy?.label ?? ''}
-      cancelLabel={t('common.cancel')}
-      tone={confirmCopy?.tone}
-      onConfirm={() => (confirm ? runConfirmed(confirm) : undefined)}
-    />
+    <>
+      <ConfirmDialog
+        open={confirm !== null && !blocking}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={confirmCopy?.title ?? ''}
+        description={confirmCopy?.body}
+        confirmLabel={confirmCopy?.label ?? ''}
+        cancelLabel={t('common.cancel')}
+        tone={confirmCopy?.tone}
+        onConfirm={() => (confirm ? runConfirmed(confirm) : undefined)}
+      />
+      <BlockDialog
+        open={blocking !== null}
+        name={blocking ? nameOf(blocking.person) : ''}
+        canSetExpiry={config.canSetBlockExpiry === true}
+        onClose={() => setConfirm(null)}
+        onConfirm={(block) => (blocking ? runConfirmed(blocking, block) : undefined)}
+      />
+    </>
   )
 
   const users = list?.users ?? []
@@ -601,6 +624,16 @@ export function PeopleSection({
                 </Badge>
               )}
             </FieldRow>
+            {detail.status === 'blocked' && (detail.banExpiresAt || config.canSetBlockExpiry) ? (
+              <FieldRow label={t('people.field.blockedUntil')}>
+                {detail.banExpiresAt
+                  ? formatInstant(detail.banExpiresAt, locale)
+                  : t('people.blockDialog.permanent')}
+              </FieldRow>
+            ) : null}
+            {detail.status === 'blocked' && detail.banReason ? (
+              <FieldRow label={t('people.field.blockReason')}>{detail.banReason}</FieldRow>
+            ) : null}
             <FieldRow label={t('people.field.created')}>
               {formatDate(detail.createdAt, locale) ?? dash}
             </FieldRow>

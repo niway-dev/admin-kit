@@ -71,6 +71,8 @@ export type PeopleHooks = {
     userId: string
     status: UserStatus
     reason: string | null
+    /** When a timed block ends; `null` for a permanent one and for other statuses. */
+    expiresAt: Date | null
     actor: HostUser
   }>
 }

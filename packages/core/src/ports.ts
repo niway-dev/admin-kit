@@ -61,6 +61,10 @@ export type DirectoryUser = {
   status: UserStatus
   createdAt: Date
   lastActiveAt?: Date | null
+  /** Why the account is blocked. Set only while it is. */
+  banReason?: string | null
+  /** When the block ends by itself. Set only while a timed block is running. */
+  banExpiresAt?: Date | null
 }
 
 /** @experimental */
@@ -100,8 +104,13 @@ export interface UserDirectoryPort<Ctx> {
   /** Without it the panel offers no block or activate control. */
   setUserStatus?(
     ctx: Ctx,
-    input: { userId: string; status: UserStatus; reason?: string },
+    input: { userId: string; status: UserStatus; reason?: string; expiresAt?: Date | null },
   ): Promise<void>
+  /**
+   * `true` only if `setUserStatus` honors `expiresAt`: the block must stop applying
+   * at that instant. Without it a timed block is refused, never made permanent.
+   */
+  supportsBlockExpiry?: boolean
   countByStatus?(ctx: Ctx): Promise<Partial<Record<UserStatus, number>> & { total?: number }>
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ListedPerson, PeopleApi, PeopleConfig } from '@admin-kit/people/client'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AdminPanel, type AdminPanelProps } from './panel'
@@ -147,6 +147,8 @@ describe('People section', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
     await userEvent.click(screen.getByRole('button', { name: 'Block' }))
     expect(await screen.findByText('You cannot block your own account')).toBeDefined()
+    // The change may be stored all the same, so the list is read again.
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
   })
 
   it('offers no status change when the directory has none', async () => {
@@ -285,5 +287,115 @@ describe('People section', () => {
     render(<AdminPanel client={{ people: api as unknown as PeopleApi }} />)
     expect(await screen.findByText('directory down')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined()
+  })
+})
+
+describe('People section: blocking', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const timed = () => fakeApi({ config: vi.fn(() => ok({ ...config, canSetBlockExpiry: true })) })
+
+  async function openBlock(api = timed()) {
+    await renderPanel(api)
+    await openMenu('Ada')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Block user' })
+    return { api, dialog: within(dialog) }
+  }
+
+  const choose = async (dialog: ReturnType<typeof within>, option: string) => {
+    await userEvent.click(dialog.getByRole('combobox', { name: 'Block until' }))
+    await userEvent.click(await screen.findByRole('option', { name: option }))
+  }
+
+  it('says which sessions end, and blocks until unblocked by default', async () => {
+    const { api, dialog } = await openBlock()
+    expect(dialog.getByText(/Every current session of Ada ends now/)).toBeDefined()
+    expect(dialog.getByText(/until you unblock them/)).toBeDefined()
+    await userEvent.type(dialog.getByRole('textbox', { name: /Reason/ }), '  spam  ')
+    await userEvent.click(dialog.getByRole('button', { name: 'Block' }))
+    await waitFor(() =>
+      expect(api.setStatus).toHaveBeenCalledWith({
+        userId: 'u1',
+        status: 'blocked',
+        reason: 'spam',
+      }),
+    )
+  })
+
+  it.each([
+    ['1 hour', 1],
+    ['24 hours', 24],
+    ['7 days', 168],
+  ])('sends the end of %s', async (option, hours) => {
+    const { api, dialog } = await openBlock()
+    await choose(dialog, option)
+    expect(dialog.getByText(/^Ends /)).toBeDefined()
+    const from = Date.now()
+    await userEvent.click(dialog.getByRole('button', { name: 'Block' }))
+    await waitFor(() => expect(api.setStatus).toHaveBeenCalled())
+    const sent = (api.setStatus.mock.calls[0] as unknown as [{ expiresAt: string }])[0]
+    const length = new Date(sent.expiresAt).getTime() - from
+    expect(Math.abs(length - hours * 3_600_000)).toBeLessThan(60_000)
+  })
+
+  it('reads a custom end in the admin’s time zone and names the zone', async () => {
+    vi.stubEnv('TZ', 'America/Lima')
+    const { api, dialog } = await openBlock()
+    await choose(dialog, 'Custom date and time')
+    fireEvent.change(dialog.getByLabelText(/End date and time/), {
+      target: { value: '2099-03-01T10:00' },
+    })
+    expect(dialog.getByText(/^Ends Mar 1, 2099, 10:00 AM GMT-5$/)).toBeDefined()
+    await userEvent.click(dialog.getByRole('button', { name: 'Block' }))
+    await waitFor(() =>
+      expect(api.setStatus).toHaveBeenCalledWith({
+        userId: 'u1',
+        status: 'blocked',
+        expiresAt: '2099-03-01T15:00:00.000Z',
+      }),
+    )
+  })
+
+  it.each([
+    ['', 'Choose a date and time.'],
+    ['2020-01-01T10:00', 'Choose a time in the future.'],
+  ])('does not send the custom end "%s"', async (value, message) => {
+    const { api, dialog } = await openBlock()
+    await choose(dialog, 'Custom date and time')
+    fireEvent.change(dialog.getByLabelText(/End date and time/), { target: { value } })
+    await userEvent.click(dialog.getByRole('button', { name: 'Block' }))
+    expect(await dialog.findByRole('alert')).toHaveProperty('textContent', message)
+    expect(api.setStatus).not.toHaveBeenCalled()
+    // The refusal was about the old choice, so a new one drops it.
+    await choose(dialog, '24 hours')
+    expect(dialog.queryByRole('alert')).toBeNull()
+  })
+
+  it('offers no end date when the directory cannot lift a block', async () => {
+    const { dialog } = await openBlock(fakeApi())
+    expect(dialog.queryByRole('combobox', { name: 'Block until' })).toBeNull()
+    expect(dialog.getByRole('textbox', { name: /Reason/ })).toBeDefined()
+  })
+
+  it('shows until when and why someone is blocked', async () => {
+    const blocked = {
+      ...users[0]!,
+      status: 'blocked' as const,
+      banReason: 'chargeback',
+      banExpiresAt: '2099-03-01T15:00:00.000Z',
+    }
+    const api = timed()
+    api.list = vi.fn((_query?: unknown) =>
+      ok({ users: [blocked], total: 1, nextCursor: null, enrichError: false }),
+    )
+    await renderPanel(api)
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(drawer.getByText('Blocked until')).toBeDefined()
+    expect(drawer.getByText(/2099/)).toBeDefined()
+    expect(drawer.getByText('chargeback')).toBeDefined()
   })
 })

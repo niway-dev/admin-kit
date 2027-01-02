@@ -261,6 +261,10 @@ export type ConfirmDialogProps = {
   /** The mark above the title. A danger dialog defaults to a warning triangle. */
   icon?: IconSource
   closeLabel?: string
+  /** Fields the confirmation needs, above any error. */
+  children?: ReactNode
+  /** Change it when the fields change, to drop an error about the old values. */
+  resetKey?: string
   /** The dialog stays open, with the button busy, until this settles. */
   onConfirm: () => void | Promise<void>
 }
@@ -276,6 +280,8 @@ export function ConfirmDialog({
   tone = 'default',
   icon,
   closeLabel,
+  children,
+  resetKey,
   onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false)
@@ -292,6 +298,8 @@ export function ConfirmDialog({
       attempt.current += 1
     }
   }, [open])
+
+  useEffect(() => setError(null), [resetKey])
 
   async function confirm() {
     const mine = ++attempt.current
@@ -333,10 +341,15 @@ export function ConfirmDialog({
         </>
       }
     >
-      {error ? (
-        <p role="alert" {...stylex.props(styles.alert)}>
-          {error}
-        </p>
+      {children || error ? (
+        <>
+          {children}
+          {error ? (
+            <p role="alert" {...stylex.props(styles.alert)}>
+              {error}
+            </p>
+          ) : null}
+        </>
       ) : undefined}
     </Dialog>
   )

@@ -10,6 +10,20 @@ export function formatDate(value: CellValue, locale: string): string | null {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
+/** A local date and time that names its zone, for an instant someone will act on. */
+export function formatInstant(value: Date | string, locale: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(date)
+}
+
 /** The text of one cell, or `null` when the value is empty (the caller shows a dash). */
 export function formatField(
   field: Pick<FieldDescriptor, 'type'>,

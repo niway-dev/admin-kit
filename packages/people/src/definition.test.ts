@@ -188,6 +188,65 @@ describe('peopleDefinition', () => {
     expect(setUserStatus).not.toHaveBeenCalled()
   })
 
+  it('never turns a timed block into a permanent one on a directory without expiry', async () => {
+    const setUserStatus = vi.fn(async () => {})
+    const { call } = setup({ directory: fakeDirectory(undefined, { setUserStatus }) })
+
+    await expect(call('peopleConfig')).resolves.toMatchObject({
+      canSetStatus: true,
+      canSetBlockExpiry: false,
+    })
+    await expect(
+      call('peopleSetStatus', {
+        userId: 'ada',
+        status: 'blocked',
+        expiresAt: '2099-01-01T00:00:00Z',
+      }),
+    ).rejects.toMatchObject({ code: 'TIMED_BLOCK_UNAVAILABLE' })
+    expect(setUserStatus).not.toHaveBeenCalled()
+  })
+
+  it('hands a directory with expiry the end as a date', async () => {
+    const setUserStatus = vi.fn(async () => {})
+    const { call } = setup({
+      directory: fakeDirectory(undefined, { setUserStatus, supportsBlockExpiry: true }),
+    })
+    await call('peopleSetStatus', {
+      userId: 'ada',
+      status: 'blocked',
+      expiresAt: '2099-01-01T02:00:00+02:00',
+    })
+    expect(setUserStatus).toHaveBeenCalledWith(expect.anything(), {
+      userId: 'ada',
+      status: 'blocked',
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
+    })
+  })
+
+  it('shows a block reason only to whoever may change a status', async () => {
+    const blocked = account('ada', {
+      status: 'blocked',
+      banReason: 'chargeback',
+      banExpiresAt: new Date('2099-01-01'),
+    })
+    const directory = fakeDirectory([blocked], {
+      setUserStatus: vi.fn(async () => {}),
+      supportsBlockExpiry: true,
+    })
+
+    const reader = setup({ directory }, { admin: ['people.read'] })
+    const seen = await reader.call('peopleList')
+    expect(seen.users[0]).not.toHaveProperty('banReason')
+    expect(seen.users[0].banExpiresAt).toEqual(new Date('2099-01-01'))
+    await expect(reader.call('peopleConfig')).resolves.toMatchObject({
+      canSetStatus: false,
+      canSetBlockExpiry: false,
+    })
+
+    const moderator = setup({ directory }, { admin: ['people.read', 'people.status'] })
+    expect((await moderator.call('peopleList')).users[0].banReason).toBe('chargeback')
+  })
+
   it('runs a host action with the enriched person, scanning pages without findUsersByIds', async () => {
     const users = Array.from({ length: 205 }, (_, i) => account(`u${i}`))
     const handler = vi.fn()

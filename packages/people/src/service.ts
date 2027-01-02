@@ -146,9 +146,33 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     }
   }
 
+  /** The instant a block ends, refused unless the directory can really end it then. */
+  function blockExpiry(status: UserStatus, value: string | undefined) {
+    if (value === undefined) return null
+    if (status !== 'blocked') {
+      throw new KitError('BAD_REQUEST', 'EXPIRY_NOT_ALLOWED', 'Only a block can have an end date')
+    }
+    if (!directory.supportsBlockExpiry) {
+      throw new KitError(
+        'BAD_REQUEST',
+        'TIMED_BLOCK_UNAVAILABLE',
+        'This user directory cannot end a block by itself',
+      )
+    }
+    const expiresAt = new Date(value)
+    if (!(expiresAt.getTime() > Date.now())) {
+      throw new KitError(
+        'BAD_REQUEST',
+        'EXPIRY_IN_PAST',
+        'The end of a block must be in the future',
+      )
+    }
+    return expiresAt
+  }
+
   async function setStatus(
     ctx: Ctx,
-    input: { userId: string; status: UserStatus; reason?: string },
+    input: { userId: string; status: UserStatus; reason?: string; expiresAt?: string },
     actor: HostUser,
   ) {
     if (!directory.setUserStatus) {
@@ -161,16 +185,24 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     if (input.userId === actor.id && input.status !== 'active') {
       throw new KitError('BAD_REQUEST', 'CANNOT_BLOCK_SELF', 'You cannot lock your own account out')
     }
-    await directory.setUserStatus(ctx, input)
+    const expiresAt = blockExpiry(input.status, input.expiresAt)
+    const { userId, status } = input
+    const reason = input.reason?.trim() || null
+    await directory.setUserStatus(ctx, {
+      userId,
+      status,
+      ...(reason ? { reason } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+    })
     const outcome = await fireHook(
       'onStatusChange',
       hooks.onStatusChange,
-      { userId: input.userId, status: input.status, reason: input.reason ?? null, actor },
+      { userId, status, reason, expiresAt, actor },
       hookCtx(ctx),
     )
     return {
-      userId: input.userId,
-      status: input.status,
+      userId,
+      status,
       ...(outcome && !outcome.ok ? { hookError: outcome.error } : {}),
     }
   }

@@ -23,6 +23,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
 4. `PeopleSection` renders the list; `AdminPanel`'s `people` prop fills the host slots.
 5. A `permissions` map limits who may read, invite, revoke, change a status or run an action
    ([action permissions](action-permissions.md)).
+6. A block takes a reason and, when the directory can lift it, an end date
+   ([temporary blocks](temporary-blocks.md)).
 
 ## Decisions
 
