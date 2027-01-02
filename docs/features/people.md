@@ -33,6 +33,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
    ([internal notes](internal-notes.md)).
 10. With `sessions: true`, the drawer lists an account's sessions and ends them
     ([active sessions](active-sessions.md)).
+11. With `inviteCodes: true`, admins hand out sign-up links with a usage cap
+    ([invite codes](invitation-codes.md)).
 
 ## Decisions
 

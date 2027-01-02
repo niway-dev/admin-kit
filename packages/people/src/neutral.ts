@@ -14,3 +14,10 @@ export type {
   Tag,
   TagAssignResult,
 } from './audiences'
+export type {
+  CreatedInviteCode,
+  InviteClaim,
+  InviteReservation,
+  PeopleInviteCode,
+  PeopleInviteCodes,
+} from './invite-codes'

@@ -280,6 +280,102 @@ system's own revocation: deleting rows from a session table can leave a cached s
 
 To roll back, remove `sessions: true`.
 
+## Invite codes
+
+A sign-up link that works a set number of times. Experimental and opt-in:
+
+```ts
+export const members = people({
+  inviteCodes: true, // or { holdSeconds: 900, signUpUrl: 'https://app.example.com/sign-up' }
+})
+```
+
+It adds the `peopleInviteCode` table: run your Better Auth migration. An admin gets **Create invite
+code** with **Maximum uses** (1 to 500), **Expires** and an optional label. The code and its link
+(`signUpUrl?invite=<code>`) are shown once; only a digest is stored. The list shows uses made, uses
+left and uses held by sign-ups under way, and **Revoke code** stops a code.
+
+| To            | A role needs                                   |
+| ------------- | ---------------------------------------------- |
+| see the codes | `people.read` and `people.invite-codes.read`   |
+| create one    | `people.read` and `people.invite-codes.create` |
+| revoke one    | `people.read` and `people.invite-codes.revoke` |
+
+### Redeem a code in your sign-up
+
+**The kit grants nothing and intercepts no sign-up.** Your server reserves a use, does its work,
+commits, and only then gives access. Put this where you already know who the person is, for example
+after they confirm their email:
+
+```ts
+async function redeem(code: string, account: { id: string; emailVerified: boolean }) {
+  if (!account.emailVerified) return false
+  // `requestId` and `subject` must be the same on every retry of this sign-up.
+  const claim = { code, requestId: `redeem:${account.id}`, subject: account.id }
+
+  if (!(await members.inviteCodes.reserve(claim)).ok) return false
+  try {
+    await prepareWorkspace(account.id) // yours, safe to run twice
+  } catch (error) {
+    await members.inviteCodes.release(claim)
+    throw error
+  }
+  if (!(await members.inviteCodes.commit(claim)).ok) return false
+  await grantAccess(account.id) // yours, safe to run twice
+  return true
+}
+```
+
+Answer `false` with one sentence, such as "This invitation is unavailable": it does not say whether
+the code exists, expired or is full. Rate-limit the route that takes the code, as any sign-up route.
+
+- `subject` is an identity you verified: your account id, a provider's subject, or an address you
+  have just proven. Never an address someone only typed, or one that can be reassigned. It is compared
+  exactly, so pass one canonical form.
+- One person holds one claim per code. Another `requestId` for them is refused until the hold ends.
+- `holdExpiresAt` from `reserve` is the deadline to `commit`. Retrying `reserve` does not move it.
+
+### When something fails
+
+| What happened                         | What to do                                       |
+| ------------------------------------- | ------------------------------------------------ |
+| your sign-up work threw               | `release`; the use returns at once               |
+| your process died before `commit`     | retry the same claim, or let the hold end        |
+| `commit` answered nothing             | retry it: a commit already made stays `ok`       |
+| `commit` answered `ok: false`         | grant nothing; the hold ended or the code closed |
+| `grantAccess` threw after `commit`    | run `redeem` again with the same claim           |
+| a call threw `INVITE_CODE_BUSY` (409) | retry it                                         |
+
+A committed use is never given back, even if you later delete the account.
+
+### Which databases qualify
+
+The cap needs one atomic "write only if unchanged". Invite codes turn on with Better Auth's Kysely
+(the built-in SQLite, PostgreSQL, MySQL, MSSQL and D1), Drizzle, MongoDB and memory adapters. With
+Prisma or another adapter they stay off, with a startup warning, until you pass your own write:
+
+```ts
+people({
+  inviteCodes: {
+    atomic: {
+      // Must change the row only if `version` still matches, in one database statement.
+      async compareAndSet(_ctx, { id, version, values }) {
+        const { count } = await prisma.peopleInviteCode.updateMany({
+          where: { id, version },
+          data: { ...values, version: version + 1 },
+        })
+        return count === 1
+      },
+    },
+  },
+})
+```
+
+The memory adapter holds the cap inside one process only. Without Better Auth, pass the same
+`atomic` and call `definition.service.inviteCodes.reserve(ctx, claim)`.
+
+To roll back, remove `inviteCodes` and drop `peopleInviteCode`. Accounts are not touched.
+
 ## Activity
 
 Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.

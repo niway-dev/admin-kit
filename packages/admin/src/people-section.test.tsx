@@ -1016,3 +1016,129 @@ describe('People sessions', () => {
     expect(drawer.queryByRole('tab', { name: 'Sessions' })).toBeNull()
   })
 })
+
+describe('invite codes', () => {
+  const code = {
+    id: 'c1',
+    label: 'Beta',
+    maxUses: 5,
+    used: 2,
+    held: 1,
+    remaining: 2,
+    status: 'active' as const,
+    createdBy: { id: 'boss', name: 'Boss', email: 'boss@example.com' },
+    createdAt: '2026-11-03T10:00:00.000Z',
+    expiresAt: null,
+    revokedAt: null,
+  }
+  const revoked = {
+    ...code,
+    id: 'c2',
+    label: null,
+    held: 0,
+    remaining: 0,
+    status: 'revoked' as const,
+    revokedAt: '2026-11-04T10:00:00.000Z',
+  }
+  const link = 'https://example.com/sign-up?invite=secret-code'
+
+  function codesApi(
+    overrides: Partial<Record<keyof PeopleApi, unknown>> = {},
+    extra: Partial<PeopleConfig> = {},
+  ) {
+    return fakeApi({
+      config: vi.fn(() => ok({ ...config, inviteCodesEnabled: true, maxCodeUses: 500, ...extra })),
+      inviteCodes: vi.fn(() => ok({ inviteCodes: [code, revoked], total: 2 })),
+      createInviteCode: vi.fn(() => ok({ inviteCode: code, code: 'secret-code', link })),
+      revokeInviteCode: vi.fn(() => ok({ revoked: true })),
+      ...overrides,
+    })
+  }
+
+  const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+
+  it('is absent from a server without invite codes', async () => {
+    await renderPanel()
+    expect(screen.queryByText('Invite codes')).toBeNull()
+  })
+
+  it('creates a code, shows its link once and forgets it', async () => {
+    const api = await renderPanel(codesApi())
+    await press('Create invite code')
+    const uses = await screen.findByRole('spinbutton', { name: 'Maximum uses' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Label' }), ' Beta ')
+    await userEvent.clear(uses)
+    await userEvent.type(uses, '501')
+    await press('Create code')
+    expect(screen.getByText('Enter a whole number from 1 to 500.')).toBeDefined()
+    expect(api.createInviteCode).not.toHaveBeenCalled()
+
+    await userEvent.clear(uses)
+    await userEvent.type(uses, '5')
+    await press('Create code')
+    expect(api.createInviteCode).toHaveBeenCalledWith({ maxUses: 5, label: 'Beta' })
+    expect(await screen.findByDisplayValue(link)).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Copy invite link' })).toBeDefined()
+
+    await press('Done')
+    await press('Create invite code')
+    expect(await screen.findByRole('spinbutton', { name: 'Maximum uses' })).toBeDefined()
+    expect(screen.queryByDisplayValue(link)).toBeNull()
+  })
+
+  it('says why a code was not created, even when the connection drops', async () => {
+    await renderPanel(
+      codesApi({ createInviteCode: vi.fn(() => Promise.reject(new Error('offline'))) }),
+    )
+    await press('Create invite code')
+    await press('Create code')
+    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Create code' })).toBeDefined()
+  })
+
+  it('shows used, available and revoked codes, and revokes after confirming', async () => {
+    const api = await renderPanel(codesApi())
+    await press('View codes')
+    expect(await screen.findByText('2 of 5 used · 2 left')).toBeDefined()
+    expect(screen.getByText('Sign-ups in progress: 1')).toBeDefined()
+    expect(screen.getByText('Available')).toBeDefined()
+    expect(screen.getByText('Revoked')).toBeDefined()
+    // A revoked code has nothing left to revoke.
+    const revoke = screen.getAllByRole('button', { name: /^Revoke code: Beta/ })
+    expect(screen.getAllByRole('button', { name: /^Revoke code/ })).toHaveLength(1)
+
+    await userEvent.click(revoke[0]!)
+    expect(api.revokeInviteCode).not.toHaveBeenCalled()
+    await press('Revoke code')
+    await waitFor(() => expect(api.revokeInviteCode).toHaveBeenCalledWith('c1'))
+    await waitFor(() => expect(api.inviteCodes).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not call a code available while every use is held', async () => {
+    const held = { ...code, used: 4, held: 1, remaining: 0 }
+    await renderPanel(codesApi({ inviteCodes: vi.fn(() => ok({ inviteCodes: [held], total: 1 })) }))
+    await press('View codes')
+    expect(await screen.findByText('All uses held')).toBeDefined()
+    expect(screen.queryByText('Available')).toBeNull()
+  })
+
+  it('offers Retry when the list cannot be loaded', async () => {
+    const inviteCodes = vi
+      .fn()
+      .mockImplementationOnce(() => Promise.reject(new Error('offline')))
+      .mockImplementation(() => ok({ inviteCodes: [], total: 0 }))
+    await renderPanel(codesApi({ inviteCodes }))
+    await press('View codes')
+    expect(await screen.findByText('Could not load the invite codes')).toBeDefined()
+    await press('Retry')
+    expect(await screen.findByText('No invite codes yet')).toBeDefined()
+  })
+
+  it('offers a role that may only read no way to create or revoke', async () => {
+    await renderPanel(codesApi({}, { operations: ['people.read', 'people.invite-codes.read'] }))
+    expect(screen.queryByRole('button', { name: 'Create invite code' })).toBeNull()
+    await press('View codes')
+    await screen.findByText('2 of 5 used · 2 left')
+    expect(screen.queryByRole('button', { name: /^Revoke code/ })).toBeNull()
+  })
+})

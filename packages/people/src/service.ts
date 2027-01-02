@@ -19,8 +19,10 @@ import {
   type InvitationStatus,
   type PeopleCoreOptions,
   resolveInvitations,
+  resolveInviteCodes,
 } from './model'
 import { type AudienceFilter, createAudienceService } from './audiences'
+import { createInviteCodeService } from './invite-codes'
 import { createNoteService } from './notes'
 import { createSessionService } from './sessions'
 import {
@@ -95,6 +97,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 ) {
   const { host, directory, enrich, activity: hostActivity, hooks = {}, actions = [] } = config
   const invitationOptions = resolveInvitations(config.invitations)
+  const inviteCodeOptions = resolveInviteCodes<Ctx>(config.inviteCodes)
   const invitations = (ctx: Ctx): RecordStore<InvitationRow> =>
     host.store<InvitationRow>(ctx, INVITATION_MODEL)
   const hookCtx = (ctx: Ctx, eventId?: string): HookContext => ({
@@ -329,6 +332,13 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 
   const notes = createNoteService<Ctx>({ host, lookupUsers, actorsOf })
   const sessions = createSessionService<Ctx>({ host, directory, lookupUsers })
+  const inviteCodes = createInviteCodeService<Ctx>({
+    host,
+    atomic: inviteCodeOptions.atomic,
+    holdSeconds: inviteCodeOptions.holdSeconds,
+    signUpUrl: inviteCodeOptions.signUpUrl ?? invitationOptions.signUpUrl,
+    actorsOf,
+  })
 
   /** One account and what happened to it, by its stable id. */
   async function profile(
@@ -572,6 +582,9 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 
   return {
     invitationOptions,
+    inviteCodes,
+    /** Asked for, with an atomic write: the model and routes exist. */
+    inviteCodesEnabled: inviteCodeOptions.atomic !== undefined,
     audiences,
     notes,
     sessions,

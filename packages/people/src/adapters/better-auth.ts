@@ -22,10 +22,17 @@ import {
   betterAuthHost,
   fromAuthContext,
 } from '@admin-kit/core/adapters/better-auth'
-import { createAuthEndpoint, getSessionFromCtx } from 'better-auth/api'
+import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { deviceLabel } from '../device'
+import type { InviteClaim } from '../invite-codes'
 import { peopleDefinition } from '../definition'
-import { buildModels, resolveInvitations, type PeopleCoreOptions } from '../model'
+import {
+  INVITE_CODE_MODEL,
+  buildModels,
+  resolveInvitations,
+  type InviteCodeAtomic,
+  type PeopleCoreOptions,
+} from '../model'
 
 type AuthContextArg = Parameters<typeof fromAuthContext>[0]
 type ModelSchemaOverride = { modelName?: string; fields?: Record<string, string> }
@@ -218,6 +225,38 @@ async function endAllSessions(ctx: BetterAuthCtx, userId: string) {
 
 const sessionsNotEnded = () =>
   new KitError('CONFLICT', 'SESSIONS_NOT_ENDED', 'The session could not be ended. Try again.')
+
+/**
+ * The database adapters whose `incrementOne` checks its `where` and writes in one
+ * atomic step (read in Better Auth 1.7.32): Kysely and Drizzle use one
+ * `UPDATE ... WHERE ... RETURNING`, or on MySQL a locking read in a transaction;
+ * MongoDB uses `findOneAndUpdate`; memory has no `await` between check and write.
+ * Prisma's depends on the query its engine emits, and an adapter without its own
+ * falls back to a read and then `updateMany`: neither is confirmed by its source.
+ */
+const ATOMIC_ADAPTERS: ReadonlySet<string> = new Set([
+  'kysely',
+  'drizzle',
+  'mongodb-adapter',
+  'memory',
+])
+
+/** Invite codes' atomic write on Better Auth's own adapter. */
+export const betterAuthInviteCodeAtomic: InviteCodeAtomic<BetterAuthCtx> = {
+  supports: (ctx) => ATOMIC_ADAPTERS.has(ctx.adapter.id),
+  async compareAndSet(ctx, { id, version, values }) {
+    const row = await ctx.adapter.incrementOne({
+      model: INVITE_CODE_MODEL,
+      where: [
+        { field: 'id', value: id },
+        { field: 'version', value: version },
+      ],
+      increment: { version: 1 },
+      set: values,
+    })
+    return Boolean(row)
+  },
+}
 
 /** Whether each directory built here may change a status under the host's options. */
 const statusWritable = new WeakMap<object, (options: BetterAuthCtx['options']) => boolean>()
@@ -515,6 +554,7 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
     peopleUserTag?: ModelSchemaOverride
     peopleSegment?: ModelSchemaOverride
     peopleNote?: ModelSchemaOverride
+    peopleInviteCode?: ModelSchemaOverride
   }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
@@ -552,8 +592,17 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const directory = writable ? { ...given } : given
   // Filled in `init`: each installed add-on's own answer to "may this caller read you".
   const siblingAccess = new Map<string, (ctx: BetterAuthCtx) => Promise<boolean>>()
+  const inviteCodeOptions = typeof options.inviteCodes === 'object' ? options.inviteCodes : {}
   const definition = peopleDefinition<BetterAuthCtx, Extra>({
     ...options,
+    ...(options.inviteCodes
+      ? {
+          inviteCodes: {
+            ...inviteCodeOptions,
+            atomic: inviteCodeOptions.atomic ?? betterAuthInviteCodeAtomic,
+          },
+        }
+      : {}),
     directory,
     host,
     // A plugin that cannot answer shows nothing.
@@ -564,6 +613,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
   const sessionsEnabled = options.sessions === true
+  const inviteCodesEnabled = service.inviteCodesEnabled
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -691,14 +741,53 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const inviteCodeEndpoints = {
+    peopleInviteCodes: createAuthEndpoint(
+      '/people/invite-codes',
+      { method: 'GET', query: schemas.inviteCodes },
+      (c) => run(c, route.peopleInviteCodes, c.query, (out) => c.json(out)),
+    ),
+    peopleCreateInviteCode: createAuthEndpoint(
+      '/people/invite-codes/create',
+      { method: 'POST', body: schemas.createInviteCode },
+      (c) => run(c, route.peopleCreateInviteCode, c.body, (out) => c.json(out)),
+    ),
+    peopleRevokeInviteCode: createAuthEndpoint(
+      '/people/invite-codes/revoke',
+      { method: 'POST', body: schemas.byId },
+      (c) => run(c, route.peopleRevokeInviteCode, c.body, (out) => c.json(out)),
+    ),
+  }
+
+  const serverCtx = async () => fromAuthContext(await authContext, null)
+
   return {
     id: 'people' as const,
     /** The host-neutral definition this plugin mounts. @experimental */
     definition,
     schema: betterAuthSchemaPort.emit(
-      buildModels({ invitations: invitationsEnabled, tags: tagsEnabled, notes: notesEnabled }),
+      buildModels({
+        invitations: invitationsEnabled,
+        tags: tagsEnabled,
+        notes: notesEnabled,
+        inviteCodes: inviteCodesEnabled,
+      }),
       options.schema,
     ),
+
+    // Better Auth refuses bad input before a route runs, where the runner's
+    // no-store header is never set.
+    hooks: {
+      after: [
+        {
+          matcher: (context: { path?: string }) =>
+            inviteCodesEnabled && (context.path?.startsWith('/people/invite-codes') ?? false),
+          handler: createAuthMiddleware(async (c) => {
+            c.setHeader('cache-control', 'private, no-store')
+          }),
+        },
+      ],
+    },
 
     init(context: AuthContextArg) {
       if (writable) {
@@ -706,6 +795,12 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
         else if (hasAdminPlugin(context.options)) directory.supportsBlockExpiry = true
       }
       provideContext(context)
+      if (inviteCodesEnabled && !service.inviteCodes.supported(fromAuthContext(context, null))) {
+        context.logger.warn(
+          `admin-kit: invite codes are off. The "${context.adapter.id}" database adapter has ` +
+            'no confirmed atomic write; pass inviteCodes.atomic.compareAndSet to turn them on.',
+        )
+      }
       definition.wire(betterAuthSiblings(context.options.plugins))
       for (const plugin of context.options.plugins ?? []) {
         const { canRead } = plugin as { canRead?: (ctx: BetterAuthCtx) => Promise<boolean> }
@@ -735,6 +830,23 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     /** Whether the email holds a pending invitation, for your own sign-up hook. */
     async isInvited(email: string): Promise<boolean> {
       return service.isInvited(fromAuthContext(await authContext, null), email)
+    },
+
+    /**
+     * The server-only calls of your sign-up flow. Reserve before you create the
+     * account, commit before you grant access, release when the sign-up fails.
+     * All refuse without `inviteCodes`, or without an atomic write. @experimental
+     */
+    inviteCodes: {
+      async reserve(claim: InviteClaim) {
+        return service.inviteCodes.reserve(await serverCtx(), claim)
+      },
+      async commit(claim: InviteClaim) {
+        return service.inviteCodes.commit(await serverCtx(), claim)
+      },
+      async release(claim: InviteClaim) {
+        return service.inviteCodes.release(await serverCtx(), claim)
+      },
     },
 
     /**
@@ -778,6 +890,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ...((tagsEnabled ? tagEndpoints : {}) as typeof tagEndpoints),
       ...((notesEnabled ? noteEndpoints : {}) as typeof noteEndpoints),
       ...((sessionsEnabled ? sessionEndpoints : {}) as typeof sessionEndpoints),
+      ...((inviteCodesEnabled ? inviteCodeEndpoints : {}) as typeof inviteCodeEndpoints),
     }),
   }
 }

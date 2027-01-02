@@ -54,6 +54,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BlockDialog, type Block } from './block-dialog'
 import { formatDate, formatInstant } from './format'
 import { actionIcon, allows } from './helpers'
+import { InviteCodes } from './invite-codes'
 import {
   GrantDialog,
   MAX_FILTER_TAGS,
@@ -705,6 +706,18 @@ export function PeopleSection({
                 ) : null}
               </>
             }
+          />
+        ) : null}
+
+        {config.inviteCodesEnabled &&
+        (allows(config, 'people.invite-codes.read') ||
+          allows(config, 'people.invite-codes.create')) ? (
+          <InviteCodes
+            api={api}
+            maxUses={config.maxCodeUses ?? 1}
+            canList={allows(config, 'people.invite-codes.read')}
+            canCreate={allows(config, 'people.invite-codes.create')}
+            canRevoke={allows(config, 'people.invite-codes.revoke')}
           />
         ) : null}
 

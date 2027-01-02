@@ -18,6 +18,9 @@ import * as z from 'zod'
 import {
   INVITATION_MODEL,
   INVITATION_STATUSES,
+  INVITE_CODE_MODEL,
+  MAX_CODE_LABEL_LENGTH,
+  MAX_CODE_USES,
   MAX_FILTER_TAGS,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
@@ -31,6 +34,7 @@ import { type ActivitySource, HISTORY_MODULES, type HistoryModule } from './hist
 import { MAX_LIMIT, createPeopleService } from './service'
 import { parseTagIds } from './audiences'
 import { MAX_NOTE_PAGE, type NoteRights } from './notes'
+import { MAX_CODE_PAGE } from './invite-codes'
 
 /** @experimental */
 export type PeopleDefinitionOptions<
@@ -61,7 +65,7 @@ export function peopleDefinition<
   assertValidActions(actions as never)
   const maxBatchSize = resolveMaxBatchSize(options.maxBatchSize, 'people')
   const service = createPeopleService<Ctx, Extra>(options)
-  const { invitationOptions, audiences } = service
+  const { invitationOptions, audiences, inviteCodes, inviteCodesEnabled } = service
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
   const sessionsEnabled = options.sessions === true
@@ -108,6 +112,20 @@ export function peopleDefinition<
     updateNote: z.object({ ...noteRef, body: noteBody }),
     deleteNote: z.object(noteRef),
     sessions: z.object({ userId: id }),
+    inviteCodes: z.object({
+      limit: z.coerce.number().int().min(1).max(MAX_CODE_PAGE).optional(),
+      offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+    }),
+    createInviteCode: z.object({
+      label: z.string().trim().max(MAX_CODE_LABEL_LENGTH).optional(),
+      maxUses: z.number().int().min(1).max(MAX_CODE_USES),
+      /** An ISO instant with `Z` or an offset. Without it the code never expires. */
+      expiresAt: z
+        .string()
+        .max(40)
+        .pipe(z.iso.datetime({ offset: true }))
+        .optional(),
+    }),
     revokeSession: z.object({ userId: id, sessionId: id }),
     createTag: z.object({ name }),
     renameTag: z.object({ id, name }),
@@ -170,6 +188,7 @@ export function peopleDefinition<
         (id) =>
           (tagsEnabled || id !== 'people.tags') &&
           (notesEnabled || !id.startsWith('people.notes.')) &&
+          (inviteCodesEnabled || !id.startsWith('people.invite-codes.')) &&
           (sessionsEnabled || !id.startsWith('people.sessions.')),
       ),
     }
@@ -184,7 +203,10 @@ export function peopleDefinition<
       operation: 'people.read',
       handler: async ({ ctx, can }) => ({
         contractVersion: PEOPLE_CONTRACT_VERSION,
-        models: invitationOptions.enabled ? { invitation: INVITATION_MODEL } : {},
+        models: {
+          ...(invitationOptions.enabled ? { invitation: INVITATION_MODEL } : {}),
+          ...(inviteCodesEnabled ? { inviteCode: INVITE_CODE_MODEL } : {}),
+        },
         invitationsEnabled: invitationOptions.enabled,
         invitationMode: invitationOptions.mode,
         signUpUrl: invitationOptions.signUpUrl,
@@ -197,6 +219,9 @@ export function peopleDefinition<
         ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
         ...(notesEnabled ? { notesEnabled: true } : {}),
         ...(sessionsEnabled ? sessionCapabilities(can) : {}),
+        ...(inviteCodesEnabled && inviteCodes.supported(ctx)
+          ? { inviteCodesEnabled: true, maxCodeUses: MAX_CODE_USES }
+          : {}),
         ...peopleOperations(can),
       }),
     }),
@@ -499,6 +524,51 @@ export function peopleDefinition<
     }),
   }
 
+  // Every one also takes `people.read`, and answers one admin: never cached.
+  const inviteCodeRoutes = {
+    peopleInviteCodes: route({
+      id: 'peopleInviteCodes',
+      method: 'GET',
+      path: '/people/invite-codes',
+      auth: 'admin',
+      operation: 'people.invite-codes.read',
+      noStore: true,
+      input: schemas.inviteCodes,
+      handler: ({ ctx, input, can }) => {
+        assertMayRead(can)
+        return inviteCodes.list(ctx, input)
+      },
+    }),
+
+    peopleCreateInviteCode: route({
+      id: 'peopleCreateInviteCode',
+      method: 'POST',
+      path: '/people/invite-codes/create',
+      auth: 'admin',
+      operation: 'people.invite-codes.create',
+      noStore: true,
+      input: schemas.createInviteCode,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return inviteCodes.create(ctx, input, signedIn(user))
+      },
+    }),
+
+    peopleRevokeInviteCode: route({
+      id: 'peopleRevokeInviteCode',
+      method: 'POST',
+      path: '/people/invite-codes/revoke',
+      auth: 'admin',
+      operation: 'people.invite-codes.revoke',
+      noStore: true,
+      input: schemas.byId,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return inviteCodes.revoke(ctx, input.id, signedIn(user))
+      },
+    }),
+  }
+
   const invitationRoutes: readonly string[] = ['peopleInvitations', 'peopleInvite', 'peopleRevoke']
 
   const definition = {
@@ -507,6 +577,7 @@ export function peopleDefinition<
       invitations: invitationOptions.enabled,
       tags: tagsEnabled,
       notes: notesEnabled,
+      inviteCodes: inviteCodesEnabled,
     }),
     routes: [
       ...Object.values(routes).filter(
@@ -515,6 +586,7 @@ export function peopleDefinition<
       ...(tagsEnabled ? Object.values(tagRoutes) : []),
       ...(notesEnabled ? Object.values(noteRoutes) : []),
       ...(sessionsEnabled ? Object.values(sessionRoutes) : []),
+      ...(inviteCodesEnabled ? Object.values(inviteCodeRoutes) : []),
     ],
     triggers: { userSignedUp: service.userSignedUp },
     api: {
@@ -536,7 +608,7 @@ export function peopleDefinition<
   return {
     ...definition,
     /** The routes by id, each with its own input and output types. */
-    route: { ...routes, ...tagRoutes, ...noteRoutes, ...sessionRoutes },
+    route: { ...routes, ...tagRoutes, ...noteRoutes, ...sessionRoutes, ...inviteCodeRoutes },
     /** The input schemas, for transports that validate before the route runs. */
     schemas,
     service,

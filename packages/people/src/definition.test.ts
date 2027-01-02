@@ -732,3 +732,32 @@ describe('peopleDefinition sessions', () => {
     expect(JSON.stringify([failure.message, errors.mock.calls])).not.toContain('secret-token')
   })
 })
+
+describe('invite codes on a host of its own', () => {
+  const ids = (definition: ReturnType<typeof setup>['definition']) =>
+    definition.routes.map((route) => route.id).filter((id) => id.includes('InviteCode'))
+
+  it('stays off until the host gives an atomic write', async () => {
+    const { call, definition } = setup({ inviteCodes: true })
+
+    expect(ids(definition)).toEqual([])
+    expect(JSON.stringify(definition.models)).not.toContain('peopleInviteCode')
+    await expect(call('peopleConfig')).resolves.not.toHaveProperty('inviteCodesEnabled')
+    await expect(call('peopleCreateInviteCode', { maxUses: 1 })).rejects.toMatchObject({
+      code: 'INVITE_CODES_UNAVAILABLE',
+    })
+  })
+
+  it('creates codes through the host store and reports what is left', async () => {
+    const compareAndSet = vi.fn(async () => true)
+    const { call, definition } = setup({ inviteCodes: { atomic: { compareAndSet } } })
+
+    expect(ids(definition)).toHaveLength(3)
+    await call('peopleCreateInviteCode', { maxUses: 2 })
+
+    await expect(call('peopleInviteCodes')).resolves.toMatchObject({
+      total: 1,
+      inviteCodes: [{ used: 0, remaining: 2, status: 'active' }],
+    })
+  })
+})

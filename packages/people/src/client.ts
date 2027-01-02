@@ -17,6 +17,7 @@ import type {
 } from './service'
 import type { Segment, SegmentInput, Tag, TagAssignResult } from './audiences'
 import type { PeopleNote } from './notes'
+import type { CreatedInviteCode, PeopleInviteCode, PeopleInviteCodes } from './invite-codes'
 import type { PeopleSession, PeopleSessions } from './sessions'
 
 /**
@@ -38,6 +39,7 @@ export const peopleClient = () =>
       '/people/segments/targets': 'GET',
       '/people/notes': 'GET',
       '/people/sessions': 'GET',
+      '/people/invite-codes': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -88,9 +90,16 @@ export type ListedSession = Omit<PeopleSession, 'createdAt' | 'expiresAt'> & {
 
 export type ListedSessions = Omit<PeopleSessions, 'sessions'> & { sessions: ListedSession[] }
 
+/** One invite code as the panel receives it: dates arrive as ISO strings. */
+export type ListedInviteCode = Omit<PeopleInviteCode, 'createdAt' | 'expiresAt' | 'revokedAt'> & {
+  createdAt: string | Date
+  expiresAt: string | Date | null
+  revokedAt: string | Date | null
+}
+
 export type PeopleConfig = {
   contractVersion: number
-  models: { invitation?: string }
+  models: { invitation?: string; inviteCode?: string }
   invitationsEnabled: boolean
   invitationMode: InvitationMode
   signUpUrl: string | null
@@ -114,6 +123,10 @@ export type PeopleConfig = {
   canListSessions?: boolean
   canRevokeSession?: boolean
   canRevokeAllSessions?: boolean
+  /** Whether the server has invite codes it can enforce. Missing when it does not. */
+  inviteCodesEnabled?: boolean
+  /** The most uses one invite code may have. */
+  maxCodeUses?: number
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
@@ -140,6 +153,7 @@ export type PeopleListQuery = {
 export type { InvitationStatus, InviteSkipReason, PeopleCounts, UserStatus }
 export type { Segment, SegmentInput, Tag, TagAssignResult }
 export type { PeopleSession, PeopleSessions }
+export type { CreatedInviteCode, PeopleInviteCode, PeopleInviteCodes }
 
 export type PeopleApi = ReturnType<typeof createPeopleClient>
 
@@ -195,6 +209,19 @@ export function createPeopleClient(http: HttpClient) {
       http.post<{ userId: string; ownAccount: boolean }>('/people/sessions/revoke-all', {
         userId,
       }),
+    inviteCodes: (query: { limit?: number; offset?: number } = {}) =>
+      http.get<Omit<PeopleInviteCodes, 'inviteCodes'> & { inviteCodes: ListedInviteCode[] }>(
+        '/people/invite-codes',
+        query,
+      ),
+    /** The answer is the only time the code itself is sent. */
+    createInviteCode: (body: { label?: string; maxUses: number; expiresAt?: string }) =>
+      http.post<Omit<CreatedInviteCode, 'inviteCode'> & { inviteCode: ListedInviteCode }>(
+        '/people/invite-codes/create',
+        body,
+      ),
+    revokeInviteCode: (id: string) =>
+      http.post<{ revoked: boolean }>('/people/invite-codes/revoke', { id }),
     tags: () => http.get<{ tags: Tag[] }>('/people/tags'),
     createTag: (name: string) => http.post<Tag>('/people/tags/create', { name }),
     renameTag: (id: string, name: string) => http.post<Tag>('/people/tags/rename', { id, name }),
