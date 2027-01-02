@@ -5,6 +5,10 @@ import {
   type RouteDefinition,
   type UserHistoryReader,
   describeOperations,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -264,9 +268,25 @@ export function featuresDefinition<const R extends FeatureRegistry, Ctx = unknow
     })
   }
 
+  const grantsOf = (ctx: Ctx) => options.host.store<FeatureGrantRow>(ctx, FEATURE_GRANT_MODEL)
+
+  const userData: UserDataProvider<Ctx> = {
+    async exportUser(ctx, { userId }) {
+      const found = await readUserRows(grantsOf(ctx), [{ field: 'userId', value: userId }])
+      return {
+        records: {
+          grants: found.rows.map((row) => pickFields(row, ['key', 'source', 'createdAt'])),
+        },
+        truncated: found.truncated,
+      }
+    },
+    purgeUser: (ctx, { userId }) =>
+      deleteUserRows(grantsOf(ctx), [{ field: 'userId', value: userId }]),
+  }
+
   const definition = {
     id: 'features' as const,
-    api: { historyForUser },
+    api: { historyForUser, ...userData },
     models: buildModels(),
     routes: Object.values(routes),
     /**

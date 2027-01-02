@@ -11,6 +11,7 @@ import type {
   UserHistorySubject,
   UserStatus,
 } from '@admin-kit/core'
+import type { AccountDeletionOptions, AccountExportOptions } from './privacy'
 
 /** The version of the `/people/*` response contract. */
 export const PEOPLE_CONTRACT_VERSION = 1
@@ -28,6 +29,8 @@ export const SEGMENT_MODEL = 'peopleSegment'
 export const NOTE_MODEL = 'peopleNote'
 /** The model of `inviteCodes`, which does not exist without it. */
 export const INVITE_CODE_MODEL = 'peopleInviteCode'
+/** The model of `accountDeletion`, which does not exist without it. */
+export const DELETION_MODEL = 'peopleDeletion'
 
 /**
  * The most uses one invite code may have. Its claims live on its own row, and
@@ -80,6 +83,8 @@ export type InvitationRow = {
   createdAt: Date
   expiresAt: Date | null
   acceptedAt: Date | null
+  /** With `accountExport` or `accountDeletion`: who accepted it. */
+  acceptedUserId?: string | null
   revokedAt: Date | null
 }
 
@@ -142,6 +147,26 @@ export type InviteCodeRow = {
   claims: string
   /** Starts at 1 and grows with each write. A write states the one it saw. */
   version: number
+}
+
+/** One account deletion. It outlives the account, so it names no one but by id. */
+export type DeletionRow = {
+  id: string
+  /** The account being deleted. One operation each. */
+  userId: string
+  /** Who ran the last attempt. */
+  actorId: string
+  status: 'running' | 'failed' | 'completed'
+  /** Where the last attempt is, or stopped. */
+  stage: string | null
+  /** Grows with each write. A write states the one it saw. */
+  version: number
+  /** JSON of the record ids to review, and of those not yet confirmed removed. */
+  records: string | null
+  /** Until then the running attempt holds the operation. */
+  leaseUntil: Date | null
+  createdAt: Date
+  completedAt: Date | null
 }
 
 /**
@@ -263,6 +288,16 @@ export type PeopleCoreOptions<
    * and off without an atomic write. @experimental
    */
   inviteCodes?: boolean | InviteCodeOptions<Ctx>
+  /**
+   * Lets an admin with `people.export` download what the kit holds about one
+   * account. Default: off. @experimental
+   */
+  accountExport?: boolean | AccountExportOptions
+  /**
+   * Lets an admin with `people.delete` delete one account everywhere the kit
+   * keeps it, then in your app: one more model. Default: off. @experimental
+   */
+  accountDeletion?: AccountDeletionOptions<Ctx>
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort
@@ -291,7 +326,17 @@ export function buildModels({
   tags = false,
   notes = false,
   inviteCodes = false,
-}: { invitations?: boolean; tags?: boolean; notes?: boolean; inviteCodes?: boolean } = {}) {
+  deletion = false,
+  accountLink = false,
+}: {
+  invitations?: boolean
+  tags?: boolean
+  notes?: boolean
+  inviteCodes?: boolean
+  deletion?: boolean
+  /** Invitations record which account accepted them. For export and deletion. */
+  accountLink?: boolean
+} = {}) {
   const createdAt = {
     type: 'date',
     required: true,
@@ -310,6 +355,17 @@ export function buildModels({
       createdAt: { ...createdAt, index: true },
       expiresAt: { type: 'date', required: false, input: false },
       acceptedAt: { type: 'date', required: false, input: false },
+      // The one provable link to an account: the sign-up that accepted it.
+      ...(accountLink
+        ? {
+            acceptedUserId: {
+              type: 'string' as const,
+              required: false,
+              input: false,
+              index: true,
+            },
+          }
+        : {}),
       revokedAt: { type: 'date', required: false, input: false },
     },
   }
@@ -383,8 +439,26 @@ export function buildModels({
       version: { ...count, defaultValue: 1 },
     },
   }
+  const deletionModel: ModelDefinition = {
+    key: DELETION_MODEL,
+    defaultName: DELETION_MODEL,
+    fields: {
+      // No reference: the record must survive the account it is about.
+      userId: uniqueText,
+      actorId: text,
+      status: { ...text, index: true },
+      stage: { type: 'string', required: false, input: false },
+      version: { ...count, defaultValue: 1 },
+      // JSON: the records this deletion could not prove, by id.
+      records: { type: 'string', required: false, input: false },
+      leaseUntil: optionalDate,
+      createdAt: { ...createdAt, index: true },
+      completedAt: optionalDate,
+    },
+  }
   return [
     ...(invitations ? [invitation] : []),
+    ...(deletion ? [deletionModel] : []),
     ...(inviteCodes ? [inviteCode] : []),
     ...(tags ? [tag, userTag, segment] : []),
     ...(notes ? [note] : []),

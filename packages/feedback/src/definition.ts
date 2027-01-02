@@ -4,6 +4,10 @@ import {
   type HostUser,
   type RouteDefinition,
   describeOperations,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -15,8 +19,13 @@ import {
   FEEDBACK_VOTE_MODEL,
   type FeedbackCoreOptions,
   buildModels,
+  type FeedbackItemRow,
+  type FeedbackVoteRow,
 } from './model'
 import { MAX_LIMIT, PUBLIC_MAX_LIMIT, createFeedbackService } from './service'
+
+const PURGE_BATCH = 200
+const PURGE_BATCHES = 50
 
 const DEFAULT_RATE_LIMIT = {
   submit: { window: 60, max: 5 },
@@ -183,8 +192,56 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
     }),
   }
 
+  const items = (ctx: Ctx) => options.host.store<FeedbackItemRow>(ctx, FEEDBACK_ITEM_MODEL)
+  const votes = (ctx: Ctx) => options.host.store<FeedbackVoteRow>(ctx, FEEDBACK_VOTE_MODEL)
+  const own = (userId: string) => [{ field: 'userId', value: userId }]
+
+  const userData: UserDataProvider<Ctx> = {
+    async exportUser(ctx, { userId }) {
+      const suggestions = await readUserRows(items(ctx), own(userId))
+      const cast = await readUserRows(votes(ctx), own(userId))
+      return {
+        records: {
+          items: suggestions.rows.map((item) =>
+            pickFields(item, [
+              'id',
+              'title',
+              'body',
+              'category',
+              'status',
+              'published',
+              'publicTitle',
+              'publicBody',
+              'createdAt',
+              'updatedAt',
+              'publishedAt',
+            ]),
+          ),
+          // The id only: what was voted on may be another person's text.
+          votes: cast.rows.map((vote) => pickFields(vote, ['itemId', 'createdAt'])),
+        },
+        truncated: suggestions.truncated || cast.truncated,
+      }
+    },
+    async purgeUser(ctx, { userId }) {
+      await deleteUserRows(votes(ctx), own(userId))
+      // The votes on a person's items go first: not every store cascades.
+      for (let batch = 0; batch < PURGE_BATCHES; batch++) {
+        const found = await items(ctx).findMany({ where: own(userId), limit: PURGE_BATCH })
+        if (found.length === 0) return
+        const ids = found.map((item) => item.id)
+        await deleteUserRows(votes(ctx), [{ field: 'itemId', operator: 'in', value: ids }])
+        await deleteUserRows(items(ctx), [{ field: 'id', operator: 'in', value: ids }])
+      }
+      if ((await items(ctx).count(own(userId))) > 0) {
+        throw new Error('admin-kit: feedback remains after deletion; run the deletion again')
+      }
+    },
+  }
+
   const definition = {
     id: 'feedback' as const,
+    api: userData,
     models: buildModels(),
     routes: Object.values(routes),
   } satisfies AddonDefinition<Ctx>

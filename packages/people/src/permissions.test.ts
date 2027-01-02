@@ -186,7 +186,7 @@ describe('people() with permissions', () => {
   it('refuses a malformed map at startup', () => {
     expect(() => people({ permissions: {} })).toThrow(/at least one role/)
     expect(() => people({ permissions: { support: [] } })).toThrow(/at least one operation/)
-    expect(() => people({ permissions: { support: ['people.delete' as never] } })).toThrow(
+    expect(() => people({ permissions: { support: ['people.destroy' as never] } })).toThrow(
       /unknown operation/,
     )
   })

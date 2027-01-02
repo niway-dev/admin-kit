@@ -7,6 +7,7 @@ import {
   OPERATION_DENIED,
   type PermissionId,
   type RouteDefinition,
+  type UserDataProvider,
   type UserHistoryReader,
   assertValidActions,
   describeActions,
@@ -31,6 +32,12 @@ import {
   buildModels,
   type PeopleCoreOptions,
 } from './model'
+import {
+  DATA_MODULES,
+  type DataModule,
+  type PrivacyServiceOptions,
+  createPrivacyService,
+} from './privacy'
 import { type ActivitySource, HISTORY_MODULES, type HistoryModule } from './history'
 import { MAX_LIMIT, createPeopleService } from './service'
 import { parseTagIds } from './audiences'
@@ -50,6 +57,13 @@ export type PeopleDefinitionOptions<
    * where each add-on has its own; without it, People's map needs `<module>.read`.
    */
   historyAccess?: (ctx: Ctx, module: HistoryModule) => boolean | Promise<boolean>
+  /** The same for a sibling's rows in an account export. */
+  dataAccess?: (ctx: Ctx, module: DataModule) => boolean | Promise<boolean>
+  /**
+   * Whether an account belongs to staff, who are never deleted here. Default:
+   * its role list contains `admin`.
+   */
+  isStaff?: PrivacyServiceOptions<Ctx>['isStaff']
 }
 
 /**
@@ -71,6 +85,12 @@ export function peopleDefinition<
   const notesEnabled = options.notes === true
   const sessionsEnabled = options.sessions === true
   const { notes, sessions } = service
+  const exportEnabled = Boolean(options.accountExport)
+  const deletionEnabled = options.accountDeletion !== undefined
+  if (deletionEnabled && typeof options.accountDeletion!.confirm !== 'function') {
+    throw new Error('people: accountDeletion needs a confirm function')
+  }
+  const privacy = createPrivacyService<Ctx>(options as unknown as PrivacyServiceOptions<Ctx>)
 
   const page = {
     limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -140,6 +160,9 @@ export function peopleDefinition<
       tags: tagList,
     }),
     profile: z.object({ userId: z.string().min(1).max(255) }),
+    account: z.object({ userId: id }),
+    downloadExport: z.object({ token: z.string().min(1).max(2000) }),
+    deleteAccount: z.object({ userId: id, email: z.string().max(320).default('') }),
     // Without tags the schema is the one it always was.
     list: z.object({
       ...listShape,
@@ -190,6 +213,8 @@ export function peopleDefinition<
           (tagsEnabled || id !== 'people.tags') &&
           (notesEnabled || !id.startsWith('people.notes.')) &&
           (codes || !id.startsWith('people.invite-codes.')) &&
+          (exportEnabled || id !== 'people.export') &&
+          (deletionEnabled || id !== 'people.delete') &&
           (sessionsEnabled || !id.startsWith('people.sessions.')),
       ),
     }
@@ -223,6 +248,8 @@ export function peopleDefinition<
           ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
           ...(notesEnabled ? { notesEnabled: true } : {}),
           ...(sessionsEnabled ? sessionCapabilities(can) : {}),
+          ...(exportEnabled && (!can || can('people.export')) ? { canExport: true } : {}),
+          ...(deletionEnabled && (!can || can('people.delete')) ? { canDelete: true } : {}),
           ...(codes
             ? {
                 inviteCodesEnabled: true,
@@ -578,6 +605,87 @@ export function peopleDefinition<
     }),
   }
 
+  /** Whether the caller may read a sibling's rows, by that add-on's rules where it has them. */
+  const mayReadData = (ctx: Ctx, can: Can | undefined) => async (module: DataModule) =>
+    options.dataAccess ? options.dataAccess(ctx, module) : !can || can(`${module}.read`)
+
+  // Every one also takes `people.read`, and is about one person: never cached.
+  const accountRoutes = {
+    peopleAccount: route({
+      id: 'peopleAccount',
+      method: 'GET',
+      path: '/people/account',
+      auth: 'admin',
+      operation: 'people.read',
+      noStore: true,
+      input: schemas.account,
+      handler: ({ ctx, input, user, can }) =>
+        privacy.overview(ctx, input.userId, signedIn(user), {
+          export: !can || can('people.export'),
+          delete: !can || can('people.delete'),
+        }),
+    }),
+  }
+
+  const exportRoutes = {
+    peopleExport: route({
+      id: 'peopleExport',
+      method: 'POST',
+      path: '/people/export',
+      auth: 'admin',
+      operation: 'people.export',
+      noStore: true,
+      input: schemas.account,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return privacy.prepareExport(ctx, input.userId, signedIn(user), mayReadData(ctx, can))
+      },
+    }),
+
+    peopleDownloadExport: route({
+      id: 'peopleDownloadExport',
+      method: 'POST',
+      path: '/people/export/download',
+      auth: 'admin',
+      operation: 'people.export',
+      noStore: true,
+      input: schemas.downloadExport,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return privacy.download(ctx, input.token, signedIn(user), mayReadData(ctx, can))
+      },
+    }),
+  }
+
+  const deletionRoutes = {
+    peopleDelete: route({
+      id: 'peopleDelete',
+      method: 'POST',
+      path: '/people/delete',
+      auth: 'admin',
+      operation: 'people.delete',
+      noStore: true,
+      input: schemas.deleteAccount,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return privacy.deleteAccount(ctx, input, signedIn(user))
+      },
+    }),
+
+    peopleDeletions: route({
+      id: 'peopleDeletions',
+      method: 'GET',
+      path: '/people/deletions',
+      auth: 'admin',
+      operation: 'people.delete',
+      noStore: true,
+      handler: async ({ ctx, can }) => {
+        assertMayRead(can)
+        return { deletions: await privacy.incompleteDeletions(ctx) }
+      },
+    }),
+  }
+
   const invitationRoutes: readonly string[] = ['peopleInvitations', 'peopleInvite', 'peopleRevoke']
 
   const definition = {
@@ -587,6 +695,8 @@ export function peopleDefinition<
       tags: tagsEnabled,
       notes: notesEnabled,
       inviteCodes: inviteCodesEnabled,
+      deletion: deletionEnabled,
+      accountLink: exportEnabled || deletionEnabled,
     }),
     routes: [
       ...Object.values(routes).filter(
@@ -596,6 +706,9 @@ export function peopleDefinition<
       ...(notesEnabled ? Object.values(noteRoutes) : []),
       ...(sessionsEnabled ? Object.values(sessionRoutes) : []),
       ...(inviteCodesEnabled ? Object.values(inviteCodeRoutes) : []),
+      ...(exportEnabled || deletionEnabled ? Object.values(accountRoutes) : []),
+      ...(exportEnabled ? Object.values(exportRoutes) : []),
+      ...(deletionEnabled ? Object.values(deletionRoutes) : []),
     ],
     triggers: { userSignedUp: service.userSignedUp },
     api: {
@@ -611,13 +724,30 @@ export function peopleDefinition<
         const read = siblings.get(id)?.api?.historyForUser
         return typeof read === 'function' ? [{ id, read: read as UserHistoryReader<Ctx> }] : []
       })
+      privacy.wire(
+        new Map(
+          DATA_MODULES.flatMap((id) => {
+            const sibling = siblings.get(id)
+            return sibling ? [[id, (sibling.api ?? {}) as UserDataProvider<Ctx>] as const] : []
+          }),
+        ),
+      )
     },
   } satisfies AddonDefinition<Ctx>
 
   return {
     ...definition,
     /** The routes by id, each with its own input and output types. */
-    route: { ...routes, ...tagRoutes, ...noteRoutes, ...sessionRoutes, ...inviteCodeRoutes },
+    route: {
+      ...routes,
+      ...tagRoutes,
+      ...noteRoutes,
+      ...sessionRoutes,
+      ...inviteCodeRoutes,
+      ...accountRoutes,
+      ...exportRoutes,
+      ...deletionRoutes,
+    },
     /** The input schemas, for transports that validate before the route runs. */
     schemas,
     service,

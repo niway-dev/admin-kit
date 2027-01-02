@@ -17,6 +17,12 @@ import {
   resolveMaxBatchSize,
   untrustedFieldsShape,
   untrustedInputFields,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
+  normalizeEmail,
+  type UserDataSubject,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -353,9 +359,87 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
     return events.filter((event) => new Date(event.occurredAt) >= createdAt)
   }
 
+  const rows = (ctx: Ctx) => host.store<WaitlistEntryBase>(ctx, WAITLIST_MODEL)
+  // Server-only and reference fields are the host's own records about an entry.
+  const submitted = Object.keys(untrustedInputFields(additionalFields))
+
+  /**
+   * The link to an account comes from an address match, so it proves nothing by
+   * itself: the address may be unverified, or have had an earlier owner. An entry
+   * is the account's only when it is linked, the account's verified address is the
+   * entry's, and the entry is not older than the account.
+   */
+  async function recordsOf(ctx: Ctx, subject: UserDataSubject) {
+    const email = subject.email ? normalizeEmail(subject.email) : ''
+    const linked = await readUserRows(rows(ctx), [{ field: 'userId', value: subject.userId }])
+    const matching = email
+      ? await readUserRows(rows(ctx), [{ field: 'email', value: email }])
+      : { rows: [], truncated: false }
+    const since = subject.createdAt ? new Date(subject.createdAt).getTime() : Number.NaN
+    const owned = linked.rows.filter(
+      (entry) =>
+        subject.emailVerified === true &&
+        email !== '' &&
+        entry.email === email &&
+        new Date(entry.createdAt).getTime() >= since,
+    )
+    const mine = new Set(owned.map((entry) => entry.id))
+    const review = new Set(
+      [...linked.rows, ...matching.rows].map((entry) => entry.id).filter((id) => !mine.has(id)),
+    )
+    return { owned, review: [...review], truncated: linked.truncated || matching.truncated }
+  }
+
+  const userData: UserDataProvider<Ctx> = {
+    async findUserRecords(ctx, subject) {
+      const found = await recordsOf(ctx, subject)
+      // A partial list would leave records nobody is told about.
+      if (found.truncated) throw new Error('admin-kit: too many waitlist entries for one account')
+      return { owned: found.owned.map((entry) => entry.id), review: found.review }
+    },
+    async exportUser(ctx, subject) {
+      const found = await recordsOf(ctx, subject)
+      return {
+        records: {
+          entries: found.owned.map((entry) =>
+            pickFields(entry, [
+              'email',
+              'source',
+              'locale',
+              'status',
+              'position',
+              'createdAt',
+              'decidedAt',
+              ...(referrals ? ['referralCode', 'referralCount'] : []),
+              ...submitted,
+            ]),
+          ),
+        },
+        truncated: found.truncated,
+        review: found.review,
+      }
+    },
+    async purgeUser(ctx, subject) {
+      const found = await recordsOf(ctx, subject)
+      const ids = found.owned.map((entry) => entry.id)
+      if (ids.length > 0) {
+        if (referrals) {
+          // Entries these referred keep their place and stop pointing at them.
+          for (const id of ids) {
+            await rows(ctx).updateWhere([{ field: 'referrerId', value: id }], { referrerId: null })
+          }
+        }
+        await deleteUserRows(rows(ctx), [{ field: 'id', operator: 'in', value: ids }])
+      }
+      if (found.truncated) {
+        throw new Error('admin-kit: too many waitlist entries for one account')
+      }
+    },
+  }
+
   const definition = {
     id: 'waitlist' as const,
-    api: { historyForUser },
+    api: { historyForUser, ...userData },
     models: buildModels(additionalFields, { referrals }),
     routes: Object.values(routes),
     triggers: {

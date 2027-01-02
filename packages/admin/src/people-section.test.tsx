@@ -1176,3 +1176,307 @@ describe('invite codes', () => {
     expect(screen.queryByRole('button', { name: /^Revoke code/ })).toBeNull()
   })
 })
+
+describe('People privacy', () => {
+  const modules = ['account', 'people', 'waitlist']
+  const plan = (deletion: Record<string, unknown> = {}) =>
+    ok({
+      export: { modules, excluded: ['internal-notes', 'credentials-and-tokens'] },
+      deletion: {
+        modules,
+        retained: ['actor-ids', 'deletion-record'],
+        blocker: null,
+        missing: [],
+        review: [],
+        operation: null,
+        ...deletion,
+      },
+    })
+  const outcome = (status: string, stage: string | null = null) => ({
+    operationId: 'op1',
+    userId: 'u1',
+    status,
+    stage,
+    review: [],
+  })
+  const prepared = (extra: Record<string, unknown> = {}) =>
+    ok({
+      token: 'tok',
+      expiresAt: '2026-12-01T10:05:00.000Z',
+      complete: true,
+      modules: [{ id: 'account', status: 'included' }],
+      review: [],
+      ...extra,
+    })
+
+  function privacyApi(overrides: Record<string, unknown> = {}) {
+    const api = {
+      account: vi.fn((_userId: string): unknown => plan()),
+      exportAccount: vi.fn((_userId: string): unknown => prepared()),
+      downloadExport: vi.fn((_token: string): unknown =>
+        ok({ format: 'admin-kit.account-export' }),
+      ),
+      deleteAccount: vi.fn((_userId: string, _email: string): unknown => ok(outcome('completed'))),
+      deletions: vi.fn((): unknown => ok({ deletions: [] })),
+      ...overrides,
+    }
+    return Object.assign(
+      fakeApi({ config: vi.fn(() => ok({ ...config, canExport: true, canDelete: true })) }),
+      api,
+    )
+  }
+
+  const openPrivacy = async () => {
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+    // Without a profile there are no tabs: the section sits under the details.
+    await drawer.findByText('Export this account')
+    return drawer
+  }
+  const dialog = async () =>
+    within(await screen.findByRole('dialog', { name: 'Delete Ada’s account?' }))
+
+  function fileSaves() {
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+    return vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  }
+
+  it('shows nothing without the capability, and reads nothing', async () => {
+    const api = privacyApi()
+    api.config = vi.fn(() => ok(config)) as never
+    await renderPanel(api)
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(drawer.queryByText('Export this account')).toBeNull()
+    expect(api.account).not.toHaveBeenCalled()
+    expect(api.deletions).not.toHaveBeenCalled()
+  })
+
+  it('is a tab of its own beside a profile', async () => {
+    const api = privacyApi()
+    api.config = vi.fn(() => ok({ ...config, hasProfile: true, canExport: true })) as never
+    await renderPanel(api)
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+    await userEvent.click(drawer.getByRole('tab', { name: 'Privacy' }))
+    expect(await drawer.findByText('Export this account')).toBeDefined()
+  })
+
+  it('names what an export covers, then downloads it', async () => {
+    const saved = fileSaves()
+    const api = privacyApi()
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    expect(drawer.getByText(/^Leaves out: internal notes; passwords/)).toBeDefined()
+    expect(drawer.getByText(/^Covers: Profile, sign-in methods and sessions;/)).toBeDefined()
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Request export' }))
+    await userEvent.click(await drawer.findByRole('button', { name: 'Download JSON' }))
+
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(api.downloadExport).toHaveBeenCalledWith('tok')
+    saved.mockRestore()
+  })
+
+  it('says an export is incomplete, and asks again once the link expired', async () => {
+    const api = privacyApi({
+      exportAccount: vi.fn(() =>
+        prepared({ complete: false, modules: [{ id: 'waitlist', status: 'not-permitted' }] }),
+      ),
+      downloadExport: vi.fn(() =>
+        Promise.resolve({
+          data: null,
+          error: { status: 403, code: 'DOWNLOAD_EXPIRED', message: 'This download has expired.' },
+        }),
+      ),
+    })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Request export' }))
+    expect(await drawer.findByText('This export is incomplete.')).toBeDefined()
+    expect(drawer.getByText(/left out, your role cannot read it/)).toBeDefined()
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Download JSON' }))
+    expect(await drawer.findByText('This download has expired.')).toBeDefined()
+    expect(drawer.queryByRole('button', { name: 'Download JSON' })).toBeNull()
+  })
+
+  it('saves no file that arrives after the drawer closed', async () => {
+    const saved = fileSaves()
+    let late!: (value: unknown) => void
+    const api = privacyApi({
+      downloadExport: vi.fn(() => new Promise((resolve) => (late = resolve))),
+    })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Request export' }))
+    await userEvent.click(await drawer.findByRole('button', { name: 'Download JSON' }))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    late({ data: {}, error: null })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(saved).not.toHaveBeenCalled()
+    saved.mockRestore()
+  })
+
+  it('deletes only after a review and the typed email', async () => {
+    const api = privacyApi()
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    expect(drawer.queryByRole('button', { name: 'Delete account' })).toBeNull()
+    await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
+    expect(drawer.getByText(/^Removes: The account/)).toBeDefined()
+    expect(drawer.getByText(/^Keeps: their id/)).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Delete account' }))
+
+    const confirm = await dialog()
+    const field = confirm.getByRole('textbox', { name: 'Type ada@example.com to confirm' })
+    await userEvent.type(field, 'bob@example.com')
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete account' }))
+    expect(await confirm.findByText('That is not this account’s email.')).toBeDefined()
+    expect(api.deleteAccount).not.toHaveBeenCalled()
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'ada@example.com')
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete account' }))
+
+    expect(await screen.findByText('Ada’s account was deleted')).toBeDefined()
+    expect(api.deleteAccount).toHaveBeenCalledWith('u1', 'ada@example.com')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ada' })).toBeNull())
+  })
+
+  it('shows where a deletion stopped, and retries it', async () => {
+    let attempts = 0
+    const api = privacyApi({
+      deleteAccount: vi.fn(() =>
+        ok(attempts++ === 0 ? outcome('incomplete', 'account') : outcome('completed')),
+      ),
+    })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
+    await userEvent.click(drawer.getByRole('button', { name: 'Delete account' }))
+    const confirm = await dialog()
+    await userEvent.type(confirm.getByRole('textbox'), 'ada@example.com')
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete account' }))
+
+    expect(await drawer.findByText('Deletion incomplete')).toBeDefined()
+    expect(drawer.getByText('Stopped at: deleting the account in your app.')).toBeDefined()
+    // A second deletion is not offered beside the retry.
+    expect(drawer.queryByRole('button', { name: 'Delete account' })).toBeNull()
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry deletion' }))
+    expect(await screen.findByText('Ada’s account was deleted')).toBeDefined()
+  })
+
+  it('offers no deletion of a protected account, and says why', async () => {
+    const api = privacyApi({ account: vi.fn(() => plan({ blocker: 'protected' })) })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
+    expect(drawer.getByText(/This account is protected/)).toBeDefined()
+    expect(drawer.queryByRole('button', { name: 'Delete account' })).toBeNull()
+  })
+
+  const unproven = [
+    { module: 'waitlist', id: 'w1' },
+    { module: 'people', id: 'i1' },
+  ]
+  const named = 'waitlist entry w1; invitation i1'
+
+  it('names the records to review before and after a deletion', async () => {
+    const api = privacyApi({
+      account: vi.fn(() => plan({ review: unproven })),
+      deleteAccount: vi.fn(() => ok({ ...outcome('completed'), review: unproven })),
+    })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
+    expect(
+      drawer.getByText(
+        `Not proven to be this person’s, so a deletion keeps them. Review by hand: ${named}.`,
+      ),
+    ).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Delete account' }))
+    const confirm = await dialog()
+    await userEvent.type(confirm.getByRole('textbox'), 'ada@example.com')
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete account' }))
+
+    // The drawer stays until the list has been read.
+    const left = `Ada’s account was deleted. These records were not, review them by hand: ${named}.`
+    expect(await drawer.findByText(left)).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('keeps the records to review on screen after a retry from the list', async () => {
+    const api = privacyApi({
+      deletions: vi.fn(() =>
+        ok({
+          deletions: [
+            { ...outcome('incomplete', 'account'), userId: 'gone', account: null, startedAt: '' },
+          ],
+        }),
+      ),
+      deleteAccount: vi.fn(() => ok({ ...outcome('completed'), userId: 'gone', review: unproven })),
+    })
+    await renderPanel(api)
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry deletion: gone' }))
+    const left = `gone’s account was deleted. These records were not, review them by hand: ${named}.`
+    expect(await screen.findByText(left)).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText(left)).toBeNull()
+  })
+
+  it('offers Retry when the privacy options cannot be read', async () => {
+    const account = vi.fn().mockRejectedValueOnce(new Error('offline')).mockReturnValue(plan())
+    await renderPanel(privacyApi({ account }))
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(await drawer.findByText('Couldn’t load the privacy options')).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+    expect(await drawer.findByText('Export this account')).toBeDefined()
+  })
+
+  it('retries an unfinished deletion from the list once the account is gone', async () => {
+    let done = false
+    const api = privacyApi({
+      deletions: vi.fn(() =>
+        ok({
+          deletions: done
+            ? []
+            : [
+                {
+                  ...outcome('incomplete', 'verify'),
+                  userId: 'gone',
+                  account: null,
+                  startedAt: '',
+                },
+              ],
+        }),
+      ),
+      deleteAccount: vi.fn(() => {
+        done = true
+        return ok({ ...outcome('completed'), userId: 'gone' })
+      }),
+    })
+    await renderPanel(api)
+    expect(await screen.findByText('Deletion incomplete: gone')).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry deletion: gone' }))
+    expect(api.deleteAccount).toHaveBeenCalledWith('gone', '')
+    await waitFor(() => expect(screen.queryByText('Deletion incomplete: gone')).toBeNull())
+  })
+
+  it('offers Retry when unfinished deletions cannot be read', async () => {
+    const deletions = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValue(ok({ deletions: [] }))
+    await renderPanel(privacyApi({ deletions }))
+    const title = 'Couldn’t check for unfinished deletions'
+    expect(await screen.findByText(title)).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull())
+  })
+})

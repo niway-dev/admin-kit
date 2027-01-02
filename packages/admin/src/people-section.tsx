@@ -67,6 +67,7 @@ import {
 } from './people-audiences'
 import { PersonActivity } from './person-activity'
 import { PersonNotes } from './person-notes'
+import { IncompleteDeletions, PersonPrivacy } from './person-privacy'
 import { PersonSessions } from './person-sessions'
 
 /** What a host's renderer may do after it changed something. */
@@ -121,6 +122,7 @@ function PersonTabs({
   activity,
   notes,
   sessions,
+  privacy,
 }: {
   overview: ReactNode
   activity: ReactNode
@@ -128,9 +130,13 @@ function PersonTabs({
   notes?: ReactNode
   /** Left out when there are no sessions, or this admin may do nothing with them. */
   sessions?: ReactNode
+  /** Left out when this admin may neither export nor delete accounts. */
+  privacy?: ReactNode
 }) {
   const { t } = useAdminKit()
-  const [tab, setTab] = useState<'overview' | 'activity' | 'notes' | 'sessions'>('overview')
+  const [tab, setTab] = useState<'overview' | 'activity' | 'notes' | 'sessions' | 'privacy'>(
+    'overview',
+  )
   // Notes load when first opened, then stay, so a draft survives a look at another tab.
   const [notesOpened, setNotesOpened] = useState(false)
   return (
@@ -146,6 +152,7 @@ function PersonTabs({
         { value: 'activity', label: t('people.tabs.activity') },
         ...(notes ? [{ value: 'notes' as const, label: t('people.tabs.notes') }] : []),
         ...(sessions ? [{ value: 'sessions' as const, label: t('people.tabs.sessions') }] : []),
+        ...(privacy ? [{ value: 'privacy' as const, label: t('people.tabs.privacy') }] : []),
       ]}
     >
       <TabPanel value="overview" spaced>
@@ -162,6 +169,11 @@ function PersonTabs({
       {sessions ? (
         <TabPanel value="sessions" spaced>
           {sessions}
+        </TabPanel>
+      ) : null}
+      {privacy ? (
+        <TabPanel value="privacy" spaced>
+          {privacy}
         </TabPanel>
       ) : null}
     </Tabs>
@@ -208,6 +220,8 @@ export function PeopleSection({
   const [granting, setGranting] = useState<(() => Promise<GrantTargets>) | null>(null)
   // The filter the rows on screen answer: ticking is off until they match it.
   const [listed, setListed] = useState('')
+  // Counts deletion attempts, so the list of unfinished ones is read again.
+  const [deletionRuns, setDeletionRuns] = useState(0)
 
   // A selection belongs to the filter it was made in.
   const rewind = useCallback(() => {
@@ -307,6 +321,36 @@ export function PeopleSection({
     void loadList()
     void loadConfig()
   }, [loadList, loadConfig])
+
+  const deletionRan = useCallback(() => {
+    setDeletionRuns((value) => value + 1)
+    refresh()
+  }, [refresh])
+  const accountDeleted = useCallback(
+    (userId: string, keepOpen?: boolean) => {
+      // Only this account's drawer closes: another may have been opened meanwhile.
+      if (!keepOpen) setDetail((current) => (current?.id === userId ? null : current))
+      setSelected((current) => {
+        const next = new Map(current)
+        next.delete(userId)
+        return next
+      })
+      deletionRan()
+    },
+    [deletionRan],
+  )
+
+  const privacyOf = (person: ListedPerson) =>
+    config.canExport || config.canDelete ? (
+      <PersonPrivacy
+        api={api}
+        userId={person.id}
+        name={nameOf(person)}
+        email={person.email}
+        onChanged={deletionRan}
+        onDeleted={accountDeleted}
+      />
+    ) : null
 
   const { counts } = config
   const dash = t('common.none')
@@ -709,6 +753,15 @@ export function PeopleSection({
           />
         ) : null}
 
+        {config.canDelete ? (
+          <IncompleteDeletions
+            api={api}
+            version={deletionRuns}
+            onChanged={refresh}
+            onDeleted={accountDeleted}
+          />
+        ) : null}
+
         {config.inviteCodesEnabled &&
         (allows(config, 'people.invite-codes.read') ||
           allows(config, 'people.invite-codes.create')) ? (
@@ -1010,9 +1063,13 @@ export function PeopleSection({
                       ),
                     }
                   : {})}
+                privacy={privacyOf(detail)}
               />
             ) : (
-              personOverview(detail)
+              <>
+                {personOverview(detail)}
+                {privacyOf(detail)}
+              </>
             )}
           </DrawerBody>
         ) : null}

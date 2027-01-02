@@ -50,6 +50,8 @@ A single action and its bulk version share one operation.
 |              | `people.invite`              | send invitations                         |
 |              | `people.revoke`              | revoke invitations                       |
 |              | `people.status`              | block, activate or deactivate an account |
+|              | `people.export`              | export one account (`accountExport`)     |
+|              | `people.delete`              | delete an account (`accountDeletion`)    |
 |              | `people.tags`                | edit tags and saved segments (`tags`)    |
 |              | `people.notes.read`          | read internal notes (`notes`)            |
 |              | `people.notes.write`         | add notes, edit and delete your own      |

@@ -4,6 +4,10 @@ import {
   type HostUser,
   type RouteDefinition,
   describeOperations,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -15,6 +19,7 @@ import {
   MAX_URL_LENGTH,
   bannerContentSchema,
   buildModels,
+  type DismissalRow,
 } from './model'
 import { type SegmentSource, createBannersService } from './service'
 
@@ -176,8 +181,25 @@ export function bannersDefinition<Ctx = unknown>(options: BannersDefinitionOptio
     }),
   }
 
+  const dismissals = (ctx: Ctx) => options.host.store<DismissalRow>(ctx, DISMISSAL_MODEL)
+
+  const userData: UserDataProvider<Ctx> = {
+    async exportUser(ctx, { userId }) {
+      const found = await readUserRows(dismissals(ctx), [{ field: 'userId', value: userId }])
+      return {
+        records: {
+          dismissals: found.rows.map((row) => pickFields(row, ['bannerId', 'createdAt'])),
+        },
+        truncated: found.truncated,
+      }
+    },
+    purgeUser: (ctx, { userId }) =>
+      deleteUserRows(dismissals(ctx), [{ field: 'userId', value: userId }]),
+  }
+
   const definition = {
     id: 'banners' as const,
+    api: userData,
     models: buildModels(),
     routes: Object.values(routes),
     wire(siblings: ReadonlyMap<string, AddonDefinition<Ctx>>) {

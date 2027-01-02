@@ -14,6 +14,8 @@ export const ADMIN_OPERATIONS = [
   'people.invite',
   'people.revoke',
   'people.status',
+  'people.export',
+  'people.delete',
   'people.tags',
   'people.notes.read',
   'people.notes.write',

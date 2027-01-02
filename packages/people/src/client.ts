@@ -19,6 +19,13 @@ import type { Segment, SegmentInput, Tag, TagAssignResult } from './audiences'
 import type { PeopleNote } from './notes'
 import type { CreatedInviteCode, PeopleInviteCode, PeopleInviteCodes } from './invite-codes'
 import type { PeopleSession, PeopleSessions } from './sessions'
+import type {
+  AccountArchive,
+  AccountPrivacy,
+  DeletionOutcome,
+  ListedDeletion,
+  PreparedExport,
+} from './privacy'
 
 /**
  * The Better Auth client plugin:
@@ -40,6 +47,8 @@ export const peopleClient = () =>
       '/people/notes': 'GET',
       '/people/sessions': 'GET',
       '/people/invite-codes': 'GET',
+      '/people/account': 'GET',
+      '/people/deletions': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -129,6 +138,10 @@ export type PeopleConfig = {
   maxCodeUses?: number
   /** The latest expiry a code may have, as an ISO instant. */
   maxCodeExpiry?: string
+  /** Whether the server exports one account, and this admin may. Missing otherwise. */
+  canExport?: boolean
+  /** Whether the server deletes accounts, and this admin may. Missing otherwise. */
+  canDelete?: boolean
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
@@ -152,6 +165,11 @@ export type PeopleListQuery = {
   tags?: string
 }
 
+/** One unfinished deletion as the panel receives it. */
+export type PendingDeletion = Omit<ListedDeletion, 'startedAt'> & { startedAt: string | Date }
+
+export type { AccountArchive, AccountPrivacy, DeletionOutcome, PreparedExport }
+export type { DeletionStage, ExportModule, PrivacyModule, ReviewRecord } from './privacy'
 export type { InvitationStatus, InviteSkipReason, PeopleCounts, UserStatus }
 export type { Segment, SegmentInput, Tag, TagAssignResult }
 export type { PeopleSession, PeopleSessions }
@@ -224,6 +242,16 @@ export function createPeopleClient(http: HttpClient) {
       ),
     revokeInviteCode: (id: string) =>
       http.post<{ revoked: boolean }>('/people/invite-codes/revoke', { id }),
+    /** What can be exported or deleted for one person, and an unfinished deletion. */
+    account: (userId: string) => http.get<AccountPrivacy>('/people/account', { userId }),
+    /** Answers with a short-lived token that only this admin can download with. */
+    exportAccount: (userId: string) => http.post<PreparedExport>('/people/export', { userId }),
+    downloadExport: (token: string) =>
+      http.post<AccountArchive>('/people/export/download', { token }),
+    /** `email` must be the account's; it may be empty once the host account is gone. */
+    deleteAccount: (userId: string, email: string) =>
+      http.post<DeletionOutcome>('/people/delete', { userId, email }),
+    deletions: () => http.get<{ deletions: PendingDeletion[] }>('/people/deletions'),
     tags: () => http.get<{ tags: Tag[] }>('/people/tags'),
     createTag: (name: string) => http.post<Tag>('/people/tags/create', { name }),
     renameTag: (id: string, name: string) => http.post<Tag>('/people/tags/rename', { id, name }),
