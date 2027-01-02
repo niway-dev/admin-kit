@@ -133,27 +133,87 @@ async function currentSessionId(ctx: BetterAuthCtx): Promise<string | null> {
   }
 }
 
+type SecondaryStorage = NonNullable<BetterAuthCtx['options']['secondaryStorage']>
+
+/** Better Auth's `active-sessions-<userId>` list: the tokens of an account's cached sessions. */
+async function cachedSessions(storage: SecondaryStorage, userId: string) {
+  const stored: unknown = await storage.get(`active-sessions-${userId}`)
+  if (!stored) return []
+  return (typeof stored === 'string' ? JSON.parse(stored) : stored) as {
+    token: string
+    expiresAt: number
+  }[]
+}
+
 /**
  * Drops one token from Better Auth's `active-sessions-<userId>` list. Its own
  * `deleteSession` does this only while the cached copy is still there to name the account.
  */
-async function unlistSession(
-  storage: NonNullable<BetterAuthCtx['options']['secondaryStorage']>,
-  userId: string,
-  token: string,
-) {
+async function unlistSession(storage: SecondaryStorage, userId: string, token: string) {
   const key = `active-sessions-${userId}`
-  const stored: unknown = await storage.get(key)
-  if (!stored) return
-  const list = (typeof stored === 'string' ? JSON.parse(stored) : stored) as {
-    token: string
-    expiresAt: number
-  }[]
+  const list = await cachedSessions(storage, userId)
+  if (list.length === 0) return
   const now = Date.now()
   const left = list.filter((entry) => entry.token !== token && entry.expiresAt > now)
   const ttl = Math.floor((Math.max(0, ...left.map((entry) => entry.expiresAt)) - now) / 1000)
   if (ttl > 0) await storage.set(key, JSON.stringify(left), ttl)
   else await storage.delete(key)
+}
+
+/** The shortest lifetime every storage takes: Cloudflare KV refuses less. */
+const DEAD_COPY_SECONDS = 60
+
+/** Deletes the cached copies of the sessions that ended and are still there. */
+async function dropCachedCopies(
+  ctx: BetterAuthCtx,
+  storage: SecondaryStorage,
+  userId: string,
+  tokens: string[],
+) {
+  if (tokens.length === 0) return
+  // A delete hook of the host's can refuse: a session whose row is still live stays.
+  const kept = ctx.options.session?.storeSessionInDatabase
+    ? await ctx.adapter.findMany<SessionRow>({
+        model: 'session',
+        where: [...liveRowsOf(userId), { field: 'token', operator: 'in', value: tokens }],
+        limit: tokens.length,
+      })
+    : []
+  const live = new Set(kept.map((row) => row.token))
+  let failed = false
+  for (const token of tokens) {
+    if (live.has(token) || !(await storage.get(token))) continue
+    try {
+      await storage.delete(token)
+    } catch {
+      failed = true
+      try {
+        // A copy that reads as no session signs nobody in.
+        await storage.set(token, 'null', DEAD_COPY_SECONDS)
+      } catch {
+        // The storage takes no writes either. Ending all again finds the copy.
+      }
+    }
+  }
+  // The storage's own error may quote the token.
+  if (failed) throw new Error('admin-kit: the secondary storage could not delete a session')
+}
+
+/**
+ * Ends every session of an account. Where the storage cannot delete, Better Auth 1.7.7
+ * only logs it and the cached copies keep signing in; newer versions refuse them.
+ */
+async function endAllSessions(ctx: BetterAuthCtx, userId: string) {
+  const store = sessionStore(ctx)
+  const storage = ctx.options.secondaryStorage
+  // Read first: a sign-in made meanwhile is a new session.
+  const cached = storage ? await cachedSessions(storage, userId) : []
+  try {
+    await store.deleteUserSessions(userId)
+  } finally {
+    const tokens = cached.map((session) => session.token)
+    if (storage) await dropCachedCopies(ctx, storage, userId, tokens)
+  }
 }
 
 const sessionsNotEnded = () =>
@@ -348,8 +408,8 @@ export function betterAuthUserDirectory(
 
     async revokeAllUserSessions(ctx, userId) {
       const startedAt = Date.now()
+      await endAllSessions(ctx, userId)
       const store = sessionStore(ctx)
-      await store.deleteUserSessions(userId)
       // Only what was there before: a sign-in made meanwhile is a new session.
       const left = (await store.listSessions(userId, { onlyActiveSessions: true })) as SessionRow[]
       if (left.some((row) => isLive(row) && new Date(row.createdAt).getTime() <= startedAt)) {
@@ -424,7 +484,7 @@ export function betterAuthUserDirectory(
       // Better Auth checks the ban when a session is created, so end the live ones.
       if (status === 'blocked') {
         try {
-          await ctx.endpoint?.context.internalAdapter.deleteUserSessions(userId)
+          if (ctx.endpoint) await endAllSessions(ctx, userId)
         } catch (error) {
           ctx.endpoint?.context.logger.error('admin-kit: could not end the sessions', error)
           // The block stays: it already refuses new sign-ins, and blocking again retries.

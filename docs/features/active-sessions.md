@@ -40,8 +40,10 @@ usable. Experimental.
 - A token, IP address, user agent or cookie never leaves the server, and a failure logs only the
   account id and the error's name.
 - Ending a session that is gone, expired or another account's answers `{ revoked: false }`.
-- A session the host could not end answers 409 (`SESSIONS_NOT_ENDED` or `SESSIONS_FAILED`) and
-  stays listed, so a retry can end it.
+- A session the host could not end answers 409 (`SESSIONS_NOT_ENDED` or `SESSIONS_FAILED`). Ending
+  one leaves it listed, so a retry can end it.
+- Ending all, and blocking, also end the sessions of a secondary storage that writes but cannot
+  delete, and still answer 409.
 - Without `sessions`, there is no route, permission in use, config field or tab.
 
 ## Decisions
@@ -69,6 +71,10 @@ usable. Experimental.
   secondary storage first, so a storage failure cannot leave a live session nobody can see. It then
   removes the token from `active-sessions-<userId>` itself, because Better Auth no longer can. If a
   delete hook refuses, the cached copy is written back.
+- On Better Auth 1.7.7 a failed delete while ending all is only logged, and the cached copies keep
+  signing in. The adapter then deletes what is left itself and, where that fails, overwrites the
+  copy with one that reads as no session. A storage that takes no writes either keeps them until
+  ending all succeeds.
 - Routes of your app that read `getSession` with cookie cache on keep accepting an ended session for
   up to `cookieCache.maxAge`. The kit's admin checks read the stored session.
 - A host `session.delete` hook that refuses the delete makes the request answer 409.

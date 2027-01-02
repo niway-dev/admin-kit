@@ -1195,6 +1195,59 @@ describe('people sessions', () => {
     expect(await signedIn(phone.headers)).toBe(false)
   })
 
+  /** A storage that reads and writes, and refuses to delete while `failing`. */
+  function undeletable() {
+    const storage = memoryStorage()
+    const state = { failing: false }
+    const remove = async (key: string) => {
+      if (state.failing) throw new Error(`could not delete ${key}`)
+      await storage.delete(key)
+    }
+    return { state, secondaryStorage: { ...storage, delete: remove } }
+  }
+
+  it.each([
+    ['a secondary storage only', {}],
+    ['a secondary storage and the database', { storeSessionInDatabase: true }],
+    [
+      'a secondary storage that preserves rows',
+      { storeSessionInDatabase: true, preserveSessionInDatabase: true },
+    ],
+  ])('ends every session where %s cannot delete', async (_name, session) => {
+    const { state, secondaryStorage } = undeletable()
+    const { call, ada, laptop, phone, bob, signedIn } = await withSessions({
+      secondaryStorage,
+      session,
+    })
+    state.failing = true
+    const all = await call('/people/sessions/revoke-all', { userId: ada })
+    state.failing = false
+
+    expect(all).toMatchObject({ status: 409, body: { code: 'SESSIONS_FAILED' } })
+    expect(await signedIn(laptop.headers)).toBe(false)
+    expect(await signedIn(phone.headers)).toBe(false)
+    expect(await signedIn(bob.headers)).toBe(true)
+    expect((await call('/people/sessions/revoke-all', { userId: ada })).status).toBe(200)
+  })
+
+  it('signs out a blocked account where the storage cannot delete', async () => {
+    const { state, secondaryStorage } = undeletable()
+    const log = vi.fn()
+    const { call, ada, laptop, phone, signedIn } = await withSessions({
+      logger: { disabled: false, log },
+      secondaryStorage,
+    })
+    state.failing = true
+    const blocked = await call('/people/set-status', { userId: ada, status: 'blocked' })
+    state.failing = false
+
+    expect(blocked).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+    expect(await signedIn(laptop.headers)).toBe(false)
+    expect(await signedIn(phone.headers)).toBe(false)
+    const said = JSON.stringify(log.mock.calls.flat().map((x) => inspect(x)))
+    for (const token of [laptop.token, phone.token]) expect(said).not.toContain(token)
+  })
+
   it('keeps a session that could not be ended listed, so a retry ends it', async () => {
     const storage = memoryStorage()
     let failing = false
@@ -1237,6 +1290,10 @@ describe('people sessions', () => {
       [...storage.values.keys()].filter((key) => !key.startsWith('active-sessions-')).toSorted(),
     ).toEqual([...before.keys()].filter((key) => !key.startsWith('active-sessions-')).toSorted())
     expect(storage.values.get(`active-sessions-${ada}`)).toBe(before.get(`active-sessions-${ada}`))
+    expect(await signedIn(laptop.headers)).toBe(true)
+
+    const all = await call('/people/sessions/revoke-all', { userId: ada })
+    expect(all).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
     expect(await signedIn(laptop.headers)).toBe(true)
   })
 
