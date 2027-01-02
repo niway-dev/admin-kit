@@ -1,6 +1,6 @@
 {
   "name": "niway-admin-kit-convex",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "niway-admin-kit as a Convex component: the kit's tables and store in their own isolated namespace.",
   "keywords": [
     "convex",
