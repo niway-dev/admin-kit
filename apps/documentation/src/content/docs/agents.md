@@ -37,13 +37,13 @@ Look at the project first, then pick one row (Convex wins over Better Auth on Co
 | A Cloudflare Worker behind Access, no users | [The Hono + D1 recipe](/providers/) (experimental, SQLite only)                                                                   |
 | Firebase or another database                | Ask the user first: it means running the kit as [a separate service](/where-data-lives/) with its own database. No adapter exists |
 
-| The user wants                                       | Add-on                                         |
-| ---------------------------------------------------- | ---------------------------------------------- |
-| See the app's accounts, block one, or invite people  | [`people`](/people/) (experimental), by hand   |
-| People without an account leave an email and wait    | [`waitlist`](/waitlist/)                       |
-| Signed-in users ask for access to a specific feature | [`early-access`](/early-access/)               |
-| Turn features on or off for everyone or some people  | [`features`](/features/), installed by hand    |
-| Email people when they are approved                  | An `onApprove` hook, see [Email](#email) below |
+| The user wants                                       | Add-on                                            |
+| ---------------------------------------------------- | ------------------------------------------------- |
+| See the app's accounts, block one, or invite people  | [`people`](/people/) (experimental), by hand      |
+| People without an account leave an email and wait    | [`waitlist`](/waitlist/)                          |
+| Signed-in users ask for access to a specific feature | [`early-access`](/early-access/)                  |
+| Turn features on or off for everyone or some people  | [`features`](/features/) (by hand on Better Auth) |
+| Email people when they are approved                  | An `onApprove` hook, see [Email](#email) below    |
 
 For a new Cloudflare app with nothing chosen, use D1 and Resend.
 

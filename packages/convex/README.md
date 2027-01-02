@@ -76,7 +76,8 @@ const client = createAdminKitClient({
   basePath: '/api/admin-kit',
   fetch: async (input, init) => {
     const headers = new Headers(init?.headers)
-    headers.set('authorization', `Bearer ${await getConvexToken()}`) // from your auth client
+    const token = await getConvexToken() // from your auth client
+    if (token) headers.set('authorization', `Bearer ${token}`)
     return fetch(input, { ...init, headers })
   },
 })
