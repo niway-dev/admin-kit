@@ -319,6 +319,7 @@ export const feedbackItem = sqliteTable(
     index('feedbackItem_category_idx').on(table.category),
     index('feedbackItem_status_idx').on(table.status),
     index('feedbackItem_published_idx').on(table.published),
+    index('feedbackItem_createdAt_idx').on(table.createdAt),
     index('feedbackItem_publishedAt_idx').on(table.publishedAt),
   ],
 )
@@ -339,5 +340,6 @@ export const feedbackVote = sqliteTable(
   (table) => [
     index('feedbackVote_itemId_idx').on(table.itemId),
     index('feedbackVote_userId_idx').on(table.userId),
+    index('feedbackVote_createdAt_idx').on(table.createdAt),
   ],
 )

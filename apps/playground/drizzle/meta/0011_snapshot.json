@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cb39fa5a-81a3-4c89-be71-60b791e8daae",
+  "id": "f4aaeb87-c6c9-4678-a3e9-d72a9f4a12c4",
   "prevId": "9d2614a3-9e51-4f10-9103-05bdfbe5ba9f",
   "tables": {
     "account": {
@@ -754,6 +754,13 @@
           ],
           "isUnique": false
         },
+        "feedbackItem_createdAt_idx": {
+          "name": "feedbackItem_createdAt_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        },
         "feedbackItem_publishedAt_idx": {
           "name": "feedbackItem_publishedAt_idx",
           "columns": [
@@ -839,6 +846,13 @@
           "name": "feedbackVote_userId_idx",
           "columns": [
             "user_id"
+          ],
+          "isUnique": false
+        },
+        "feedbackVote_createdAt_idx": {
+          "name": "feedbackVote_createdAt_idx",
+          "columns": [
+            "created_at"
           ],
           "isUnique": false
         }

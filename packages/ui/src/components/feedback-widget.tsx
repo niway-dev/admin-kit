@@ -218,22 +218,32 @@ export function FeedbackWidget({
       setVoteNotice(t('feedback.voteGone'))
       void load()
     } else {
-      setVoteNotice(t(status === 429 ? 'feedback.rateLimited' : 'feedback.voteFailed'))
+      setVoteNotice(
+        t(
+          status === 429
+            ? 'feedback.rateLimited'
+            : status === 401
+              ? 'feedback.signIn'
+              : 'feedback.voteFailed',
+        ),
+      )
     }
   }
+
+  const loadError = loadFailed ? (
+    <div role="alert" {...stylex.props(styles.section)}>
+      <p {...stylex.props(styles.status, styles.danger)}>{t('feedback.loadFailed')}</p>
+      <div {...stylex.props(styles.row)}>
+        <Button onClick={() => void load()}>{t('common.retry')}</Button>
+      </div>
+    </div>
+  ) : null
 
   if (!data) {
     return (
       <ThemeRoot accent={accent} theme={theme}>
         <div {...stylex.props(styles.root)}>
-          {loadFailed ? (
-            <div role="alert" {...stylex.props(styles.section)}>
-              <p {...stylex.props(styles.status, styles.danger)}>{t('feedback.loadFailed')}</p>
-              <div {...stylex.props(styles.row)}>
-                <Button onClick={() => void load()}>{t('common.retry')}</Button>
-              </div>
-            </div>
-          ) : (
+          {loadError ?? (
             <div
               {...stylex.props(styles.section)}
               aria-busy="true"
@@ -330,6 +340,7 @@ export function FeedbackWidget({
               <p {...stylex.props(styles.status, styles.danger)}>{voteNotice}</p>
             ) : null}
           </div>
+          {loadError}
           {data.items.length === 0 ? (
             <Text muted>{t('feedback.empty')}</Text>
           ) : (
@@ -384,9 +395,10 @@ export function FeedbackWidget({
             </ul>
           )}
           {data.total > PAGE ? (
+            // The page of the list on screen, not the one asked for: a load can fail.
             <TablePagination
-              page={{ offset, limit: PAGE, total: data.total }}
-              onPageChange={setOffset}
+              page={{ offset: data.offset, limit: PAGE, total: data.total }}
+              onPageChange={(next) => (next === offset ? void load() : setOffset(next))}
             />
           ) : null}
         </section>

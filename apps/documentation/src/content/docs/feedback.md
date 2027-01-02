@@ -67,7 +67,7 @@ Then:
 4. You set the status to **Shipped**.
 
 Status (`open`, `planned`, `in progress`, `shipped`, `closed`) is separate from publishing, so you
-can plan an idea without sharing it. A closed idea keeps its votes and accepts no changes.
+can plan an idea without sharing it. A closed idea keeps its votes and refuses new vote changes.
 **Unpublish** takes it off the public list and keeps its votes for when you publish again. A status
 is information, not a delivery promise.
 

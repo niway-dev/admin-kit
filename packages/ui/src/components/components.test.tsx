@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { FeedbackApi, PublicFeedbackList } from '@admin-kit/feedback/client'
 import type { WaitlistApi } from '@admin-kit/waitlist/client'
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -7,6 +8,7 @@ import type { EarlyAccessApi } from '../client'
 import { AdminKitProvider } from '../context'
 import { createUseEarlyAccess, useEarlyAccess } from '../use-early-access'
 import { EarlyAccessButton } from './early-access-button'
+import { FeedbackWidget } from './feedback-widget'
 import { WaitlistForm } from './waitlist-form'
 
 afterEach(cleanup)
@@ -316,5 +318,73 @@ describe('useEarlyAccess', () => {
       // @ts-expect-error 'light-mode' is not one of the configured features
       useTyped('light-mode')
     expect(rejectsUnknownFeature).toBeTypeOf('function')
+  })
+})
+
+const ideas = (offset: number, title: string): PublicFeedbackList => ({
+  items: [
+    {
+      id: title,
+      title,
+      body: 'Details',
+      category: null,
+      status: 'open',
+      votes: 0,
+      voted: false,
+    } as PublicFeedbackList['items'][number],
+  ],
+  total: 25,
+  limit: 20,
+  offset,
+  categories: [],
+  signedIn: true,
+})
+
+describe('FeedbackWidget', () => {
+  const failed = (status: number) => Promise.resolve({ data: null, error: { status } })
+
+  it('says a later page failed, keeps the pager on the shown page and retries', async () => {
+    const list = vi
+      .fn()
+      .mockImplementationOnce(() => ok(ideas(0, 'First')))
+      .mockImplementationOnce(() => failed(500))
+      .mockImplementation(() => ok(ideas(20, 'Second')))
+    const feedback = { public: list } as unknown as FeedbackApi
+    render(<FeedbackWidget client={{ feedback }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('We could not load the ideas.')
+    expect(screen.getByText('First')).toBeTruthy()
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Second')).toBeTruthy()
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(list).toHaveBeenLastCalledWith({ limit: 20, offset: 20 })
+  })
+
+  it('says the refresh after a refused vote failed', async () => {
+    const list = vi
+      .fn()
+      .mockImplementationOnce(() => ok(ideas(0, 'First')))
+      .mockImplementation(() => failed(500))
+    const feedback = { public: list, vote: () => failed(409) } as unknown as FeedbackApi
+    render(<FeedbackWidget client={{ feedback }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /First/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain('We could not load the ideas.')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  })
+
+  it('asks to sign in when a vote is refused for an ended session', async () => {
+    const feedback = {
+      public: () => ok(ideas(0, 'First')),
+      vote: () => failed(401),
+    } as unknown as FeedbackApi
+    render(<FeedbackWidget client={{ feedback }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /First/ }))
+    expect(await screen.findByText('Sign in to share an idea or vote.')).toBeTruthy()
   })
 })
