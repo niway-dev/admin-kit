@@ -1,6 +1,7 @@
 import {
   type AccessConfig,
   type AdminCheck,
+  type DirectorySession,
   type DirectoryUser,
   type Filter,
   type IdentityPort,
@@ -21,7 +22,8 @@ import {
   betterAuthHost,
   fromAuthContext,
 } from '@admin-kit/core/adapters/better-auth'
-import { createAuthEndpoint } from 'better-auth/api'
+import { createAuthEndpoint, getSessionFromCtx } from 'better-auth/api'
+import { deviceLabel } from '../device'
 import { peopleDefinition } from '../definition'
 import { buildModels, resolveInvitations, type PeopleCoreOptions } from '../model'
 
@@ -70,6 +72,152 @@ type Where = Omit<Filter, 'operator'> & { operator?: Filter['operator'] | 'not_i
 
 /** How many banned rows are read at a time. */
 const BANNED_PAGE = 500
+
+type SessionRow = {
+  id: string
+  userId: string
+  token: string
+  userAgent?: string | null
+  createdAt: Date | string | number
+  expiresAt: Date | string | number
+}
+
+/** Better Auth's default for `session.cookieCache.maxAge`. */
+const COOKIE_CACHE_SECONDS = 300
+
+/**
+ * Whether the session table is the record of who is signed in. With a secondary
+ * storage it is only when rows are written there and deleted when a session ends,
+ * which is Better Auth's own rule.
+ */
+function sessionsInDatabase({ secondaryStorage, session }: BetterAuthCtx['options']) {
+  return (
+    !secondaryStorage ||
+    (session?.storeSessionInDatabase === true && session.preserveSessionInDatabase !== true)
+  )
+}
+
+/** Better Auth's session store, which knows every place a session is kept. */
+function sessionStore(ctx: BetterAuthCtx) {
+  if (!ctx.endpoint) throw new Error('admin-kit: sessions need a request')
+  return ctx.endpoint.context.internalAdapter
+}
+
+const isLive = (row: { expiresAt: Date | string | number }) =>
+  new Date(row.expiresAt).getTime() > Date.now()
+
+const liveRowsOf = (userId: string) => [
+  { field: 'userId', value: userId },
+  { field: 'expiresAt', operator: 'gt' as const, value: new Date() },
+]
+
+/** One live session of that account, and of no other. */
+async function findSessionRow(ctx: BetterAuthCtx, userId: string, sessionId: string) {
+  if (sessionsInDatabase(ctx.options)) {
+    return ctx.adapter.findOne<SessionRow>({
+      model: 'session',
+      where: [{ field: 'id', value: sessionId }, ...liveRowsOf(userId)],
+    })
+  }
+  const rows = (await sessionStore(ctx).listSessions(userId)) as SessionRow[]
+  return rows.find((row) => String(row.id) === sessionId && isLive(row)) ?? null
+}
+
+async function currentSessionId(ctx: BetterAuthCtx): Promise<string | null> {
+  if (!ctx.endpoint) return null
+  try {
+    const current = await getSessionFromCtx(ctx.endpoint)
+    return current ? String(current.session.id) : null
+  } catch {
+    return null
+  }
+}
+
+type SecondaryStorage = NonNullable<BetterAuthCtx['options']['secondaryStorage']>
+
+/** Better Auth's `active-sessions-<userId>` list: the tokens of an account's cached sessions. */
+async function cachedSessions(storage: SecondaryStorage, userId: string) {
+  const stored: unknown = await storage.get(`active-sessions-${userId}`)
+  if (!stored) return []
+  return (typeof stored === 'string' ? JSON.parse(stored) : stored) as {
+    token: string
+    expiresAt: number
+  }[]
+}
+
+/**
+ * Drops one token from Better Auth's `active-sessions-<userId>` list. Its own
+ * `deleteSession` does this only while the cached copy is still there to name the account.
+ */
+async function unlistSession(storage: SecondaryStorage, userId: string, token: string) {
+  const key = `active-sessions-${userId}`
+  const list = await cachedSessions(storage, userId)
+  if (list.length === 0) return
+  const now = Date.now()
+  const left = list.filter((entry) => entry.token !== token && entry.expiresAt > now)
+  const ttl = Math.floor((Math.max(0, ...left.map((entry) => entry.expiresAt)) - now) / 1000)
+  if (ttl > 0) await storage.set(key, JSON.stringify(left), ttl)
+  else await storage.delete(key)
+}
+
+/** The shortest lifetime every storage takes: Cloudflare KV refuses less. */
+const DEAD_COPY_SECONDS = 60
+
+/** Deletes the cached copies of the sessions that ended and are still there. */
+async function dropCachedCopies(
+  ctx: BetterAuthCtx,
+  storage: SecondaryStorage,
+  userId: string,
+  tokens: string[],
+) {
+  if (tokens.length === 0) return
+  // A delete hook of the host's can refuse: a session whose row is still live stays.
+  const kept = ctx.options.session?.storeSessionInDatabase
+    ? await ctx.adapter.findMany<SessionRow>({
+        model: 'session',
+        where: [...liveRowsOf(userId), { field: 'token', operator: 'in', value: tokens }],
+        limit: tokens.length,
+      })
+    : []
+  const live = new Set(kept.map((row) => row.token))
+  let failed = false
+  for (const token of tokens) {
+    if (live.has(token) || !(await storage.get(token))) continue
+    try {
+      await storage.delete(token)
+    } catch {
+      failed = true
+      try {
+        // A copy that reads as no session signs nobody in.
+        await storage.set(token, 'null', DEAD_COPY_SECONDS)
+      } catch {
+        // The storage takes no writes either. Ending all again finds the copy.
+      }
+    }
+  }
+  // The storage's own error may quote the token.
+  if (failed) throw new Error('admin-kit: the secondary storage could not delete a session')
+}
+
+/**
+ * Ends every session of an account. Where the storage cannot delete, Better Auth 1.7.7
+ * only logs it and the cached copies keep signing in; newer versions refuse them.
+ */
+async function endAllSessions(ctx: BetterAuthCtx, userId: string) {
+  const store = sessionStore(ctx)
+  const storage = ctx.options.secondaryStorage
+  // Read first: a sign-in made meanwhile is a new session.
+  const cached = storage ? await cachedSessions(storage, userId) : []
+  try {
+    await store.deleteUserSessions(userId)
+  } finally {
+    const tokens = cached.map((session) => session.token)
+    if (storage) await dropCachedCopies(ctx, storage, userId, tokens)
+  }
+}
+
+const sessionsNotEnded = () =>
+  new KitError('CONFLICT', 'SESSIONS_NOT_ENDED', 'The session could not be ended. Try again.')
 
 /** Whether each directory built here may change a status under the host's options. */
 const statusWritable = new WeakMap<object, (options: BetterAuthCtx['options']) => boolean>()
@@ -194,6 +342,81 @@ export function betterAuthUserDirectory(
       return rows.map(toUser)
     },
 
+    async listUserSessions(ctx, userId, { limit }) {
+      let rows: SessionRow[]
+      if (sessionsInDatabase(ctx.options)) {
+        rows = await ctx.adapter.findMany<SessionRow>({
+          model: 'session',
+          where: liveRowsOf(userId),
+          sortBy: { field: 'createdAt', direction: 'desc' },
+          limit: limit + 1,
+        })
+      } else {
+        const stored = (await sessionStore(ctx).listSessions(userId)) as SessionRow[]
+        rows = stored
+          .filter(isLive)
+          .toSorted((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      }
+      const current = await currentSessionId(ctx)
+      const cache = ctx.options.session?.cookieCache
+      return {
+        sessions: rows.slice(0, limit).map((row): DirectorySession => {
+          const id = String(row.id)
+          return {
+            id,
+            device: deviceLabel(row.userAgent),
+            createdAt: new Date(row.createdAt),
+            expiresAt: new Date(row.expiresAt),
+            current: id === current,
+          }
+        }),
+        truncated: rows.length > limit,
+        ...(cache?.enabled ? { revocationDelaySeconds: cache.maxAge ?? COOKIE_CACHE_SECONDS } : {}),
+      }
+    },
+
+    async revokeUserSession(ctx, { userId, sessionId }) {
+      const row = await findSessionRow(ctx, userId, sessionId)
+      if (!row) return false
+      const store = sessionStore(ctx)
+      const storage = ctx.options.secondaryStorage
+      const inDatabase = sessionsInDatabase(ctx.options)
+      const cached: unknown = await storage?.get(row.token)
+      // First the cached copy, which is what signs requests in. Better Auth unlists a
+      // session before it deletes it, so a failure between the two would leave one
+      // that still works and no retry finds.
+      await storage?.delete(row.token)
+      // Where the storage is the record, the session is over: unlist it now.
+      if (storage && !inDatabase) await unlistSession(storage, userId, row.token)
+      // Then the row, with the host's hooks.
+      await store.deleteSession(row.token)
+      // A delete hook of the host's can refuse, without throwing.
+      const left = await store.findSession(row.token)
+      if (left && isLive(left.session)) {
+        // The session stays, so its cached copy goes back as it was.
+        const ttl = Math.floor((new Date(row.expiresAt).getTime() - Date.now()) / 1000)
+        if (storage && cached && ttl > 0) {
+          const value = typeof cached === 'string' ? cached : JSON.stringify(cached)
+          await storage.set(row.token, value, ttl)
+        }
+        throw sessionsNotEnded()
+      }
+      // With a database the list goes last: until the row is gone the session exists.
+      if (storage && inDatabase) await unlistSession(storage, userId, row.token)
+      return true
+    },
+
+    async revokeAllUserSessions(ctx, userId) {
+      const startedAt = Date.now()
+      await endAllSessions(ctx, userId)
+      const store = sessionStore(ctx)
+      // Only what was there before: a sign-in made meanwhile is a new session.
+      const left = (await store.listSessions(userId, { onlyActiveSessions: true })) as SessionRow[]
+      if (left.some((row) => isLive(row) && new Date(row.createdAt).getTime() <= startedAt)) {
+        throw sessionsNotEnded()
+      }
+    },
+
     async countByStatus(ctx) {
       const blocked = await blockedIds(ctx)
       const [total, marked, markedAndBlocked] = await Promise.all([
@@ -261,7 +484,7 @@ export function betterAuthUserDirectory(
       // Better Auth checks the ban when a session is created, so end the live ones.
       if (status === 'blocked') {
         try {
-          await ctx.endpoint?.context.internalAdapter.deleteUserSessions(userId)
+          if (ctx.endpoint) await endAllSessions(ctx, userId)
         } catch (error) {
           ctx.endpoint?.context.logger.error('admin-kit: could not end the sessions', error)
           // The block stays: it already refuses new sign-ins, and blocking again retries.
@@ -340,6 +563,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
+  const sessionsEnabled = options.sessions === true
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -449,6 +673,24 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const sessionEndpoints = {
+    peopleSessions: createAuthEndpoint(
+      '/people/sessions',
+      { method: 'GET', query: schemas.sessions },
+      (c) => run(c, route.peopleSessions, c.query, (out) => c.json(out)),
+    ),
+    peopleRevokeSession: createAuthEndpoint(
+      '/people/sessions/revoke',
+      { method: 'POST', body: schemas.revokeSession },
+      (c) => run(c, route.peopleRevokeSession, c.body, (out) => c.json(out)),
+    ),
+    peopleRevokeAllSessions: createAuthEndpoint(
+      '/people/sessions/revoke-all',
+      { method: 'POST', body: schemas.sessions },
+      (c) => run(c, route.peopleRevokeAllSessions, c.body, (out) => c.json(out)),
+    ),
+  }
+
   return {
     id: 'people' as const,
     /** The host-neutral definition this plugin mounts. @experimental */
@@ -535,6 +777,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ...((invitationsEnabled ? invitationEndpoints : {}) as typeof invitationEndpoints),
       ...((tagsEnabled ? tagEndpoints : {}) as typeof tagEndpoints),
       ...((notesEnabled ? noteEndpoints : {}) as typeof noteEndpoints),
+      ...((sessionsEnabled ? sessionEndpoints : {}) as typeof sessionEndpoints),
     }),
   }
 }

@@ -64,7 +64,8 @@ export function peopleDefinition<
   const { invitationOptions, audiences } = service
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
-  const { notes } = service
+  const sessionsEnabled = options.sessions === true
+  const { notes, sessions } = service
 
   const page = {
     limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -106,6 +107,8 @@ export function peopleDefinition<
     createNote: z.object({ userId: id, body: noteBody }),
     updateNote: z.object({ ...noteRef, body: noteBody }),
     deleteNote: z.object(noteRef),
+    sessions: z.object({ userId: id }),
+    revokeSession: z.object({ userId: id, sessionId: id }),
     createTag: z.object({ name }),
     renameTag: z.object({ id, name }),
     byId: z.object({ id }),
@@ -145,6 +148,19 @@ export function peopleDefinition<
   const canSetStatus = (can: Can | undefined) =>
     options.directory.setUserStatus !== undefined && (!can || can('people.status'))
 
+  /** What the directory can do with sessions and this caller may. */
+  const sessionCapabilities = (can: Can | undefined) => {
+    const { directory } = options
+    const may = (operation: PermissionId) => !can || (can('people.read') && can(operation))
+    return {
+      sessionsEnabled: true,
+      canListSessions: directory.listUserSessions !== undefined && may('people.sessions.read'),
+      canRevokeSession: directory.revokeUserSession !== undefined && may('people.sessions.revoke'),
+      canRevokeAllSessions:
+        directory.revokeAllUserSessions !== undefined && may('people.sessions.revoke-all'),
+    }
+  }
+
   /** The operations this install has: without tags, `people.tags` does nothing. */
   const peopleOperations = (can: Can | undefined) => {
     const { operations } = describeOperations('people', can)
@@ -153,7 +169,8 @@ export function peopleDefinition<
       operations: operations.filter(
         (id) =>
           (tagsEnabled || id !== 'people.tags') &&
-          (notesEnabled || !id.startsWith('people.notes.')),
+          (notesEnabled || !id.startsWith('people.notes.')) &&
+          (sessionsEnabled || !id.startsWith('people.sessions.')),
       ),
     }
   }
@@ -179,6 +196,7 @@ export function peopleDefinition<
         counts: await service.counts(ctx),
         ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
         ...(notesEnabled ? { notesEnabled: true } : {}),
+        ...(sessionsEnabled ? sessionCapabilities(can) : {}),
         ...peopleOperations(can),
       }),
     }),
@@ -436,6 +454,51 @@ export function peopleDefinition<
     }),
   }
 
+  // Every one also takes `people.read`: a session is data about a person.
+  const sessionRoutes = {
+    peopleSessions: route({
+      id: 'peopleSessions',
+      method: 'GET',
+      path: '/people/sessions',
+      auth: 'admin',
+      operation: 'people.sessions.read',
+      noStore: true,
+      input: schemas.sessions,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return sessions.list(ctx, input.userId, signedIn(user))
+      },
+    }),
+
+    peopleRevokeSession: route({
+      id: 'peopleRevokeSession',
+      method: 'POST',
+      path: '/people/sessions/revoke',
+      auth: 'admin',
+      operation: 'people.sessions.revoke',
+      noStore: true,
+      input: schemas.revokeSession,
+      handler: ({ ctx, input, can }) => {
+        assertMayRead(can)
+        return sessions.revoke(ctx, input)
+      },
+    }),
+
+    peopleRevokeAllSessions: route({
+      id: 'peopleRevokeAllSessions',
+      method: 'POST',
+      path: '/people/sessions/revoke-all',
+      auth: 'admin',
+      operation: 'people.sessions.revoke-all',
+      noStore: true,
+      input: schemas.sessions,
+      handler: ({ ctx, input, user, can }) => {
+        assertMayRead(can)
+        return sessions.revokeAll(ctx, input.userId, signedIn(user))
+      },
+    }),
+  }
+
   const invitationRoutes: readonly string[] = ['peopleInvitations', 'peopleInvite', 'peopleRevoke']
 
   const definition = {
@@ -451,6 +514,7 @@ export function peopleDefinition<
       ),
       ...(tagsEnabled ? Object.values(tagRoutes) : []),
       ...(notesEnabled ? Object.values(noteRoutes) : []),
+      ...(sessionsEnabled ? Object.values(sessionRoutes) : []),
     ],
     triggers: { userSignedUp: service.userSignedUp },
     api: {
@@ -472,7 +536,7 @@ export function peopleDefinition<
   return {
     ...definition,
     /** The routes by id, each with its own input and output types. */
-    route: { ...routes, ...tagRoutes, ...noteRoutes },
+    route: { ...routes, ...tagRoutes, ...noteRoutes, ...sessionRoutes },
     /** The input schemas, for transports that validate before the route runs. */
     schemas,
     service,
@@ -490,6 +554,10 @@ function noteRights(can: Can | undefined): NoteRights {
   const has = (operation: PermissionId) => !can || can(operation)
   if (!has('people.read') || !has('people.notes.read')) throw denied()
   return { write: has('people.notes.write'), moderate: has('people.notes.moderate') }
+}
+
+function assertMayRead(can: Can | undefined) {
+  if (can && !can('people.read')) throw denied()
 }
 
 function withoutReason<User extends { banReason?: string | null }>(user: User): User {

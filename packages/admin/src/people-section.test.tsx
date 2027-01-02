@@ -3,7 +3,9 @@ import type { ListedPerson, PeopleApi, PeopleConfig } from '@admin-kit/people/cl
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AdminKitProvider, ThemeRoot, ToastProvider } from '@admin-kit/ui'
 import { AdminPanel, type AdminPanelProps } from './panel'
+import { PersonSessions } from './person-sessions'
 
 afterEach(cleanup)
 
@@ -818,5 +820,199 @@ describe('People internal notes', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByText('Delete this note?')).toBeNull())
     expect(deleteNote).toHaveBeenLastCalledWith({ userId: 'u1', id: 'n1', version: 1 })
+  })
+})
+
+describe('People sessions', () => {
+  const session = (overrides: Record<string, unknown> = {}) => ({
+    id: 's1',
+    device: 'Chrome · macOS',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    expiresAt: '2026-12-08T10:00:00.000Z',
+    current: false,
+    ...overrides,
+  })
+  const listed = (sessions: ReturnType<typeof session>[], extra: Record<string, unknown> = {}) =>
+    ok({ sessions, truncated: false, ownAccount: false, revocationDelaySeconds: 0, ...extra })
+  const two = () => listed([session(), session({ id: 's2', device: 'Safari · iOS' })])
+
+  function sessionsApi(overrides: Record<string, unknown> = {}, extra: Partial<PeopleConfig> = {}) {
+    const api = {
+      sessions: vi.fn((_userId: string): unknown => two()),
+      revokeSession: vi.fn((_userId: string, _id: string): unknown => ok({ revoked: true })),
+      revokeAllSessions: vi.fn((userId: string): unknown => ok({ userId, ownAccount: false })),
+      ...overrides,
+    }
+    return Object.assign(
+      fakeApi({
+        config: vi.fn(() =>
+          ok({
+            ...config,
+            hasProfile: true,
+            sessionsEnabled: true,
+            canListSessions: true,
+            canRevokeSession: true,
+            canRevokeAllSessions: true,
+            ...extra,
+          }),
+        ),
+      }),
+      api,
+    )
+  }
+
+  const openSessions = async (name = 'Ada') => {
+    await userEvent.click(screen.getByText(name))
+    const drawer = within(await screen.findByRole('dialog'))
+    await userEvent.click(drawer.getByRole('tab', { name: 'Sessions' }))
+    return drawer
+  }
+  const dialog = async (name: string) => within(await screen.findByRole('dialog', { name }))
+  const endButtons = (drawer: ReturnType<typeof within>) =>
+    drawer.getAllByRole('button', { name: /^End session:/ })
+
+  it('ends one session after naming the account, and takes it off the list', async () => {
+    const api = sessionsApi()
+    await renderPanel(api)
+    const drawer = await openSessions()
+    expect(await drawer.findByText('Safari · iOS')).toBeDefined()
+
+    await userEvent.click(endButtons(drawer)[1]!)
+    const confirm = await dialog('End this session of Ada?')
+    expect(confirm.getByText(/Safari · iOS, started/)).toBeDefined()
+    api.sessions.mockImplementation(() => listed([session()]))
+    await userEvent.click(confirm.getByRole('button', { name: 'End session' }))
+
+    expect(api.revokeSession).toHaveBeenCalledWith('u1', 's2')
+    await waitFor(() => expect(drawer.queryByText('Safari · iOS')).toBeNull())
+    expect(await screen.findByText('Session of Ada ended')).toBeDefined()
+  })
+
+  it('confirms ending all of them, and warns about the own account', async () => {
+    const api = sessionsApi({
+      sessions: vi.fn(() => listed([session({ current: true })], { ownAccount: true })),
+      revokeAllSessions: vi.fn(() => ok({ userId: 'u1', ownAccount: true })),
+    })
+    await renderPanel(api)
+    const drawer = await openSessions()
+    expect(await drawer.findByText('This session')).toBeDefined()
+
+    await userEvent.click(drawer.getByRole('button', { name: 'End all sessions' }))
+    const confirm = await dialog('End all sessions of Ada?')
+    expect(confirm.getByText(/This is your own account/)).toBeDefined()
+    expect(api.revokeAllSessions).not.toHaveBeenCalled()
+    await userEvent.click(confirm.getByRole('button', { name: 'End all sessions' }))
+
+    expect(await drawer.findByText(/You ended your own session/)).toBeDefined()
+  })
+
+  it('offers Retry when the sessions cannot be read', async () => {
+    const sessions = vi.fn((): unknown => Promise.reject(new TypeError('offline')))
+    await renderPanel(sessionsApi({ sessions }))
+    const drawer = await openSessions()
+    expect(await drawer.findByText('Couldn’t load sessions')).toBeDefined()
+
+    sessions.mockImplementation(two)
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+
+    expect(await drawer.findByText('Safari · iOS')).toBeDefined()
+  })
+
+  it('keeps the dialog open with the reason when a session is not ended', async () => {
+    const revokeSession = vi.fn(() => Promise.reject(new TypeError('offline')))
+    await renderPanel(sessionsApi({ revokeSession }))
+    const drawer = await openSessions()
+    await drawer.findByText('Safari · iOS')
+
+    await userEvent.click(endButtons(drawer)[0]!)
+    const confirm = await dialog('End this session of Ada?')
+    await userEvent.click(confirm.getByRole('button', { name: 'End session' }))
+
+    expect((await confirm.findByRole('alert')).textContent).toBeTruthy()
+  })
+
+  it('shows no late list under the next account', async () => {
+    let late!: (value: unknown) => void
+    const api = sessionsApi({
+      sessions: vi.fn((userId: string) =>
+        userId === 'u1' ? new Promise((resolve) => (late = resolve)) : listed([]),
+      ),
+    })
+    await renderPanel(api)
+    await openSessions()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const drawer = await openSessions('bob@example.com')
+    late({ data: { sessions: [session()], truncated: false }, error: null })
+
+    expect(await drawer.findByText('No active sessions.')).toBeDefined()
+    expect(drawer.queryByText('Chrome · macOS')).toBeNull()
+  })
+
+  it('offers only what this admin may do', async () => {
+    const api = sessionsApi({}, { canListSessions: false, canRevokeSession: false })
+    await renderPanel(api)
+    const drawer = await openSessions()
+
+    expect(drawer.getByText('Your role does not show the list of sessions.')).toBeDefined()
+    expect(api.sessions).not.toHaveBeenCalled()
+    await userEvent.click(drawer.getByRole('button', { name: 'End all sessions' }))
+    const confirm = await dialog('End all sessions of Ada?')
+    expect(confirm.getByText(/If this is your own account/)).toBeDefined()
+  })
+
+  it('starts over when it is given another person, open dialog included', async () => {
+    const api = sessionsApi({
+      sessions: vi.fn((userId: string) => (userId === 'u1' ? two() : new Promise(() => undefined))),
+    }) as unknown as PeopleApi
+    const view = (userId: string) => (
+      <AdminKitProvider client={{}}>
+        <ThemeRoot>
+          <ToastProvider closeLabel="Close">
+            <PersonSessions
+              api={api}
+              userId={userId}
+              name={userId}
+              email={`${userId}@example.com`}
+              canList
+              canRevoke
+              canRevokeAll
+            />
+          </ToastProvider>
+        </ThemeRoot>
+      </AdminKitProvider>
+    )
+    const { rerender } = render(view('u1'))
+    await screen.findByText('Safari · iOS')
+    await userEvent.click(screen.getByRole('button', { name: 'End all sessions' }))
+    await dialog('End all sessions of u1?')
+
+    rerender(view('u2'))
+
+    expect(screen.queryByText('Safari · iOS')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it.each([
+    [
+      'a server without sessions',
+      {
+        sessionsEnabled: undefined,
+        canListSessions: undefined,
+        canRevokeSession: undefined,
+        canRevokeAllSessions: undefined,
+      },
+    ],
+    [
+      'a role that may only end a session it cannot list',
+      { canListSessions: false, canRevokeSession: true, canRevokeAllSessions: false },
+    ],
+  ])('has no Sessions tab on %s', async (_name, extra) => {
+    await renderPanel(sessionsApi({}, extra as Partial<PeopleConfig>))
+    await userEvent.click(screen.getByText('Ada'))
+    const drawer = within(await screen.findByRole('dialog'))
+
+    expect(drawer.queryByRole('tab', { name: 'Sessions' })).toBeNull()
   })
 })

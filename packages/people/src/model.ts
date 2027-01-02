@@ -27,6 +27,9 @@ export const SEGMENT_MODEL = 'peopleSegment'
 /** The model of `notes: true`, which does not exist without it. */
 export const NOTE_MODEL = 'peopleNote'
 
+/** The most sessions one account is listed with. */
+export const SESSION_LIMIT = 50
+
 /** The longest note, after trimming. */
 export const MAX_NOTE_LENGTH = 4000
 
@@ -176,6 +179,11 @@ export type PeopleCoreOptions<
   tags?: boolean
   /** Internal notes on a person: one more model and its routes. Default: off. */
   notes?: boolean
+  /**
+   * A person's active sessions, and ending them, as far as the directory can.
+   * No model. Default: off.
+   */
+  sessions?: boolean
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort

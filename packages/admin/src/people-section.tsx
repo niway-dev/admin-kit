@@ -66,6 +66,7 @@ import {
 } from './people-audiences'
 import { PersonActivity } from './person-activity'
 import { PersonNotes } from './person-notes'
+import { PersonSessions } from './person-sessions'
 
 /** What a host's renderer may do after it changed something. */
 export type PeopleRenderHelpers = { refresh: () => void }
@@ -118,14 +119,17 @@ function PersonTabs({
   overview,
   activity,
   notes,
+  sessions,
 }: {
   overview: ReactNode
   activity: ReactNode
   /** Left out when there are no notes, or this admin may not read them. */
   notes?: ReactNode
+  /** Left out when there are no sessions, or this admin may do nothing with them. */
+  sessions?: ReactNode
 }) {
   const { t } = useAdminKit()
-  const [tab, setTab] = useState<'overview' | 'activity' | 'notes'>('overview')
+  const [tab, setTab] = useState<'overview' | 'activity' | 'notes' | 'sessions'>('overview')
   // Notes load when first opened, then stay, so a draft survives a look at another tab.
   const [notesOpened, setNotesOpened] = useState(false)
   return (
@@ -140,6 +144,7 @@ function PersonTabs({
         { value: 'overview', label: t('people.tabs.overview') },
         { value: 'activity', label: t('people.tabs.activity') },
         ...(notes ? [{ value: 'notes' as const, label: t('people.tabs.notes') }] : []),
+        ...(sessions ? [{ value: 'sessions' as const, label: t('people.tabs.sessions') }] : []),
       ]}
     >
       <TabPanel value="overview" spaced>
@@ -151,6 +156,11 @@ function PersonTabs({
       {notes ? (
         <TabPanel value="notes" spaced keepMounted={notesOpened}>
           {notes}
+        </TabPanel>
+      ) : null}
+      {sessions ? (
+        <TabPanel value="sessions" spaced>
+          {sessions}
         </TabPanel>
       ) : null}
     </Tabs>
@@ -967,6 +977,21 @@ export function PeopleSection({
                           api={api}
                           userId={detail.id}
                           canWrite={allows(config, 'people.notes.write')}
+                        />
+                      ),
+                    }
+                  : {})}
+                {...(config.canListSessions || config.canRevokeAllSessions
+                  ? {
+                      sessions: (
+                        <PersonSessions
+                          api={api}
+                          userId={detail.id}
+                          name={nameOf(detail)}
+                          email={detail.email}
+                          canList={config.canListSessions === true}
+                          canRevoke={config.canRevokeSession === true}
+                          canRevokeAll={config.canRevokeAllSessions === true}
                         />
                       ),
                     }

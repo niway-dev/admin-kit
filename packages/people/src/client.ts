@@ -17,6 +17,7 @@ import type {
 } from './service'
 import type { Segment, SegmentInput, Tag, TagAssignResult } from './audiences'
 import type { PeopleNote } from './notes'
+import type { PeopleSession, PeopleSessions } from './sessions'
 
 /**
  * The Better Auth client plugin:
@@ -36,6 +37,7 @@ export const peopleClient = () =>
       '/people/segments': 'GET',
       '/people/segments/targets': 'GET',
       '/people/notes': 'GET',
+      '/people/sessions': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -78,6 +80,14 @@ export type ListedNote = Omit<PeopleNote, 'createdAt' | 'updatedAt'> & {
   updatedAt: string | Date
 }
 
+/** One session as the panel receives it: dates arrive as ISO strings. */
+export type ListedSession = Omit<PeopleSession, 'createdAt' | 'expiresAt'> & {
+  createdAt: string | Date
+  expiresAt: string | Date
+}
+
+export type ListedSessions = Omit<PeopleSessions, 'sessions'> & { sessions: ListedSession[] }
+
 export type PeopleConfig = {
   contractVersion: number
   models: { invitation?: string }
@@ -98,6 +108,12 @@ export type PeopleConfig = {
   segmentLimit?: number
   /** Whether the server has internal notes. Missing when it does not. */
   notesEnabled?: boolean
+  /** Whether the server has sessions. Missing, with the three below, when it does not. */
+  sessionsEnabled?: boolean
+  /** The directory can, and this admin may. */
+  canListSessions?: boolean
+  canRevokeSession?: boolean
+  canRevokeAllSessions?: boolean
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
@@ -123,6 +139,7 @@ export type PeopleListQuery = {
 
 export type { InvitationStatus, InviteSkipReason, PeopleCounts, UserStatus }
 export type { Segment, SegmentInput, Tag, TagAssignResult }
+export type { PeopleSession, PeopleSessions }
 
 export type PeopleApi = ReturnType<typeof createPeopleClient>
 
@@ -171,6 +188,13 @@ export function createPeopleClient(http: HttpClient) {
       http.post<ListedNote>('/people/notes/update', note),
     deleteNote: (note: { userId: string; id: string; version: number }) =>
       http.post<{ deleted: boolean }>('/people/notes/delete', note),
+    sessions: (userId: string) => http.get<ListedSessions>('/people/sessions', { userId }),
+    revokeSession: (userId: string, sessionId: string) =>
+      http.post<{ revoked: boolean }>('/people/sessions/revoke', { userId, sessionId }),
+    revokeAllSessions: (userId: string) =>
+      http.post<{ userId: string; ownAccount: boolean }>('/people/sessions/revoke-all', {
+        userId,
+      }),
     tags: () => http.get<{ tags: Tag[] }>('/people/tags'),
     createTag: (name: string) => http.post<Tag>('/people/tags/create', { name }),
     renameTag: (id: string, name: string) => http.post<Tag>('/people/tags/rename', { id, name }),
