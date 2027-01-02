@@ -162,7 +162,7 @@ describe('history of one person', () => {
         'admin',
       )
       await run(flags.route.featuresOptIn, { key: 'dark', enabled: true }, 'ada')
-      const ada = { userId: 'u-ada', email: 'ada@example.com' }
+      const ada = { userId: 'u-ada', email: 'ada@example.com', createdAt: new Date('2026-01-01') }
       expect(await flags.api.historyForUser(memoryCtx(), ada)).toMatchObject([
         { event: 'opted-in', subject: 'dark', occurredAt: new Date('2026-03-01') },
       ])
