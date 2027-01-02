@@ -9,6 +9,7 @@ paths:
   - packages/core/src/actions.ts
   - packages/core/src/adapters/convex.ts
   - packages/people/src
+  - packages/convex
   - packages/admin/src/panel.tsx
   - packages/admin/src/people-section.tsx
   - packages/ui/src/public.ts
@@ -17,7 +18,7 @@ paths:
 
 ## What it does
 
-Admin Kit always runs inside **one package (`niway-admin-kit`)** against **the host's own database**, never a separate database and never a database-specific fork of the kit. Every persistence, identity, and transport concern is a small TypeScript interface (a port); each stack (Better Auth, Drizzle/SQL, Convex, or a custom host) provides its own implementation.
+Admin Kit keeps all its logic in **one package (`niway-admin-kit`)** and runs against **the host's own database**, never a separate database and never a database-specific fork of the kit. Every persistence, identity, and transport concern is a small TypeScript interface (a port); each stack (Better Auth, Drizzle/SQL, Convex, or a custom host) provides its own implementation.
 
 On top of those interfaces, the `people` add-on brings **accounts (active, inactive, blocked) and optional invitations** into one panel section, while leaving **business data** (plans, subscriptions, storage quotas, seats) as an open host entry point: the host supplies per-user data and actions, and the kit renders them inside a clean, consistent UI without owning billing.
 
@@ -35,7 +36,7 @@ Admin Kit's add-ons never talk to SQL, Drizzle, Better Auth, or Convex directly.
 Each stack implements those interfaces once under `niway-admin-kit/adapters/*`:
 
 - **Relational hosts:** `adapters/better-auth`, `adapters/drizzle` + `adapters/hono`.
-- **Convex hosts:** `adapters/convex`, providing:
+- **Convex hosts:** the `niway-admin-kit-convex` component, or `adapters/convex` directly, providing:
   1. `defineConvexTables(models, builders, overrides)` to emit Convex `defineTable` schemas and indexes in the host's own `convex/schema.ts`.
   2. Internal database handlers (`internalQuery` / `internalMutation`) implementing `StorePort` inside the host's Convex deployment.
   3. An `httpAction` handler/router mounted in `convex/http.ts` that runs `executeRoute` + `requireAdmin` before invoking any internal function.
@@ -46,6 +47,8 @@ Each stack implements those interfaces once under `niway-admin-kit/adapters/*`:
 2. `executeRoute` resolves the caller through `IdentityPort.getUser(ctx, { authoritative: true })` and runs `requireAdmin` (admin role check or access policy chain).
 3. Unauthenticated or non-admin requests stop at `401` / `403` before touching the store.
 4. Only after authorization passes does the adapter call Convex `internalQuery` / `internalMutation` functions. Because `internal*` functions cannot be invoked directly from the browser or public internet, no external caller can mutate Admin Kit state by hitting an endpoint directly.
+
+With the component, step 4 calls `components.adminKit.store.read` / `write`. Inside a component a `query` or `mutation` is reachable by the parent app only, never from a browser, and checks no caller: the host still runs `executeRoute` + `requireAdmin` in `convex/http.ts` first.
 
 ### 3. The `people` add-on (accounts + invitations + open host slots)
 
@@ -60,8 +63,8 @@ Instead of splitting user management and invitations across two systems (one in 
 ## Contracts
 
 - **Single host database:** every Admin Kit table and query runs in the host's own database. The kit never provisions or requires an external Admin Kit database.
-- **One package, multiple adapters:** Convex support lives at `niway-admin-kit/adapters/convex`. No separate `admin-kit-convex` repository or package.
-- **Never expose public mutations for admin writes:** in Convex, every `StorePort` and `UserDirectoryPort` write runs through `internalMutation` (or an explicitly admin-checked server path), never an unguarded public `mutation`.
+- **One home for the code, multiple adapters:** domain logic, services, routes, hooks, UI and CLI live in `niway-admin-kit`. `niway-admin-kit-convex` is a thin component shell (`defineComponent('adminKit')`, static schema, `read` / `write`) over `niway-admin-kit/adapters/convex`, from the same repository and version. No separate repository.
+- **Never expose public mutations for admin writes:** in Convex, every `StorePort` and `UserDirectoryPort` write runs through an `internalMutation`, the component's app-only `mutation`, or an explicitly admin-checked server path, never an unguarded public `mutation`.
 - **No billing schema in Admin Kit:** plans, subscriptions, prices, and quotas stay in host tables and enter `people` strictly through `enrich`, `actions`, and UI render slots.
 - **No N+1 enrichment:** `enrich(ctx, users)` is called once per page of users, never once per row.
 
@@ -70,8 +73,8 @@ Instead of splitting user management and invitations across two systems (one in 
 - **Enforce architecture decisions in `docs/features/` instead of new ADRs.** Feature docs stay next to the paths they govern and keep contracts, decisions, and gotchas in one place. Existing files in `docs/adr/` remain historical reference.
   _Rejected:_ opening a new ADR series for Convex and People.
   _Reopen when:_ a cross-repo RFC process requires standalone numbered records.
-- **One `niway-admin-kit` package with `adapters/convex`, not a separate Convex kit.** The panel, UI primitives, HTTP client, access policies, lifecycle hooks, and add-on business logic are database-agnostic; forking per database duplicates every bug fix and UI improvement.
-  _Rejected:_ creating a separate `admin-kit-convex` package.
+- **All code in `niway-admin-kit`; Convex adds only a thin component package.** The panel, UI primitives, HTTP client, access policies, lifecycle hooks, and add-on logic are database-agnostic. `niway-admin-kit-convex` exists so Convex hosts get isolated tables and a `convex.dev/components` listing without duplicating any of it ([details](convex-component.md)).
+  _Rejected:_ a separate Convex kit with its own domain code.
   _Reopen when:_ Convex's runtime diverges so far that `AddonDefinition` cannot share routes or services with relational hosts.
 - **Convex runs the kit inside `convex/http.ts` (`httpAction`) + `internal*` functions, not through an external HTTP bridge.** Running inside Convex removes an extra server hop, avoids holding a Convex admin/deploy key in a separate API server, and guarantees every write stays behind `executeRoute` + `requireAdmin`.
   _Rejected:_ a separate proxy server fetching Convex over HTTP with a deploy key.

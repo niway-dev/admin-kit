@@ -48,6 +48,7 @@ export default defineConfig({
             { slug: 'index' },
             { slug: 'getting-started' },
             { slug: 'where-data-lives' },
+            { slug: 'convex' },
             { slug: 'agents' },
             { slug: 'production-checklist' },
             { slug: 'providers' },

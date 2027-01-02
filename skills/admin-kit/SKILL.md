@@ -13,6 +13,6 @@ description: Add user management (People: accounts, status, invitations), a wait
 Rules that hold even before reading it:
 
 - The package is `niway-admin-kit`. Never install or run `admin-kit`; that name is not ours on npm.
-- Use the database and auth the project already has. Do not add new ones for the kit. Convex has an experimental in-app adapter (`niway-admin-kit/adapters/convex`); for Firebase or another unsupported database (or if the user wants Convex apart), propose the separate service in https://admin-kit.niway.dev/where-data-lives/ and wait for the user's yes.
+- Use the database and auth the project already has. Do not add new ones for the kit. Convex apps are supported (https://admin-kit.niway.dev/convex/). The exception is an app on Firebase or another unsupported database: propose the separate service in https://admin-kit.niway.dev/where-data-lives/ and wait for the user's yes.
 - Do not write a user list, invitation flow, waitlist, approval flow or its panel by hand when the kit covers it.
 - Report it as working only after `bunx niway-admin-kit doctor --url <origin>` exits 0 and one test entry was approved in the panel. `doctor` does not cover a separate service: run the "Before you ship" list of its guide instead.

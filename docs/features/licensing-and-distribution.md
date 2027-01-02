@@ -1,13 +1,14 @@
 ---
 title: Licensing and distribution
 description: Apache-2.0 license, public repository, public npm with provenance, trademark policy.
-lastVerified: 2026-12-21
+lastVerified: 2027-01-01
 paths:
   - LICENSE
   - SECURITY.md
   - TRADEMARKS.md
   - CONTRIBUTING.md
   - packages/admin-kit
+  - packages/convex
   - .github/workflows/release.yml
   - .github/workflows/deploy-docs.yml
   - apps/documentation/wrangler.jsonc
@@ -16,8 +17,8 @@ paths:
 
 ## What it does
 
-`niway-admin-kit` is open source under Apache-2.0 and installs from public npm with no registry
-token. The repository is public, so anyone can read the source, fork it and send pull requests. The
+`niway-admin-kit`, and `niway-admin-kit-convex` (the kit as a Convex component), are open source
+under Apache-2.0 and install from public npm with no registry token. The repository is public, so anyone can read the source, fork it and send pull requests. The
 name "Admin Kit" and the `@niway` scope stay with Niway under a trademark policy. The documentation
 is a static site for https://admin-kit.niway.dev, which people and coding agents read to install the
 kit.
@@ -28,9 +29,12 @@ kit.
    `apache-2.0`. The `license` field of the root and published `package.json` says `Apache-2.0`.
 2. `packages/admin-kit/tsdown.config.ts` copies `LICENSE` into the package on every build, because
    Apache-2.0 section 4(a) requires the license text with every copy. There is no `NOTICE` file.
-3. A `v*` tag publishes the tarball that `bun pm pack` produced to public npm with provenance
-   (`.github/workflows/release.yml`; the pipeline itself is in
-   `docs/adr/0201-release-pipeline-verify-then-publish.md`).
+3. Both packages share one version and one `v*` tag. The single `publish` job of
+   `.github/workflows/release.yml`, the only one with OIDC access, publishes the two tarballs that
+   `bun pm pack` produced to public npm with provenance, `niway-admin-kit` first because the other
+   depends on it. No matrix. The pipeline itself is in
+   `docs/adr/0201-release-pipeline-verify-then-publish.md`; why one version, in
+   [convex-component.md](convex-component.md).
 4. `SECURITY.md` routes vulnerability reports to GitHub private vulnerability reporting.
    `TRADEMARKS.md` says what the names allow. `CONTRIBUTING.md` says contributions are licensed under
    Apache-2.0 by section 5, with no CLA.
@@ -40,7 +44,10 @@ kit.
 - **Public registry only:** `publishConfig` is `access: public` with `provenance: true`, and
   `exports.test.ts` and `scripts/workflows.test.ts` fail if anything references GitHub Packages.
 - **License text in the tarball:** the build copies `LICENSE` into `packages/admin-kit`, so the
-  published tarball carries the Apache-2.0 text. No test requires the file, only allows it.
+  published tarball carries the Apache-2.0 text. No test requires the file, only allows it. The
+  Convex build copies it too, and `packages/convex/src/exports.test.ts` requires it.
+- **One release, both packages:** `scripts/workflows.test.ts` fails unless both versions match the
+  tag. A version cannot be republished, so if the second publish fails, release the next patch.
 
 ## Decisions
 
@@ -49,7 +56,8 @@ kit.
   environment, on Node 24 (npm 11.5.1+). The token route failed three times with a 404 on the
   upload and then asked for a one-time password; making it work needed a token that bypasses 2FA,
   which the owner uses in no other flow. npm only trusts a publisher for a package that already
-  exists, so the very first version is published once by hand with 2FA. _Rejected:_ a 2FA-bypass
+  exists, so the very first version of each package is published once by hand with 2FA, and each
+  needs its own trusted publisher entry. _Rejected:_ a 2FA-bypass
   granular token kept as `NPM_TOKEN`.
 - **Apache-2.0, not AGPL-3.0-only:** Rumik (`niway-dev/rumik-workspace`, an MIT open-source core) will
   consume `niway-admin-kit`, and an MIT core importing an AGPL library passes the AGPL obligations

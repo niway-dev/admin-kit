@@ -1,7 +1,7 @@
 ---
 title: CLI
 description: The admin-kit command - setup edits to a host app, operator commands over the admin API, and the throwaway `up` server.
-lastVerified: 2026-12-29
+lastVerified: 2027-01-01
 paths:
   - packages/cli/src
   - packages/core/src/adapters/token.ts
@@ -12,7 +12,7 @@ paths:
 
 ## What it does
 
-`init`, `add` and `doctor` install an add-on into a Better Auth app and check it. `waitlist`,
+`init`, `add` and `doctor` install an add-on into a Better Auth or Convex app and check it. `waitlist`,
 `early-access` and `features` let an operator or an agent run admin operations from a terminal.
 `up` starts a throwaway admin panel and API on a SQLite file.
 
@@ -22,6 +22,7 @@ paths:
    (`ops/`) or `up` (`up/`) code.
 2. Setup commands detect the app, edit it through an AST splice and write only through `review()`,
    which prints a diff and asks.
+   In a Convex app `add` edits only `convex.config.ts` and prints the wiring (PR #114).
 3. Operator commands wrap the kit's HTTP client, add `Authorization: Bearer`, and print JSON or text.
 4. The server accepts the token through `tokenIdentity`, composed with the host's identity.
 5. `up` checks its flags in `dist/cli.js`, then imports `dist/up/server.js`, which mounts the

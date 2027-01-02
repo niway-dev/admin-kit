@@ -13,6 +13,7 @@ export const footerGroups = [
     links: [
       { label: 'Getting started', href: '/getting-started/' },
       { label: 'Where the data lives', href: '/where-data-lives/' },
+      { label: 'Convex', href: '/convex/' },
       { label: 'Install with an AI agent', href: '/agents/' },
       { label: 'Production checklist', href: '/production-checklist/' },
     ],

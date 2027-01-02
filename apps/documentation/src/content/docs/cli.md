@@ -5,7 +5,7 @@ description: Install an add-on with init, add and doctor, operate a running app 
 
 The `admin-kit` command does three things:
 
-- **Set up:** `init`, `add` and `doctor` install the three layers (backend plugins, migrations and the admin panel) into an app that already uses Better Auth, and check them afterwards.
+- **Set up:** `init`, `add` and `doctor` install the three layers (backend plugins, migrations and the admin panel) into an app that already uses Better Auth or [Convex](#convex), and check them afterwards.
 - **[Operate](#operate-from-the-terminal):** `waitlist`, `early-access` and `features` commands call the admin API of a running app.
 - **[Serve a throwaway panel](#admin-kit-up):** `up` starts an admin server on a SQLite file.
 
@@ -28,7 +28,7 @@ Run it as `niway-admin-kit`, the package name. The installed command is also cal
 | ORM         | Drizzle, Prisma, Kysely                    |
 | Auth config | The file that calls `betterAuth(...)`      |
 
-Hono has no React route, so `add` prints the panel snippet for you to place. The CLI does not set up an app on Convex or Firebase: run the kit next to it as [a separate service](/where-data-lives/).
+Hono has no React route, so `add` prints the panel snippet for you to place. [Convex apps](#convex) have their own flow. The CLI does not set up an app on Firebase: run the kit next to it as [a separate service](/where-data-lives/).
 
 ## `init`
 
@@ -72,6 +72,16 @@ If `ADMIN_KIT_TOKEN` is set in its environment and is shorter than 32 characters
 
 `doctor` reads your schema and migration files and never opens the database. If you renamed a table through the add-on's `schema` option, set `tableNames` in `admin-kit.json`, for example `{ "tableNames": { "waitlistEntry": "early_list" } }`.
 
+## Convex
+
+An app is a Convex app when `convex` is in `package.json` or it has a `convex.config.ts`. The functions directory is `convex`, or `functions` in `convex.json`. One exception: when `betterAuth(...)` is called outside that directory and the app uses Drizzle, Prisma or Kysely, the CLI treats it as a Better Auth app.
+
+- **`init`** records the Convex project in `admin-kit.json`. It does not ask you to set up Better Auth, and suggests `bun add niway-admin-kit niway-admin-kit-convex` for whichever is missing (with your package manager).
+- **`add <features | waitlist | early-access>`** adds `app.use(adminKit)` to `convex/convex.config.ts`, creating the file if needed, after showing the diff. It then **prints**, without writing them, `convex/identity.ts`, `convex/http.ts` with every installed add-on, an `<AdminPanel />` for `/api/admin-kit/*`, and the environment and operator commands. There is no schema to generate or migrate. [People](/convex/#people) is wired by hand.
+- **`doctor`** checks that both packages are declared, that `convex.config.ts` registers `adminKit`, and that each installed add-on is mounted in `convex/http.ts` (a warning, since the definitions may live in another module). `--url https://<deployment>.convex.site` probes the admin endpoints.
+
+The printed panel does not send the signed-in user's Convex token: add it as the [Convex guide](/convex/#5-serve-the-panel) shows.
+
 ## Operate from the terminal
 
 These commands list and decide waitlist entries and early access requests, and set feature flags. They call your app's admin API and never open its database, so access rules, status checks, hooks (such as an `onApprove` email) and the audit log apply as they do in the panel. They write no files.
@@ -86,7 +96,7 @@ The app has to accept a bearer token: add [`tokenIdentity`](/providers/#machine-
 | `ADMIN_KIT_BASE_PATH` | `--base-path` | Where the kit is mounted. Default `/api/auth`                                      |
 | `ADMIN_KIT_TOKEN`     | `--token`     | The bearer token. Prefer the variable: an argument shows in `ps` and shell history |
 
-A flag wins over its variable. The base path depends on the server: a Better Auth plugin answers under `/api/auth`, the default. The Hono adapter and `up` answer under `/api/admin-kit`, so set it there. The URL takes no user, password, query string or fragment.
+A flag wins over its variable. The base path depends on the server: a Better Auth plugin answers under `/api/auth`, the default. The Hono adapter, Convex and `up` answer under `/api/admin-kit`, so set it there. The URL takes no user, password, query string or fragment.
 
 ```bash
 export ADMIN_KIT_URL=https://app.example.com
