@@ -173,6 +173,7 @@ export const peoplePlugin = (
     enrich: async (_ctx, users) =>
       Object.fromEntries(users.map((user) => [user.id, demoMeta(user.id)])),
     invitations: { signUpUrl: `${baseURL}/sign-up` },
+    tags: true,
     activity: async (_ctx, { userId }) =>
       changes.filter((change) => change.userId === userId).toReversed(),
     hooks: {

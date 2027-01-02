@@ -457,6 +457,78 @@ describe('lifecycle and hooks', () => {
   })
 })
 
+describe('bulk grant', () => {
+  it('grants each account once, and reports the skipped and the failed ones', async () => {
+    const onApprove = vi.fn((_payload: { entry: { userId: string } }) => {})
+    const h = await setup(earlyAccess({ features: FEATURES, hooks: { onApprove } }))
+    const ada = h.idOf('ada@example.com')
+    const bob = h.idOf('bob@example.com')
+    // Ada has access already; Bob only asked for it.
+    await h.auth.api.earlyAccessGrant({
+      headers: h.adminHeaders,
+      body: { feature: 'alpha', userId: ada },
+    })
+    await h.auth.api.earlyAccessRequest({ headers: h.bob, body: { feature: 'alpha' } })
+    onApprove.mockClear()
+
+    const grant = () =>
+      h.auth.api.earlyAccessBulkGrant({
+        headers: h.adminHeaders,
+        body: { feature: 'alpha', userIds: [ada, bob, bob, 'ghost'] },
+      })
+    expect((await grant()).results).toEqual([
+      { userId: ada, status: 'skipped' },
+      { userId: bob, status: 'granted' },
+      { userId: 'ghost', status: 'failed', error: expect.any(String) },
+    ])
+    expect(onApprove.mock.calls.map(([payload]) => payload.entry.userId)).toEqual([bob])
+
+    expect((await grant()).results.map((r) => r.status)).toEqual(['skipped', 'skipped', 'failed'])
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a failed onApprove next to the saved grant', async () => {
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        hooks: {
+          onApprove: () => {
+            throw new Error('mailer down')
+          },
+        },
+      }),
+    )
+    const { results } = await h.auth.api.earlyAccessBulkGrant({
+      headers: h.adminHeaders,
+      body: { feature: 'alpha', userIds: [h.idOf('ada@example.com')] },
+    })
+    expect(results).toMatchObject([{ status: 'granted', hookError: expect.any(String) }])
+    expect(await h.auth.api.earlyAccessStats({ headers: h.adminHeaders })).toMatchObject({
+      approved: 1,
+    })
+  })
+
+  it('keeps required fields: a grant without them is refused, and with them stores them', async () => {
+    const h = await setup(
+      earlyAccess({
+        features: FEATURES,
+        additionalFields: { seats: { type: 'number', required: true } },
+      }),
+    )
+    const userIds = [h.idOf('ada@example.com'), h.idOf('bob@example.com')]
+    const grant = (extra: Record<string, unknown>) =>
+      h.auth.api.earlyAccessBulkGrant({
+        headers: h.adminHeaders,
+        body: { feature: 'alpha', userIds, ...extra } as never,
+      })
+
+    expect(await statusOf(grant({}))).toBe(400)
+    expect((await grant({ seats: 3 })).results.map((r) => r.status)).toEqual(['granted', 'granted'])
+    const { entries } = await h.auth.api.earlyAccessList({ headers: h.adminHeaders, query: {} })
+    expect(entries.map((entry) => (entry as unknown as { seats: number }).seats)).toEqual([3, 3])
+  })
+})
+
 const calls = (h: Awaited<ReturnType<typeof setup>>, headers?: Headers) => ({
   config: () => h.auth.api.earlyAccessConfig({ headers }),
   list: () => h.auth.api.earlyAccessList({ headers, query: {} }),
@@ -468,6 +540,8 @@ const calls = (h: Awaited<ReturnType<typeof setup>>, headers?: Headers) => ({
   bulkApprove: () => h.auth.api.earlyAccessBulkApprove({ headers, body: { ids: ['x'] } }),
   bulkReject: () => h.auth.api.earlyAccessBulkReject({ headers, body: { ids: ['x'] } }),
   bulkRevoke: () => h.auth.api.earlyAccessBulkRevoke({ headers, body: { ids: ['x'] } }),
+  bulkGrant: () =>
+    h.auth.api.earlyAccessBulkGrant({ headers, body: { feature: 'alpha', userIds: ['x'] } }),
   runAction: () =>
     h.auth.api.earlyAccessRunAction({ headers, body: { actionId: 'noop', ids: ['x'] } }),
 })
@@ -1004,6 +1078,11 @@ describe('batch size', () => {
       bulkApprove: () => h.auth.api.earlyAccessBulkApprove({ headers, body: over }),
       bulkReject: () => h.auth.api.earlyAccessBulkReject({ headers, body: over }),
       bulkRevoke: () => h.auth.api.earlyAccessBulkRevoke({ headers, body: over }),
+      bulkGrant: () =>
+        h.auth.api.earlyAccessBulkGrant({
+          headers,
+          body: { feature: 'alpha', userIds: over.ids },
+        }),
       runAction: () =>
         h.auth.api.earlyAccessRunAction({ headers, body: { actionId: 'tag', ...over } }),
       retryHook: () => h.auth.api.earlyAccessRetryHook({ headers, body: over }),

@@ -50,6 +50,7 @@ A single action and its bulk version share one operation.
 |              | `people.invite`       | send invitations                         |
 |              | `people.revoke`       | revoke invitations                       |
 |              | `people.status`       | block, activate or deactivate an account |
+|              | `people.tags`         | edit tags and saved segments (`tags`)    |
 | Waitlist     | `waitlist.read`       | list entries and counts                  |
 |              | `waitlist.decide`     | approve and reject                       |
 |              | `waitlist.retry`      | retry a failed hook                      |

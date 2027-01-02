@@ -399,6 +399,12 @@ export function AdminPanel<const Id extends string = never>({
   } else {
     const activeAddon = addons.find((addon) => addon.id === activeId)
     const addon = activeAddon && 'config' in activeAddon ? activeAddon : undefined
+    // The People page grants early access through that add-on's own routes.
+    const earlyAccess = addons.flatMap((entry) =>
+      entry.id === 'earlyAccess' && 'config' in entry && client.earlyAccess
+        ? [{ api: client.earlyAccess, config: entry.config }]
+        : [],
+    )[0]
     const failed = activeAddon && 'error' in activeAddon ? activeAddon : undefined
     const host = sections.find((entry) => entry.id === activeId)
     const items = [
@@ -495,6 +501,7 @@ export function AdminPanel<const Id extends string = never>({
                 api={client.people}
                 config={addon.config}
                 onPendingChange={onPendingChange('people')}
+                {...(earlyAccess ? { earlyAccess } : {})}
                 {...people}
               />
             ) : null}

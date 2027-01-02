@@ -20,6 +20,18 @@ export const PEOPLE_CONTRACT_VERSION = 1
  * accounts stay in the host's own user table.
  */
 export const INVITATION_MODEL = 'peopleInvitation'
+/** The models of `tags: true`, none of which exist without it. */
+export const TAG_MODEL = 'peopleTag'
+export const USER_TAG_MODEL = 'peopleUserTag'
+export const SEGMENT_MODEL = 'peopleSegment'
+
+/** The most tags one filter, segment or assignment may name. */
+export const MAX_FILTER_TAGS = 10
+export const MAX_TAGS = 200
+export const MAX_SEGMENTS = 100
+export const MAX_NAME_LENGTH = 50
+/** The most people a tag filter or a segment reads. Past it the result is incomplete. */
+export const SEGMENT_LIMIT = 1000
 
 export const USER_STATUSES = [
   'active',
@@ -40,6 +52,35 @@ export type InvitationRow = {
   expiresAt: Date | null
   acceptedAt: Date | null
   revokedAt: Date | null
+}
+
+export type TagRow = {
+  id: string
+  name: string
+  /** The name lowercased: what makes `Beta` and `beta` one tag. */
+  nameKey: string
+  createdAt: Date
+}
+
+export type UserTagRow = {
+  id: string
+  tagId: string
+  userId: string
+  /** `<tagId>:<userId>`: one membership per pair. */
+  membershipKey: string
+  createdAt: Date
+}
+
+export type SegmentRow = {
+  id: string
+  name: string
+  nameKey: string
+  status: string
+  /** Null when the segment searches for nothing. */
+  search: string | null
+  /** The required tag ids as a JSON array of strings. */
+  tagIds: string
+  createdAt: Date
 }
 
 /** An account with what the host's `enrich` returned for it, or `null`. */
@@ -112,6 +153,8 @@ export type PeopleCoreOptions<
   actions?: readonly AdminAction<EnrichedUser<Extra>>[]
   /** `false` turns invitations off: no model, no routes. Default: on. */
   invitations?: boolean | InvitationOptions
+  /** Tags on people and saved segments: three more models and their routes. Default: off. */
+  tags?: boolean
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort
@@ -135,7 +178,18 @@ export function resolveInvitations(option: boolean | InvitationOptions | undefin
 }
 
 /** The models as host-neutral definitions, for any schema port. @experimental */
-export function buildModels({ invitations = true }: { invitations?: boolean } = {}) {
+export function buildModels({
+  invitations = true,
+  tags = false,
+}: { invitations?: boolean; tags?: boolean } = {}) {
+  const createdAt = {
+    type: 'date',
+    required: true,
+    input: false,
+    defaultValue: () => new Date(),
+  } as const
+  const text = { type: 'string', required: true, input: false } as const
+  const uniqueText = { ...text, unique: true, index: true } as const
   const invitation: ModelDefinition = {
     key: INVITATION_MODEL,
     defaultName: INVITATION_MODEL,
@@ -143,17 +197,46 @@ export function buildModels({ invitations = true }: { invitations?: boolean } = 
       email: { type: 'string', required: true, unique: true, index: true, input: false },
       status: { type: [...INVITATION_STATUSES], required: true, index: true, input: false },
       invitedBy: { type: 'string', required: false, input: false },
-      createdAt: {
-        type: 'date',
-        required: true,
-        index: true,
-        input: false,
-        defaultValue: () => new Date(),
-      },
+      createdAt: { ...createdAt, index: true },
       expiresAt: { type: 'date', required: false, input: false },
       acceptedAt: { type: 'date', required: false, input: false },
       revokedAt: { type: 'date', required: false, input: false },
     },
   }
-  return invitations ? [invitation] : []
+  const tag: ModelDefinition = {
+    key: TAG_MODEL,
+    defaultName: TAG_MODEL,
+    fields: { name: text, nameKey: uniqueText, createdAt },
+  }
+  const userTag: ModelDefinition = {
+    key: USER_TAG_MODEL,
+    defaultName: USER_TAG_MODEL,
+    fields: {
+      tagId: {
+        ...text,
+        index: true,
+        references: { model: TAG_MODEL, field: 'id', onDelete: 'cascade' },
+      },
+      userId: {
+        ...text,
+        index: true,
+        references: { model: 'user', field: 'id', onDelete: 'cascade' },
+      },
+      membershipKey: uniqueText,
+      createdAt,
+    },
+  }
+  const segment: ModelDefinition = {
+    key: SEGMENT_MODEL,
+    defaultName: SEGMENT_MODEL,
+    fields: {
+      name: text,
+      nameKey: uniqueText,
+      status: text,
+      search: { type: 'string', required: false, input: false },
+      tagIds: text,
+      createdAt,
+    },
+  }
+  return [...(invitations ? [invitation] : []), ...(tags ? [tag, userTag, segment] : [])]
 }

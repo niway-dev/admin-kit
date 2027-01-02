@@ -15,6 +15,7 @@ import {
   Button,
   ButtonRow,
   Card,
+  Checkbox,
   Cluster,
   ConfirmDialog,
   CopyField,
@@ -28,6 +29,7 @@ import {
   FilterBar,
   FilterField,
   FormField,
+  IconButton,
   Input,
   PanelContent,
   SectionHeader,
@@ -41,6 +43,9 @@ import {
   Text,
   Textarea,
   TileRow,
+  Toolbar,
+  ToolbarCount,
+  ToolbarSeparator,
   useAdminKit,
   useToast,
   type ActionMenuItem,
@@ -49,6 +54,16 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BlockDialog, type Block } from './block-dialog'
 import { formatDate, formatInstant } from './format'
 import { actionIcon, allows } from './helpers'
+import {
+  GrantDialog,
+  MAX_FILTER_TAGS,
+  ManageAudiencesDrawer,
+  NameDialog,
+  TagDialog,
+  useAudiences,
+  type GrantTargets,
+  type PeopleEarlyAccess,
+} from './people-audiences'
 import { PersonActivity } from './person-activity'
 
 /** What a host's renderer may do after it changed something. */
@@ -69,6 +84,8 @@ export type PeopleSectionProps = {
   config: PeopleConfig
   /** Called with the number of pending invitations whenever the counts load. */
   onPendingChange?: (pending: number) => void
+  /** Offers a bulk grant on a server with `tags: true`. Absent without that add-on. */
+  earlyAccess?: PeopleEarlyAccess
 } & PeopleRenderers
 
 const PAGE = 25
@@ -123,6 +140,7 @@ export function PeopleSection({
   api,
   config: initialConfig,
   onPendingChange,
+  earlyAccess,
   renderRowMeta,
   renderRowActions,
   renderUserDetail,
@@ -146,9 +164,24 @@ export function PeopleSection({
   const [invitations, setInvitations] = useState<ListedInvitation[] | null>(null)
   const [invitationsError, setInvitationsError] = useState<string | null>(null)
 
+  const tagsEnabled = config.tagsEnabled === true
+  const audiences = useAudiences(api, tagsEnabled)
+  const [tagFilter, setTagFilter] = useState<string[]>([])
+  const [segmentId, setSegmentId] = useState('')
+  // Who is ticked, across pages, with the name to show for each.
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
+  const [tagging, setTagging] = useState<'add' | 'remove' | null>(null)
+  const [managing, setManaging] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [granting, setGranting] = useState<(() => Promise<GrantTargets>) | null>(null)
+  // The filter the rows on screen answer: ticking is off until they match it.
+  const [listed, setListed] = useState('')
+
+  // A selection belongs to the filter it was made in.
   const rewind = useCallback(() => {
     setOffset(0)
     setCursors([])
+    setSelected(new Map())
   }, [])
 
   useEffect(() => {
@@ -156,6 +189,7 @@ export function PeopleSection({
       const next = searchInput.trim()
       if (next === search) return
       setSearch(next)
+      setSegmentId('')
       rewind()
     }, 250)
     return () => clearTimeout(timer)
@@ -165,17 +199,31 @@ export function PeopleSection({
   notifyPending.current = onPendingChange
 
   const cursor = cursors.at(-1)
+  const tags = tagFilter.join(',')
+  const filterKey = JSON.stringify([search, status, tags])
+  const failedText = t('common.requestFailed')
   // Only the latest request may write state; a slow earlier one is dropped.
   const requestId = useRef(0)
   const loadList = useCallback(async () => {
     const id = ++requestId.current
-    const result = await api.list({
-      limit: PAGE,
-      offset,
-      ...(cursor ? { cursor } : {}),
-      ...(search ? { search } : {}),
-      ...(status === 'all' ? {} : { status }),
-    })
+    const result = await api
+      .list({
+        limit: PAGE,
+        offset,
+        ...(cursor ? { cursor } : {}),
+        ...(search ? { search } : {}),
+        ...(status === 'all' ? {} : { status }),
+        ...(tags ? { tags } : {}),
+      })
+      // A dropped connection rejects instead of answering with an error.
+      .catch((failure: unknown) => ({
+        data: null,
+        error: {
+          status: 0,
+          code: 'NETWORK',
+          message: failure instanceof Error ? failure.message : failedText,
+        },
+      }))
     if (id !== requestId.current) return
     if (result.error) {
       setError(result.error)
@@ -189,11 +237,12 @@ export function PeopleSection({
       return
     }
     setList(result.data)
+    setListed(JSON.stringify([search, status, tags]))
     // The open drawer follows the fresh row; one that left the filter keeps its snapshot.
     setDetail((current) =>
       current ? (result.data.users.find((user) => user.id === current.id) ?? current) : null,
     )
-  }, [api, offset, cursor, search, status])
+  }, [api, offset, cursor, search, status, tags, failedText])
 
   useEffect(() => {
     void loadList()
@@ -244,7 +293,29 @@ export function PeopleSection({
   const statusLabel = (value: Filter) => t(`people.status.${value}`)
   const filterBy = (value: Filter) => {
     setStatus(value)
+    setSegmentId('')
     rewind()
+  }
+  const filterByTags = (next: string[]) => {
+    setTagFilter(next)
+    setSegmentId('')
+    rewind()
+  }
+  const applySegment = (id: string) => {
+    const segment = audiences.segments.find((candidate) => candidate.id === id)
+    setSegmentId(segment?.id ?? '')
+    setStatus(segment?.status ?? 'all')
+    setSearchInput(segment?.search ?? '')
+    setSearch(segment?.search ?? '')
+    setTagFilter(segment?.tagIds ?? [])
+    rewind()
+  }
+  const tagName = (id: string) =>
+    audiences.tags.find((tag) => tag.id === id)?.name ??
+    (audiences.loaded ? t('people.tags.deleted') : '…')
+  // People who left the filtered list must not stay ticked, out of sight.
+  const dropSelectionIfFiltered = (tagIds: string[]) => {
+    if (tagIds.some((id) => tagFilter.includes(id))) setSelected(new Map())
   }
   const userTiles = (
     [
@@ -493,10 +564,52 @@ export function PeopleSection({
   const total = list?.total ?? null
   // With a total and no cursor, pages are offsets; otherwise only cursors move.
   const byOffset = total !== null && !cursor && list?.nextCursor === null
-  const filtered = search !== '' || status !== 'all'
+  const filtered = search !== '' || status !== 'all' || tagFilter.length > 0
   const pendingCount = counts.pendingInvitations ?? 0
   const canInvite = allows(config, 'people.invite')
   const canRevoke = allows(config, 'people.revoke')
+  const canTag = tagsEnabled && allows(config, 'people.tags')
+  // Early Access decides: its own permission, and a server that has the bulk route.
+  const granter =
+    tagsEnabled &&
+    earlyAccess?.config.hasBulkGrant === true &&
+    allows(earlyAccess.config, 'early-access.grant')
+      ? earlyAccess
+      : null
+  const selectable = canTag || granter !== null
+  // A search still waiting to be sent: actions on the filter would use the old one.
+  const stale = listed !== filterKey || searchInput.trim() !== search
+  const pageSelected = users.length > 0 && users.every((person) => selected.has(person.id))
+  const select = (people: ListedPerson[], checked: boolean) =>
+    setSelected((current) => {
+      const next = new Map(current)
+      for (const person of people) {
+        if (checked) next.set(person.id, nameOf(person))
+        else next.delete(person.id)
+      }
+      return next
+    })
+  const grantSelected = () => {
+    const targets = { userIds: [...selected.keys()], names: selected }
+    setGranting(() => () => Promise.resolve(targets))
+  }
+  const grantMatching = () => {
+    const query = {
+      ...(search ? { search } : {}),
+      ...(status === 'all' ? {} : { status }),
+      ...(tags ? { tags } : {}),
+    }
+    setGranting(() => async () => {
+      const result = await api.segmentTargets(query)
+      if (result.error) throw new Error(result.error.message)
+      return {
+        userIds: result.data.userIds,
+        names: new Map(
+          result.data.people.map((person) => [person.id, person.name || person.email]),
+        ),
+      }
+    })
+  }
   const metaLine =
     counts.totalUsers === null || counts.activeUsers === null
       ? undefined
@@ -585,7 +698,101 @@ export function PeopleSection({
               onValueChange={(value) => filterBy(value as Filter)}
             />
           </FilterField>
+          {tagsEnabled ? (
+            <>
+              <FilterField width={164}>
+                <Select
+                  size="sm"
+                  aria-label={t('people.tags.filter')}
+                  placeholder={t('people.tags.filter')}
+                  value=""
+                  disabled={tagFilter.length >= MAX_FILTER_TAGS}
+                  options={audiences.tags
+                    .filter((tag) => !tagFilter.includes(tag.id))
+                    .map((tag) => ({ value: tag.id, label: tag.name }))}
+                  onValueChange={(id) => id && filterByTags([...tagFilter, id])}
+                />
+              </FilterField>
+              <FilterField width={180}>
+                <Select
+                  size="sm"
+                  aria-label={t('people.segment.select')}
+                  value={segmentId}
+                  options={[
+                    { value: '', label: t('people.segment.none') },
+                    ...audiences.segments.map((segment) => ({
+                      value: segment.id,
+                      label: segment.name,
+                    })),
+                  ]}
+                  onValueChange={applySegment}
+                />
+              </FilterField>
+            </>
+          ) : null}
         </FilterBar>
+
+        {tagsEnabled ? (
+          <Cluster gap="sm">
+            {tagFilter.map((id) => (
+              <Button
+                key={id}
+                size="sm"
+                iconRight="x"
+                aria-label={t('people.tags.removeFilter', { name: tagName(id) })}
+                onClick={() => filterByTags(tagFilter.filter((other) => other !== id))}
+              >
+                {tagName(id)}
+              </Button>
+            ))}
+            {selectable && users.length > 0 ? (
+              <Checkbox
+                label={t('common.selectAll')}
+                checked={pageSelected}
+                disabled={stale}
+                onCheckedChange={(checked) => select(users, checked)}
+              />
+            ) : null}
+            {canTag && filtered ? (
+              <Button size="sm" variant="ghost" disabled={stale} onClick={() => setSaving(true)}>
+                {t('people.segment.save')}
+              </Button>
+            ) : null}
+            {canTag ? (
+              <Button size="sm" variant="ghost" onClick={() => setManaging(true)}>
+                {t('people.tags.manage')}
+              </Button>
+            ) : null}
+            {granter && filtered ? (
+              <Button size="sm" disabled={stale || list?.incomplete} onClick={grantMatching}>
+                {t('people.grantMatching')}
+              </Button>
+            ) : null}
+          </Cluster>
+        ) : null}
+
+        {audiences.error ? (
+          <div role="alert">
+            <ActionBanner
+              title={t('people.tags.loadError')}
+              description={audiences.error}
+              actions={
+                <Button size="sm" onClick={() => void audiences.reload()}>
+                  {t('common.retry')}
+                </Button>
+              }
+            />
+          </div>
+        ) : null}
+
+        {list?.incomplete && !error ? (
+          <div role="status">
+            <ActionBanner
+              title={t('people.incomplete.title')}
+              description={t('people.incomplete.body', { limit: config.segmentLimit ?? 0 })}
+            />
+          </div>
+        ) : null}
 
         {list?.enrichError ? (
           <div role="status">
@@ -639,14 +846,32 @@ export function PeopleSection({
                 <EntityRow
                   key={person.id}
                   leading={
-                    <Avatar name={person.name} email={person.email} src={person.avatarUrl} />
+                    selectable ? (
+                      <Cluster gap="sm">
+                        <Checkbox
+                          aria-label={t('common.selectRow', { label: nameOf(person) })}
+                          checked={selected.has(person.id)}
+                          disabled={stale}
+                          onCheckedChange={(checked) => select([person], checked)}
+                        />
+                        <Avatar name={person.name} email={person.email} src={person.avatarUrl} />
+                      </Cluster>
+                    ) : (
+                      <Avatar name={person.name} email={person.email} src={person.avatarUrl} />
+                    )
                   }
+                  selected={selected.has(person.id)}
                   title={nameOf(person)}
                   subtitle={person.name ? person.email : undefined}
                   badge={
-                    <Badge tone={STATUS_TONE[person.status]} dot>
-                      {statusLabel(person.status)}
-                    </Badge>
+                    <Cluster gap="sm">
+                      <Badge tone={STATUS_TONE[person.status]} dot>
+                        {statusLabel(person.status)}
+                      </Badge>
+                      {tagsEnabled
+                        ? person.tagIds?.map((id) => <Badge key={id}>{tagName(id)}</Badge>)
+                        : null}
+                    </Cluster>
                   }
                   meta={meta}
                   actions={
@@ -778,6 +1003,82 @@ export function PeopleSection({
       </Drawer>
 
       {!detail && !pendingOpen ? confirmDialog : null}
+
+      {selected.size > 0 ? (
+        <Toolbar label={t('common.bulkActions')}>
+          <ToolbarCount count={selected.size} label={t('common.selected')} />
+          {canTag ? (
+            <>
+              <Button size="sm" variant="primary" onClick={() => setTagging('add')}>
+                {t('people.tags.add')}
+              </Button>
+              <Button size="sm" onClick={() => setTagging('remove')}>
+                {t('people.tags.remove')}
+              </Button>
+            </>
+          ) : null}
+          {granter ? (
+            <Button size="sm" onClick={grantSelected}>
+              {t('people.grant')}
+            </Button>
+          ) : null}
+          <ToolbarSeparator />
+          <IconButton
+            icon="x"
+            size="sm"
+            label={t('common.clearSelection')}
+            onClick={() => setSelected(new Map())}
+          />
+        </Toolbar>
+      ) : null}
+
+      {tagging ? (
+        <TagDialog
+          api={api}
+          mode={tagging}
+          userIds={[...selected.keys()]}
+          tags={audiences.tags}
+          maxBatchSize={config.maxBatchSize}
+          onClose={() => setTagging(null)}
+          onDone={(tagIds) => {
+            if (tagging === 'remove') dropSelectionIfFiltered(tagIds)
+            void loadList()
+          }}
+        />
+      ) : null}
+      {tagsEnabled ? (
+        <ManageAudiencesDrawer
+          api={api}
+          open={managing}
+          tags={audiences.tags}
+          segments={audiences.segments}
+          error={audiences.error}
+          reload={audiences.reload}
+          onClose={() => setManaging(false)}
+          onChanged={(deletedTagId) => {
+            if (deletedTagId) dropSelectionIfFiltered([deletedTagId])
+            void loadList()
+          }}
+        />
+      ) : null}
+      {saving ? (
+        <NameDialog
+          title={t('people.segment.save')}
+          description={t('people.segment.description')}
+          label={t('people.segment.name')}
+          onSave={async (name) => {
+            const result = await api.createSegment({ name, status, search, tagIds: tagFilter })
+            if (result.error) throw new Error(result.error.message)
+            await audiences.reload()
+            setSegmentId(result.data.id)
+            toast({ tone: 'success', title: t('people.segment.saved', { name }) })
+          }}
+          onClose={() => setSaving(false)}
+        />
+      ) : null}
+      {granting && granter ? (
+        <GrantDialog earlyAccess={granter} load={granting} onClose={() => setGranting(null)} />
+      ) : null}
 
       <InviteDialog
         api={api}

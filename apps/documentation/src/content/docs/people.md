@@ -170,6 +170,46 @@ on email verification if an invitation must prove that the person owns the addre
 To leave invitations out, pass `invitations: false`: there is no table, no invitation route and no
 invite button.
 
+## Tags and segments
+
+Opt in, then add the three tables with your usual migration step (`auth generate`, then your ORM's
+migration):
+
+```ts
+people({ tags: true })
+```
+
+- **Tag** people from the list: select them, then **Add tags** or **Remove tags**. **Manage tags**
+  creates, renames and deletes tags and saved segments.
+- **Filter** by up to 10 tags, together with status and search. A person must have all of them.
+- **Save segment** keeps the current status, search and tags under a name.
+- **Grant early access** to the selected people, or to all matches of the filter. It needs
+  [Early access](/early-access/). The list of people is read when the dialog opens: people who match
+  later are not added, and removing a tag does not revoke access. People who already had access are
+  skipped, and each failure is listed. A feature with required fields asks for them.
+
+Limits: 200 tags, 100 segments and 1000 people per filtered audience. Past 1000 the panel says the
+results are incomplete and refuses to grant to all of them.
+
+Everything here needs `people.read` to view and `people.tags` to change
+([action permissions](/action-permissions/)). Granting needs `early-access.grant`.
+
+To check membership from your app, for a banner or an announcement, call the plugin on your server.
+It answers `false` for an unknown segment or a person it cannot read:
+
+```ts
+const plugin = people({ tags: true })
+// ...mount `plugin` in betterAuth(), then:
+await plugin.isInSegment(userId, segmentId)
+```
+
+The routes are `GET /people/tags`, `GET /people/segments`, `GET /people/segments/targets`,
+`POST /people/tags/{create,rename,delete,assign,unassign}` and
+`POST /people/segments/{create,update,delete}`.
+
+To roll back, remove `tags: true` and drop `peopleUserTag`, `peopleSegment` and `peopleTag`. Early
+access already granted stays until you revoke it.
+
 ## Activity
 
 Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.

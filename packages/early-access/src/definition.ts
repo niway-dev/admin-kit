@@ -134,6 +134,12 @@ export function earlyAccessDefinition<
       .refine((body) => (body.userId === undefined) !== (body.email === undefined), {
         message: 'Send exactly one of userId or email',
       }),
+    bulkGrant: z.object({
+      feature: featureSchema,
+      userIds: idsSchema,
+      note: noteSchema,
+      ...fieldsShape,
+    }),
     runAction: z.object({ actionId: z.string().min(1), ids: idsSchema }),
   }
   const userFields = untrustedInputFields(additionalFields)
@@ -227,6 +233,7 @@ export function earlyAccessDefinition<
         fields: describeFields(additionalFields),
         actions: describeActions(permittedActions('early-access', actions, can)),
         maxBatchSize,
+        hasBulkGrant: true,
         ...describeOperations('early-access', can),
       }),
     }),
@@ -297,6 +304,27 @@ export function earlyAccessDefinition<
         return service.grant(
           ctx,
           { feature, userId, email, note, fields: extraFields(rest) },
+          signedIn(user),
+        )
+      },
+    }),
+
+    earlyAccessBulkGrant: route({
+      id: 'earlyAccessBulkGrant',
+      method: 'POST',
+      path: '/early-access/bulk-grant',
+      auth: 'admin',
+      operation: 'early-access.grant',
+      input: schemas.bulkGrant,
+      handler: ({ ctx, input, user }) => {
+        const { feature, userIds, note, ...rest } = input as Body & {
+          feature: string
+          userIds: string[]
+          note?: string
+        }
+        return service.grantMany(
+          ctx,
+          { feature, userIds, note, fields: extraFields(rest) },
           signedIn(user),
         )
       },

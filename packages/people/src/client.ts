@@ -15,6 +15,7 @@ import type {
   PeopleCounts,
   PeopleProfile,
 } from './service'
+import type { Segment, SegmentInput, Tag, TagAssignResult } from './audiences'
 
 /**
  * The Better Auth client plugin:
@@ -30,6 +31,9 @@ export const peopleClient = () =>
       '/people/list': 'GET',
       '/people/profile': 'GET',
       '/people/invitations': 'GET',
+      '/people/tags': 'GET',
+      '/people/segments': 'GET',
+      '/people/segments/targets': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -46,6 +50,8 @@ export type ListedPerson<Extra extends Record<string, unknown> = Record<string, 
   banExpiresAt?: string | Date | null
   /** What the host's `enrich` returned. */
   meta: Extra | null
+  /** Only from a server with `tags: true`. */
+  tagIds?: string[]
 }
 
 export type ListedActivityEvent = Omit<
@@ -78,6 +84,10 @@ export type PeopleConfig = {
   actions: ActionDescriptor[]
   maxBatchSize: number
   counts: PeopleCounts
+  /** Whether the server has tags and segments. Missing when it does not. */
+  tagsEnabled?: boolean
+  /** The most people a tag filter or a segment reads. */
+  segmentLimit?: number
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
@@ -87,6 +97,8 @@ export type PeopleList = {
   total: number | null
   nextCursor: string | null
   enrichError: boolean
+  /** A tag filter matched more than it can read: there may be more people. */
+  incomplete?: boolean
 }
 
 export type PeopleListQuery = {
@@ -95,9 +107,12 @@ export type PeopleListQuery = {
   limit?: number
   offset?: number
   cursor?: string
+  /** Comma-separated tag ids, all required. Only with `tagsEnabled`. */
+  tags?: string
 }
 
 export type { InvitationStatus, InviteSkipReason, PeopleCounts, UserStatus }
+export type { Segment, SegmentInput, Tag, TagAssignResult }
 
 export type PeopleApi = ReturnType<typeof createPeopleClient>
 
@@ -136,5 +151,27 @@ export function createPeopleClient(http: HttpClient) {
       http.post('/people/invitations/create', { emails }),
     revoke: (ids: string[]) =>
       http.post<{ revoked: ListedInvitation[] }>('/people/invitations/revoke', { ids }),
+    tags: () => http.get<{ tags: Tag[] }>('/people/tags'),
+    createTag: (name: string) => http.post<Tag>('/people/tags/create', { name }),
+    renameTag: (id: string, name: string) => http.post<Tag>('/people/tags/rename', { id, name }),
+    deleteTag: (id: string) => http.post<{ deleted: boolean }>('/people/tags/delete', { id }),
+    assignTags: (tagIds: string[], userIds: string[]) =>
+      http.post<TagAssignResult>('/people/tags/assign', { tagIds, userIds }),
+    unassignTags: (tagIds: string[], userIds: string[]) =>
+      http.post<{ removed: number }>('/people/tags/unassign', { tagIds, userIds }),
+    segments: () => http.get<{ segments: Segment[] }>('/people/segments'),
+    /** Everyone a filter matches now; refused (`INCOMPLETE_RESULTS`) unless all of them. */
+    segmentTargets: (query: { status?: UserStatus | 'all'; search?: string; tags?: string }) =>
+      http.get<{
+        userIds: string[]
+        people: { id: string; name: string | null; email: string }[]
+        total: number
+      }>('/people/segments/targets', query),
+    createSegment: (segment: SegmentInput) =>
+      http.post<Segment>('/people/segments/create', segment),
+    updateSegment: (id: string, segment: SegmentInput) =>
+      http.post<Segment>('/people/segments/update', { id, ...segment }),
+    deleteSegment: (id: string) =>
+      http.post<{ deleted: boolean }>('/people/segments/delete', { id }),
   }
 }

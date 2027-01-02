@@ -14,6 +14,7 @@ export const ADMIN_OPERATIONS = [
   'people.invite',
   'people.revoke',
   'people.status',
+  'people.tags',
   'waitlist.read',
   'waitlist.decide',
   'waitlist.retry',

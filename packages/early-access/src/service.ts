@@ -125,6 +125,17 @@ const byKey = (userId: string, feature: string): Filter[] => [
  * calling is the caller's job (the endpoint layer resolves the user or the
  * admin); this layer never reads a session.
  */
+export type BulkGrantResult = {
+  results: {
+    userId: string
+    /** `skipped`: they had access already. */
+    status: 'granted' | 'skipped' | 'failed'
+    error?: string
+    /** The grant was saved, but `onApprove` failed. */
+    hookError?: string
+  }[]
+}
+
 export function createEarlyAccessService<Ctx>({
   host,
   features,
@@ -429,6 +440,36 @@ export function createEarlyAccessService<Ctx>({
   }
 
   /**
+   * `grant` for several accounts, one at a time, so each one gets the same
+   * checks, transition and `onApprove` as a single grant. One that fails does
+   * not stop the rest.
+   */
+  async function grantMany(
+    ctx: Ctx,
+    input: Omit<GrantInput, 'userId' | 'email'> & { userIds: string[] },
+    actor: HostUser | null,
+  ): Promise<BulkGrantResult> {
+    assertFeature(input.feature)
+    const { userIds, ...shared } = input
+    const results: BulkGrantResult['results'] = []
+    for (const userId of new Set(userIds)) {
+      try {
+        const { changed, hookError } = await grant(ctx, { ...shared, userId }, actor)
+        results.push({
+          userId,
+          status: changed ? 'granted' : 'skipped',
+          ...(hookError ? { hookError } : {}),
+        })
+      } catch (error) {
+        const expected = error instanceof KitError
+        if (!expected) host.logger(ctx).error('admin-kit: could not grant early access', error)
+        results.push({ userId, status: 'failed', error: expected ? error.message : 'Grant failed' })
+      }
+    }
+    return { results }
+  }
+
+  /**
    * Runs the failed latest hook of each entry again, without moving its
    * status. Only an entry whose latest hook failed, and that is still in the
    * status the hook announced, is retried. Claiming the retry is a
@@ -527,7 +568,7 @@ export function createEarlyAccessService<Ctx>({
     return { results }
   }
 
-  return { has, status, request, list, stats, decide, grant, retryHooks, runAction }
+  return { has, status, request, list, stats, decide, grant, grantMany, retryHooks, runAction }
 }
 
 export type EarlyAccessService<Ctx> = ReturnType<typeof createEarlyAccessService<Ctx>>
