@@ -20,6 +20,7 @@ import {
   type PeopleCoreOptions,
   resolveInvitations,
 } from './model'
+import { type AudienceFilter, createAudienceService } from './audiences'
 import {
   type Activity,
   type ActivityEntry,
@@ -46,11 +47,14 @@ export type PeopleCounts = {
 }
 
 export type PeopleListResult<Extra extends Record<string, unknown> = Record<string, unknown>> = {
-  users: EnrichedUser<Extra>[]
+  /** `tagIds` only with `tags: true`. */
+  users: (EnrichedUser<Extra> & { tagIds?: string[] })[]
   total: number | null
   nextCursor: string | null
   /** `enrich` failed: the accounts are listed without their `meta`. */
   enrichError: boolean
+  /** A tag filter matched more than it can read: there may be more people. */
+  incomplete?: boolean
 }
 
 /** Who did something, as far as the host can still tell. */
@@ -130,6 +134,48 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
       nextCursor: page.nextCursor ?? null,
       enrichError,
     }
+  }
+
+  /** Adds each listed person's tags. */
+  async function withTags(
+    ctx: Ctx,
+    page: PeopleListResult<Extra>,
+  ): Promise<PeopleListResult<Extra>> {
+    const byUser = await audiences.tagsOf(
+      ctx,
+      page.users.map((user) => user.id),
+    )
+    return {
+      ...page,
+      users: page.users.map((user) => ({ ...user, tagIds: byUser.get(user.id) ?? [] })),
+    }
+  }
+
+  /** The list when tags are on: a tag filter reads the whole audience, then pages it. */
+  async function listWithTags(
+    ctx: Ctx,
+    query: UserDirectoryQuery & { tagIds: readonly string[] },
+  ): Promise<PeopleListResult<Extra>> {
+    const { tagIds, ...directoryQuery } = query
+    if (tagIds.length === 0) return withTags(ctx, await list(ctx, directoryQuery))
+    const filter: AudienceFilter = {
+      tagIds,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search ? { search: query.search } : {}),
+    }
+    const audience = await audiences.resolve(ctx, filter)
+    const offset = query.offset ?? 0
+    const { users, enrichError } = await withMeta(
+      ctx,
+      audience.users.slice(offset, offset + query.limit),
+    )
+    return withTags(ctx, {
+      users,
+      total: audience.users.length,
+      nextCursor: null,
+      enrichError,
+      incomplete: audience.incomplete,
+    })
   }
 
   /** A pending invitation past its date is stored as `expired`, so filters and counts agree. */
@@ -227,25 +273,34 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     }
   }
 
-  async function findUsers(ctx: Ctx, ids: readonly string[]): Promise<DirectoryUser[]> {
-    if (directory.findUsersByIds) return directory.findUsersByIds(ctx, ids)
+  /** `complete` is false when the scan stopped before it saw every account. */
+  async function lookupUsers(ctx: Ctx, ids: readonly string[]) {
+    if (directory.findUsersByIds) {
+      return { users: await directory.findUsersByIds(ctx, ids), complete: true }
+    }
     const wanted = new Set(ids)
-    const found: DirectoryUser[] = []
+    const users: DirectoryUser[] = []
     let offset = 0
     let cursor: string | undefined
-    for (let page = 0; page < SCAN_PAGES && wanted.size > 0; page++) {
+    let more = true
+    for (let page = 0; more && page < SCAN_PAGES && wanted.size > 0; page++) {
       const result = await directory.listUsers(ctx, {
         limit: MAX_LIMIT,
         ...(cursor ? { cursor } : { offset }),
       })
-      for (const user of result.users) if (wanted.delete(user.id)) found.push(user)
+      for (const user of result.users) if (wanted.delete(user.id)) users.push(user)
       offset += result.users.length
       cursor = result.nextCursor ?? undefined
-      const more = cursor !== undefined || (result.total !== undefined && offset < result.total)
-      if (result.users.length === 0 || !more) break
+      more =
+        result.users.length > 0 &&
+        (cursor !== undefined || (result.total !== undefined && offset < result.total))
     }
-    return found
+    return { users, complete: wanted.size === 0 || !more }
   }
+
+  const findUsers = async (ctx: Ctx, ids: readonly string[]) => (await lookupUsers(ctx, ids)).users
+
+  const audiences = createAudienceService<Ctx>({ host, directory, lookupUsers })
 
   /** The accounts behind the actor ids. A failed lookup leaves the bare ids. */
   async function actorsOf(ctx: Ctx, ids: string[]) {
@@ -505,7 +560,9 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 
   return {
     invitationOptions,
+    audiences,
     list,
+    listWithTags,
     counts,
     profile,
     setStatus,

@@ -15,13 +15,17 @@ import * as z from 'zod'
 import {
   INVITATION_MODEL,
   INVITATION_STATUSES,
+  MAX_FILTER_TAGS,
+  MAX_NAME_LENGTH,
   PEOPLE_CONTRACT_VERSION,
+  SEGMENT_LIMIT,
   USER_STATUSES,
   buildModels,
   type PeopleCoreOptions,
 } from './model'
 import { type ActivitySource, HISTORY_MODULES, type HistoryModule } from './history'
 import { MAX_LIMIT, createPeopleService } from './service'
+import { parseTagIds } from './audiences'
 
 /** @experimental */
 export type PeopleDefinitionOptions<
@@ -52,7 +56,8 @@ export function peopleDefinition<
   assertValidActions(actions as never)
   const maxBatchSize = resolveMaxBatchSize(options.maxBatchSize, 'people')
   const service = createPeopleService<Ctx, Extra>(options)
-  const { invitationOptions } = service
+  const { invitationOptions, audiences } = service
+  const tagsEnabled = options.tags === true
 
   const page = {
     limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
@@ -62,13 +67,42 @@ export function peopleDefinition<
   // Set by `wire`, before any request runs.
   let siblingHistory: { id: HistoryModule; read: UserHistoryReader<Ctx> }[] = []
 
+  const listShape = {
+    ...page,
+    search,
+    status: z.enum([...USER_STATUSES, 'all']).optional(),
+    cursor: z.string().max(1000).optional(),
+  }
+  /** Comma-separated tag ids, all required of each match. */
+  const tagList = z.string().max(3000).optional()
+  const id = z.string().min(1).max(255)
+  const name = z.string().trim().min(1).max(MAX_NAME_LENGTH)
+  const tagIds = z.array(id).min(1).max(MAX_FILTER_TAGS)
+  const userIds = z.array(id).min(1).max(maxBatchSize)
+  const segment = {
+    name,
+    status: z.enum([...USER_STATUSES, 'all']).default('all'),
+    search: z.string().trim().max(200).default(''),
+    tagIds: z.array(id).max(MAX_FILTER_TAGS).default([]),
+  }
+
   const schemas = {
-    profile: z.object({ userId: z.string().min(1).max(255) }),
-    list: z.object({
-      ...page,
+    createTag: z.object({ name }),
+    renameTag: z.object({ id, name }),
+    byId: z.object({ id }),
+    assignTags: z.object({ tagIds, userIds }),
+    createSegment: z.object(segment),
+    updateSegment: z.object({ id, ...segment }),
+    targets: z.object({
       search,
       status: z.enum([...USER_STATUSES, 'all']).optional(),
-      cursor: z.string().max(1000).optional(),
+      tags: tagList,
+    }),
+    profile: z.object({ userId: z.string().min(1).max(255) }),
+    // Without tags the schema is the one it always was.
+    list: z.object({
+      ...listShape,
+      ...((tagsEnabled ? { tags: tagList } : {}) as { tags: typeof tagList }),
     }),
     setStatus: z.object({
       userId: z.string().min(1),
@@ -92,6 +126,13 @@ export function peopleDefinition<
   const canSetStatus = (can: Can | undefined) =>
     options.directory.setUserStatus !== undefined && (!can || can('people.status'))
 
+  /** The operations this install has: without tags, `people.tags` does nothing. */
+  const peopleOperations = (can: Can | undefined) => {
+    const { operations } = describeOperations('people', can)
+    if (!operations) return {}
+    return { operations: operations.filter((id) => tagsEnabled || id !== 'people.tags') }
+  }
+
   const routes = {
     peopleConfig: route({
       id: 'peopleConfig',
@@ -111,7 +152,8 @@ export function peopleDefinition<
         actions: describeActions(permittedActions('people', actions, can)),
         maxBatchSize,
         counts: await service.counts(ctx),
-        ...describeOperations('people', can),
+        ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
+        ...peopleOperations(can),
       }),
     }),
 
@@ -123,11 +165,11 @@ export function peopleDefinition<
       operation: 'people.read',
       input: schemas.list,
       handler: async ({ ctx, input, can }) => {
-        const page = await service.list(ctx, {
-          ...input,
-          search: input.search || undefined,
-          limit: input.limit ?? 25,
-        })
+        const { tags, ...rest } = input
+        const query = { ...rest, search: input.search || undefined, limit: input.limit ?? 25 }
+        const page = tagsEnabled
+          ? await service.listWithTags(ctx, { ...query, tagIds: parseTagIds(tags) })
+          : await service.list(ctx, query)
         // A block reason is a moderator's note: only whoever may block reads it.
         if (!can || can('people.status')) return page
         return { ...page, users: page.users.map(withoutReason) }
@@ -206,16 +248,138 @@ export function peopleDefinition<
     }),
   }
 
+  const tagRoutes = {
+    peopleTags: route({
+      id: 'peopleTags',
+      method: 'GET',
+      path: '/people/tags',
+      auth: 'admin',
+      operation: 'people.read',
+      handler: async ({ ctx }) => ({ tags: await audiences.listTags(ctx) }),
+    }),
+
+    peopleCreateTag: route({
+      id: 'peopleCreateTag',
+      method: 'POST',
+      path: '/people/tags/create',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.createTag,
+      handler: ({ ctx, input }) => audiences.createTag(ctx, input.name),
+    }),
+
+    peopleRenameTag: route({
+      id: 'peopleRenameTag',
+      method: 'POST',
+      path: '/people/tags/rename',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.renameTag,
+      handler: ({ ctx, input }) => audiences.renameTag(ctx, input.id, input.name),
+    }),
+
+    peopleDeleteTag: route({
+      id: 'peopleDeleteTag',
+      method: 'POST',
+      path: '/people/tags/delete',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.byId,
+      handler: ({ ctx, input }) => audiences.deleteTag(ctx, input.id),
+    }),
+
+    peopleAssignTags: route({
+      id: 'peopleAssignTags',
+      method: 'POST',
+      path: '/people/tags/assign',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.assignTags,
+      handler: ({ ctx, input }) => audiences.assign(ctx, input.tagIds, input.userIds),
+    }),
+
+    peopleUnassignTags: route({
+      id: 'peopleUnassignTags',
+      method: 'POST',
+      path: '/people/tags/unassign',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.assignTags,
+      handler: ({ ctx, input }) => audiences.unassign(ctx, input.tagIds, input.userIds),
+    }),
+
+    peopleSegments: route({
+      id: 'peopleSegments',
+      method: 'GET',
+      path: '/people/segments',
+      auth: 'admin',
+      operation: 'people.read',
+      handler: async ({ ctx }) => ({ segments: await audiences.listSegments(ctx) }),
+    }),
+
+    peopleSegmentTargets: route({
+      id: 'peopleSegmentTargets',
+      method: 'GET',
+      path: '/people/segments/targets',
+      auth: 'admin',
+      operation: 'people.read',
+      input: schemas.targets,
+      handler: ({ ctx, input }) =>
+        audiences.targets(ctx, {
+          tagIds: parseTagIds(input.tags),
+          ...(input.status ? { status: input.status } : {}),
+          ...(input.search ? { search: input.search } : {}),
+        }),
+    }),
+
+    peopleCreateSegment: route({
+      id: 'peopleCreateSegment',
+      method: 'POST',
+      path: '/people/segments/create',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.createSegment,
+      handler: ({ ctx, input }) => audiences.createSegment(ctx, input),
+    }),
+
+    peopleUpdateSegment: route({
+      id: 'peopleUpdateSegment',
+      method: 'POST',
+      path: '/people/segments/update',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.updateSegment,
+      handler: ({ ctx, input }) => audiences.updateSegment(ctx, input.id, input),
+    }),
+
+    peopleDeleteSegment: route({
+      id: 'peopleDeleteSegment',
+      method: 'POST',
+      path: '/people/segments/delete',
+      auth: 'admin',
+      operation: 'people.tags',
+      input: schemas.byId,
+      handler: ({ ctx, input }) => audiences.deleteSegment(ctx, input.id),
+    }),
+  }
+
   const invitationRoutes: readonly string[] = ['peopleInvitations', 'peopleInvite', 'peopleRevoke']
 
   const definition = {
     id: 'people' as const,
-    models: buildModels({ invitations: invitationOptions.enabled }),
-    routes: Object.values(routes).filter(
-      (entry) => invitationOptions.enabled || !invitationRoutes.includes(entry.id),
-    ),
+    models: buildModels({ invitations: invitationOptions.enabled, tags: tagsEnabled }),
+    routes: [
+      ...Object.values(routes).filter(
+        (entry) => invitationOptions.enabled || !invitationRoutes.includes(entry.id),
+      ),
+      ...(tagsEnabled ? Object.values(tagRoutes) : []),
+    ],
     triggers: { userSignedUp: service.userSignedUp },
-    api: { isInvited: service.isInvited },
+    api: {
+      isInvited: service.isInvited,
+      // Absent without tags, so whoever asks through `wire` finds no provider.
+      ...(tagsEnabled ? { isInSegment: audiences.isInSegment } : {}),
+    },
     /** Reads the history of whichever siblings are installed. */
     wire(siblings: ReadonlyMap<string, AddonDefinition<Ctx>>) {
       siblingHistory = HISTORY_MODULES.flatMap((id) => {
@@ -228,7 +392,7 @@ export function peopleDefinition<
   return {
     ...definition,
     /** The routes by id, each with its own input and output types. */
-    route: routes,
+    route: { ...routes, ...tagRoutes },
     /** The input schemas, for transports that validate before the route runs. */
     schemas,
     service,

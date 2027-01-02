@@ -182,6 +182,11 @@ export const earlyAccess = <
         { method: 'POST', body: schemas.grant },
         (c) => run(c, route.earlyAccessGrant, c.body, (out) => c.json(out)),
       ),
+      earlyAccessBulkGrant: createAuthEndpoint(
+        '/early-access/bulk-grant',
+        { method: 'POST', body: schemas.bulkGrant },
+        (c) => run(c, route.earlyAccessBulkGrant, c.body, (out) => c.json(out)),
+      ),
       earlyAccessBulkApprove: createAuthEndpoint(
         '/early-access/bulk-approve',
         { method: 'POST', body: schemas.bulk },

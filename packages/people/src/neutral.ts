@@ -4,3 +4,11 @@
 export * from './definition'
 export * from './model'
 export * from './service'
+export type {
+  Audience,
+  AudienceFilter,
+  Segment,
+  SegmentInput,
+  Tag,
+  TagAssignResult,
+} from './audiences'

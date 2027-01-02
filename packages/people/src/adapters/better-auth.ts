@@ -285,8 +285,13 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
 > & {
   /** Default: `betterAuthUserDirectory()`, the `user` table. */
   directory?: UserDirectoryPort<BetterAuthCtx>
-  /** Renames the invitations model and its columns, Better Auth's `modelName` / `fields`. */
-  schema?: { peopleInvitation?: ModelSchemaOverride }
+  /** Renames the models and their columns, Better Auth's `modelName` / `fields`. */
+  schema?: {
+    peopleInvitation?: ModelSchemaOverride
+    peopleTag?: ModelSchemaOverride
+    peopleUserTag?: ModelSchemaOverride
+    peopleSegment?: ModelSchemaOverride
+  }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
   /** A policy chain that decides who is an admin. Not combinable with `isAdmin`. */
@@ -332,6 +337,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   })
   const { route, schemas, service } = definition
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
+  const tagsEnabled = options.tags === true
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -366,12 +372,66 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const tagEndpoints = {
+    peopleTags: createAuthEndpoint('/people/tags', { method: 'GET' }, (c) =>
+      run(c, route.peopleTags, undefined, (out) => c.json(out)),
+    ),
+    peopleCreateTag: createAuthEndpoint(
+      '/people/tags/create',
+      { method: 'POST', body: schemas.createTag },
+      (c) => run(c, route.peopleCreateTag, c.body, (out) => c.json(out)),
+    ),
+    peopleRenameTag: createAuthEndpoint(
+      '/people/tags/rename',
+      { method: 'POST', body: schemas.renameTag },
+      (c) => run(c, route.peopleRenameTag, c.body, (out) => c.json(out)),
+    ),
+    peopleDeleteTag: createAuthEndpoint(
+      '/people/tags/delete',
+      { method: 'POST', body: schemas.byId },
+      (c) => run(c, route.peopleDeleteTag, c.body, (out) => c.json(out)),
+    ),
+    peopleAssignTags: createAuthEndpoint(
+      '/people/tags/assign',
+      { method: 'POST', body: schemas.assignTags },
+      (c) => run(c, route.peopleAssignTags, c.body, (out) => c.json(out)),
+    ),
+    peopleUnassignTags: createAuthEndpoint(
+      '/people/tags/unassign',
+      { method: 'POST', body: schemas.assignTags },
+      (c) => run(c, route.peopleUnassignTags, c.body, (out) => c.json(out)),
+    ),
+    peopleSegments: createAuthEndpoint('/people/segments', { method: 'GET' }, (c) =>
+      run(c, route.peopleSegments, undefined, (out) => c.json(out)),
+    ),
+    peopleSegmentTargets: createAuthEndpoint(
+      '/people/segments/targets',
+      { method: 'GET', query: schemas.targets },
+      (c) => run(c, route.peopleSegmentTargets, c.query, (out) => c.json(out)),
+    ),
+    peopleCreateSegment: createAuthEndpoint(
+      '/people/segments/create',
+      { method: 'POST', body: schemas.createSegment },
+      (c) => run(c, route.peopleCreateSegment, c.body, (out) => c.json(out)),
+    ),
+    peopleUpdateSegment: createAuthEndpoint(
+      '/people/segments/update',
+      { method: 'POST', body: schemas.updateSegment },
+      (c) => run(c, route.peopleUpdateSegment, c.body, (out) => c.json(out)),
+    ),
+    peopleDeleteSegment: createAuthEndpoint(
+      '/people/segments/delete',
+      { method: 'POST', body: schemas.byId },
+      (c) => run(c, route.peopleDeleteSegment, c.body, (out) => c.json(out)),
+    ),
+  }
+
   return {
     id: 'people' as const,
     /** The host-neutral definition this plugin mounts. @experimental */
     definition,
     schema: betterAuthSchemaPort.emit(
-      buildModels({ invitations: invitationsEnabled }),
+      buildModels({ invitations: invitationsEnabled, tags: tagsEnabled }),
       options.schema,
     ),
 
@@ -412,6 +472,19 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       return service.isInvited(fromAuthContext(await authContext, null), email)
     },
 
+    /**
+     * Whether the account is in a saved segment, for your own banners and gates.
+     * False without `tags: true`.
+     */
+    async isInSegment(userId: string, segmentId: string): Promise<boolean> {
+      if (!tagsEnabled) return false
+      return service.audiences.isInSegment(
+        fromAuthContext(await authContext, null),
+        userId,
+        segmentId,
+      )
+    },
+
     // Each path is written out so the Better Auth client can type its method
     // names; `assertEndpointsMatchRoutes` checks they match the definition.
     endpoints: assertEndpointsMatchRoutes('people', definition.routes, {
@@ -437,6 +510,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
         (c) => run(c, route.peopleRunAction, c.body, (out) => c.json(out)),
       ),
       ...((invitationsEnabled ? invitationEndpoints : {}) as typeof invitationEndpoints),
+      ...((tagsEnabled ? tagEndpoints : {}) as typeof tagEndpoints),
     }),
   }
 }

@@ -145,6 +145,45 @@ export const peopleInvitation = sqliteTable(
   ],
 )
 
+// People tags and saved segments (`people({ tags: true })`). `membershipKey`
+// keeps one membership per person and tag; a segment stores its tag ids as a
+// bounded JSON string.
+export const peopleTag = sqliteTable('peopleTag', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+export const peopleUserTag = sqliteTable(
+  'peopleUserTag',
+  {
+    id: text('id').primaryKey(),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => peopleTag.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    membershipKey: text('membership_key').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('peopleUserTag_tagId_idx').on(table.tagId),
+    index('peopleUserTag_userId_idx').on(table.userId),
+  ],
+)
+
+export const peopleSegment = sqliteTable('peopleSegment', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull().unique(),
+  status: text('status').notNull(),
+  search: text('search'),
+  tagIds: text('tag_ids').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
 // The kit's features models, as `auth generate` writes them for this host. A
 // key has a state row only once an admin touches it; `featureGrant` holds one
 // row per person and key, an admin grant or the person's own Labs opt-in.

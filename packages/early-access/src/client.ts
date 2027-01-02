@@ -8,7 +8,14 @@ import type {
 import type { BetterAuthClientPlugin } from 'better-auth'
 import type { EarlyAccessEntry, EarlyAccessStatus } from './model'
 import type { earlyAccess } from './plugin'
-import type { ActionResult, DecisionResult, ListQuery, ListedEntry, RetryResult } from './service'
+import type {
+  ActionResult,
+  BulkGrantResult,
+  DecisionResult,
+  ListQuery,
+  ListedEntry,
+  RetryResult,
+} from './service'
 
 /**
  * The Better Auth client plugin. It adds `authClient.earlyAccess.request(...)`,
@@ -36,9 +43,13 @@ export type EarlyAccessConfig = {
   actions: ActionDescriptor[]
   /** The most ids one bulk request may carry; the panel splits larger selections. */
   maxBatchSize: number
+  /** Whether `/early-access/bulk-grant` is served. Missing on an older server. */
+  hasBulkGrant?: boolean
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
+
+export type { BulkGrantResult }
 
 export type EarlyAccessStats = { total: number } & Record<EarlyAccessStatus, number>
 
@@ -88,6 +99,10 @@ export function createEarlyAccessApi<E = EarlyAccessEntry, Feature extends strin
       ) &
         Record<string, unknown>,
     ) => http.post<{ entry: E; changed: boolean; hookError?: string }>('/early-access/grant', body),
+    /** Grants one feature to several accounts, with an outcome for each. */
+    bulkGrant: (
+      body: { feature: Feature; userIds: string[]; note?: string } & Record<string, unknown>,
+    ): Promise<ApiResult<BulkGrantResult>> => http.post('/early-access/bulk-grant', body),
     bulkApprove: (ids: string[]): Promise<ApiResult<DecisionResult>> =>
       http.post('/early-access/bulk-approve', { ids }),
     bulkReject: (ids: string[]): Promise<ApiResult<DecisionResult>> =>

@@ -111,10 +111,14 @@ grant:  pending | rejected | revoked | (no entry) -> approved
 | `POST /early-access/revoke`     | admin | `{ id }`                                                |
 | `POST /early-access/grant`      | admin | `{ feature, userId or email, note? }`                   |
 | `POST /early-access/bulk-*`     | admin | `bulk-approve`, `bulk-reject`, `bulk-revoke`: `{ ids }` |
+| `POST /early-access/bulk-grant` | admin | `{ feature, userIds, note?, ...additionalFields }`      |
 | `POST /early-access/run-action` | admin | `{ actionId, ids }`                                     |
 | `POST /early-access/retry-hook` | admin | `{ ids }`: runs each entry's failed latest hook again   |
 
-Requests that take `ids` carry at most `maxBatchSize` of them (default 100, from 1 to 500,
+`bulk-grant` runs `grant` once per account, so hooks fire once for each one it approves. It answers
+`granted`, `skipped` (already approved) or `failed` per `userId`, and needs `early-access.grant`.
+
+Requests that take `ids` or `userIds` carry at most `maxBatchSize` of them (default 100, from 1 to 500,
 `earlyAccess({ maxBatchSize })`); the panel splits a larger selection. See the waitlist's
 [endpoints](/waitlist/#endpoints) for the details.
 

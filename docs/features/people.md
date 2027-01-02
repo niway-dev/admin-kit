@@ -27,6 +27,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
    ([temporary blocks](temporary-blocks.md)).
 7. The drawer's Overview and Activity tabs show one account and what happened to it
    ([user history](user-history.md)).
+8. With `tags: true`, accounts carry tags and filters are saved as segments
+   ([tags and segments](tags-and-segments.md)).
 
 ## Decisions
 
