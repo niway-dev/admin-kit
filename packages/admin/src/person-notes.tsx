@@ -48,7 +48,8 @@ export function PersonNotes({
   const [failed, setFailed] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [addError, setAddError] = useState<string | undefined>(undefined)
-  const [busy, setBusy] = useState<'add' | 'edit' | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [editError, setEditError] = useState<string | undefined>(undefined)
   const [deleting, setDeleting] = useState<ListedNote | null>(null)
@@ -77,7 +78,8 @@ export function PersonNotes({
       setEditing((edit) => {
         if (!edit?.stale) return edit
         const fresh = notes.find((note) => note.id === edit.id)
-        return fresh ? { ...edit, version: fresh.version, stale: false } : null
+        // Not here: the draft stays, shown apart from the list.
+        return fresh ? { ...edit, version: fresh.version, stale: false } : edit
       })
     })
     return () => {
@@ -88,10 +90,10 @@ export function PersonNotes({
   async function add() {
     const body = draft.trim()
     if (!body) return setAddError(t('people.notes.required'))
-    setBusy('add')
+    setAdding(true)
     setAddError(undefined)
     const result = await settle(api.createNote(userId, body))
-    setBusy(null)
+    setAdding(false)
     // The draft stays, to be sent again.
     if (!result || result.error) return setAddError(result?.error?.message || requestFailed)
     setDraft('')
@@ -104,12 +106,12 @@ export function PersonNotes({
   async function save(edit: Editing) {
     const body = edit.body.trim()
     if (!body) return setEditError(t('people.notes.required'))
-    setBusy('edit')
+    setSaving(true)
     setEditError(undefined)
     const result = await settle(
       api.updateNote({ userId, id: edit.id, version: edit.version, body }),
     )
-    setBusy(null)
+    setSaving(false)
     if (result?.error?.code === 'NOTE_CONFLICT') {
       setEditError(t('people.notes.conflict'))
       setEditing((current) => current && { ...current, stale: true, conflict: true })
@@ -143,6 +145,10 @@ export function PersonNotes({
     return name ? t('people.activity.actor', { name }) : t('people.notes.authorUnavailable')
   }
 
+  // The note being edited is not on the page shown: deleted, or moved to another one.
+  const orphan =
+    editing && loaded && !loaded.notes.some((note) => note.id === editing.id) ? editing : null
+
   const noteRow = (note: ListedNote) => {
     const edit = editing?.id === note.id ? editing : null
     return (
@@ -173,7 +179,7 @@ export function PersonNotes({
                 <Button
                   size="sm"
                   variant="primary"
-                  loading={busy === 'edit'}
+                  loading={saving}
                   disabled={edit.stale}
                   onClick={() => void save(edit)}
                 >
@@ -182,7 +188,7 @@ export function PersonNotes({
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={busy === 'edit'}
+                  disabled={saving}
                   onClick={() => setEditing(null)}
                 >
                   {t('common.cancel')}
@@ -195,7 +201,7 @@ export function PersonNotes({
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={busy === 'edit'}
+                  disabled={saving || orphan !== null}
                   onClick={() => {
                     setEditError(undefined)
                     const { id, body, version } = note
@@ -234,7 +240,7 @@ export function PersonNotes({
             />
           </FormField>
           <ButtonRow>
-            <Button variant="primary" loading={busy === 'add'} onClick={() => void add()}>
+            <Button variant="primary" loading={adding} onClick={() => void add()}>
               {t('people.notes.add')}
             </Button>
           </ButtonRow>
@@ -244,6 +250,21 @@ export function PersonNotes({
           {t('people.notes.visibility')}
         </Text>
       )}
+      {orphan ? (
+        <Stack gap="sm">
+          <div role="alert">
+            <Text>{t('people.notes.gone')}</Text>
+          </div>
+          <FormField label={t('people.notes.editLabel')}>
+            <Textarea rows={4} readOnly value={orphan.body} />
+          </FormField>
+          <ButtonRow>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+              {t('people.notes.discard')}
+            </Button>
+          </ButtonRow>
+        </Stack>
+      ) : null}
       {failed ? (
         <div role="alert">
           <EmptyState
@@ -267,7 +288,8 @@ export function PersonNotes({
           <TablePagination
             page={{ offset, limit: PAGE, total: loaded.total }}
             onPageChange={(next) => {
-              setEditing(null)
+              // Text whose note is gone stays until it is discarded.
+              if (!orphan) setEditing(null)
               setOffset(next)
             }}
           />

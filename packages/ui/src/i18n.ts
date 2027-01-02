@@ -337,6 +337,9 @@ const en = {
   'people.notes.deleteBody': 'It is removed for everyone and cannot be recovered.',
   'people.notes.conflict':
     'This note changed since you opened it. Check the current text, then save again to replace it.',
+  'people.notes.gone':
+    'The note you were editing is no longer on this page: it was deleted or moved to another one. Your text is kept below.',
+  'people.notes.discard': 'Discard my text',
   'people.notes.deleteConflict':
     'This note changed since you opened it. Cancel and read it again before deleting.',
   'people.notes.added': 'Note added',
@@ -891,6 +894,9 @@ const es: Record<MessageKey, string> = {
   'people.notes.deleteBody': 'Se elimina para todos y no se puede recuperar.',
   'people.notes.conflict':
     'Esta nota cambió desde que la abriste. Revisa el texto actual y guarda otra vez para reemplazarlo.',
+  'people.notes.gone':
+    'La nota que estabas editando ya no está en esta página: se eliminó o pasó a otra. Tu texto se conserva abajo.',
+  'people.notes.discard': 'Descartar mi texto',
   'people.notes.deleteConflict':
     'Esta nota cambió desde que la abriste. Cancela y vuelve a leerla antes de eliminarla.',
   'people.notes.added': 'Nota añadida',

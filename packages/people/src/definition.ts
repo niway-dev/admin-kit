@@ -158,10 +158,6 @@ export function peopleDefinition<
     }
   }
 
-  /**
-   * What the caller may do with notes. Reading them takes `people.read` and
-   * `people.notes.read`, and so does every write: a write answers with a note.
-   */
   const routes = {
     peopleConfig: route({
       id: 'peopleConfig',
@@ -486,7 +482,10 @@ export function peopleDefinition<
 const denied = () =>
   new KitError('FORBIDDEN', OPERATION_DENIED, 'Your role does not allow this operation')
 
-/** What the caller may do with notes; refuses one who may not read them. */
+/**
+ * What the caller may do with notes; refuses one who may not read them. That takes
+ * `people.read` and `people.notes.read`, for writes too: a write answers with a note.
+ */
 function noteRights(can: Can | undefined): NoteRights {
   const has = (operation: PermissionId) => !can || can(operation)
   if (!has('people.read') || !has('people.notes.read')) throw denied()

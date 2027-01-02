@@ -264,11 +264,8 @@ export function buildModels({
     key: NOTE_MODEL,
     defaultName: NOTE_MODEL,
     fields: {
-      userId: {
-        ...text,
-        index: true,
-        references: { model: 'user', field: 'id', onDelete: 'cascade' },
-      },
+      // No index of its own: the composite one below starts with it.
+      userId: { ...text, references: { model: 'user', field: 'id', onDelete: 'cascade' } },
       // No reference: a note outlives the account of whoever wrote it.
       authorId: text,
       body: text,
@@ -276,6 +273,8 @@ export function buildModels({
       updatedAt: createdAt,
       version: { type: 'number', required: true, input: false, defaultValue: 1 },
     },
+    // One account's notes, newest first.
+    indexes: [{ fields: ['userId', 'createdAt'] }],
   }
   return [
     ...(invitations ? [invitation] : []),

@@ -572,6 +572,13 @@ describe('peopleDefinition notes', () => {
     ])
   })
 
+  it('indexes notes by account and age, and by no column alone', () => {
+    const model = setup({ notes: true }).definition.models.find(({ key }) => key === 'peopleNote')
+
+    expect(model?.indexes).toEqual([{ fields: ['userId', 'createdAt'] }])
+    expect(Object.values(model?.fields ?? {}).some((field) => field.index)).toBe(false)
+  })
+
   it('lets a moderator without the write grant delete, and write nothing', async () => {
     const { call } = setup(
       { notes: true },

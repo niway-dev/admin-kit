@@ -732,6 +732,76 @@ describe('People internal notes', () => {
     )
   })
 
+  it('keeps the text and says so when the edited note is gone after a conflict', async () => {
+    const notes = vi.fn((): unknown => page(note()))
+    const updateNote = vi.fn((_note: unknown): unknown => {
+      notes.mockImplementation(() => page(note({ id: 'n2', body: 'Another note' })))
+      return Promise.resolve({
+        data: null,
+        error: { status: 409, code: 'NOTE_CONFLICT', message: 'changed' },
+      })
+    })
+    await renderPanel(notesApi({ notes, updateNote }))
+    const drawer = await openNotes()
+    await userEvent.click(await drawer.findByRole('button', { name: 'Edit' }))
+    const field = drawer.getByRole('textbox', { name: 'Edit note' })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'My version')
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }))
+
+    expect(await drawer.findByText(/no longer on this page/)).toBeDefined()
+    const kept = drawer.getByRole('textbox', { name: 'Edit note' }) as HTMLTextAreaElement
+    expect(kept.value).toBe('My version')
+    expect(drawer.queryByRole('button', { name: 'Save changes' })).toBeNull()
+    expect(drawer.getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', true)
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Discard my text' }))
+
+    expect(drawer.queryByRole('textbox', { name: 'Edit note' })).toBeNull()
+    expect(drawer.getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', false)
+  })
+
+  it.each(['add', 'edit'] as const)(
+    'keeps one write busy when the other finishes first: %s',
+    async (first) => {
+      const pending = () => {
+        let resolve = (_result: unknown) => {}
+        const promise = new Promise((done) => {
+          resolve = done
+        })
+        return { promise, resolve }
+      }
+      const writes = { add: pending(), edit: pending() }
+      await renderPanel(
+        notesApi({
+          createNote: vi.fn(() => writes.add.promise),
+          updateNote: vi.fn(() => writes.edit.promise),
+        }),
+      )
+      const drawer = await openNotes()
+      await userEvent.click(await drawer.findByRole('button', { name: 'Edit' }))
+      await userEvent.type(composer(drawer), 'Wants an invoice')
+      const buttons = {
+        add: drawer.getByRole('button', { name: 'Add note' }),
+        edit: drawer.getByRole('button', { name: 'Save changes' }),
+      }
+      await userEvent.click(buttons.add)
+      await userEvent.click(buttons.edit)
+
+      writes[first].resolve(await ok(note()))
+
+      const other = first === 'add' ? 'edit' : 'add'
+      if (first === 'add') await waitFor(() => expect(composer(drawer).value).toBe(''))
+      else {
+        await waitFor(() =>
+          expect(drawer.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+        )
+      }
+      expect(buttons[other]).toHaveProperty('disabled', true)
+    },
+  )
+
   it('deletes only after confirming, and says why when it cannot', async () => {
     const deleteNote = vi.fn((_note: unknown): unknown => Promise.reject(new TypeError('offline')))
     const api = notesApi({ deleteNote })

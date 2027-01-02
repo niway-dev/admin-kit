@@ -25,6 +25,9 @@ role allows reading notes see them. Experimental.
    author or moderation rule, then the version.
 4. `authorId` comes from the session. Author names are looked up on each read.
 5. The tab loads when first opened and keeps its draft while the drawer stays on that account.
+6. If the note being edited is no longer on the page after a reload, the typed text stays, read
+   only, until it is discarded.
+7. The model declares one index, on `userId` and `createdAt`.
 
 ## Contracts
 
