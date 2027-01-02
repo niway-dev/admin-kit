@@ -33,6 +33,8 @@ export const DEFAULT_LIMIT = 25
 export const MAX_LIMIT = 200
 /** Without `findUsersByIds`, an action looks for its people this many pages deep. */
 const SCAN_PAGES = 25
+/** Ids asked for in one `findUsersByIds` call. */
+const LOOKUP_BATCH = 100
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const DAY_MS = 86_400_000
@@ -275,11 +277,16 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 
   /** `complete` is false when the scan stopped before it saw every account. */
   async function lookupUsers(ctx: Ctx, ids: readonly string[]) {
-    if (directory.findUsersByIds) {
-      return { users: await directory.findUsersByIds(ctx, ids), complete: true }
-    }
-    const wanted = new Set(ids)
     const users: DirectoryUser[] = []
+    if (directory.findUsersByIds) {
+      for (let from = 0; from < ids.length; from += LOOKUP_BATCH) {
+        const batch = ids.slice(from, from + LOOKUP_BATCH)
+        users.push(...(await directory.findUsersByIds(ctx, batch)))
+      }
+      return { users, complete: true }
+    }
+    // One scan for every id: a call per batch would read the directory again each time.
+    const wanted = new Set(ids)
     let offset = 0
     let cursor: string | undefined
     let more = true

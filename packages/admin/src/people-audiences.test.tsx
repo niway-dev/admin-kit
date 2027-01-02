@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { EarlyAccessApi, EarlyAccessConfig } from '@admin-kit/early-access/client'
 import type { ListedPerson, PeopleApi, PeopleConfig } from '@admin-kit/people/client'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AdminPanel } from './panel'
@@ -309,5 +309,97 @@ describe('People tags, segments and bulk early access', () => {
       search: '',
       tagIds: ['t1'],
     })
+  })
+
+  const filterByBeta = async () => {
+    await userEvent.click(screen.getByRole('combobox', { name: 'Filter by tag' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Beta' }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('checkbox', { name: 'Select Ada' }).hasAttribute('data-disabled'),
+      ).toBe(false),
+    )
+  }
+
+  it('does not act on the old filter while a typed search is still waiting', async () => {
+    await renderPanel()
+    await filterByBeta()
+    const grant = () => screen.getByRole('button', { name: 'Grant early access to all matches' })
+    const save = () => screen.getByRole('button', { name: 'Save segment' })
+    await waitFor(() => expect(grant()).toHaveProperty('disabled', false))
+    expect(save()).toHaveProperty('disabled', false)
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ada' } })
+    expect(grant()).toHaveProperty('disabled', true)
+    expect(save()).toHaveProperty('disabled', true)
+
+    await waitFor(() => expect(grant()).toHaveProperty('disabled', false))
+    expect(save()).toHaveProperty('disabled', false)
+  })
+
+  it.each([
+    ['are still loading', () => new Promise(() => {})],
+    ['could not be loaded', () => failure(500, 'Boom')],
+  ])('calls no tag deleted while the tags %s', async (_name, answer) => {
+    await renderPanel(fakePeople({ tags: vi.fn(answer) }))
+    expect(screen.queryByText('Deleted tag')).toBeNull()
+  })
+
+  it('calls a tag deleted once the loaded tags do not have it', async () => {
+    await renderPanel(fakePeople({ tags: vi.fn(() => ok({ tags: [] })) }))
+    expect(await screen.findByText('Deleted tag')).toBeDefined()
+  })
+
+  const removeBeta = async () => {
+    await userEvent.click(within(toolbar()).getByRole('button', { name: 'Remove tags' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Remove tags' })
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Beta' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove tags' }))
+    return dialog
+  }
+
+  it('drops the selection after removing a tag the filter requires', async () => {
+    const { api } = await renderPanel()
+    await filterByBeta()
+    await tick('Ada')
+    await removeBeta()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove tags' })).toBeNull())
+    expect(api.unassignTags).toHaveBeenCalledWith(['t1'], ['u1'])
+    expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull()
+  })
+
+  it('still retries the same people when removing a filtered tag fails', async () => {
+    const api = fakePeople()
+    api.unassignTags.mockImplementationOnce(() => failure(500, 'Boom') as never)
+    await renderPanel(api)
+    await filterByBeta()
+    await tick('Ada')
+    const dialog = await removeBeta()
+    expect(await within(dialog).findByText('Boom')).toBeDefined()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove tags' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove tags' })).toBeNull())
+    expect(api.unassignTags).toHaveBeenLastCalledWith(['t1'], ['u1'])
+  })
+
+  it('keeps the selection after removing a tag the filter does not use', async () => {
+    await renderPanel()
+    await tick('Ada')
+    await removeBeta()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove tags' })).toBeNull())
+    expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeDefined()
+  })
+
+  it('drops the selection after deleting a tag the filter requires', async () => {
+    const api = fakePeople({ deleteTag: vi.fn(() => ok({ deleted: true })) })
+    await renderPanel(api)
+    await filterByBeta()
+    await tick('Ada')
+    await userEvent.click(screen.getByRole('button', { name: 'Manage tags' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Beta' }))
+    const confirm = await screen.findByRole('dialog', { name: /^Delete.*Beta/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('toolbar', { name: 'Bulk actions', hidden: true })).toBeNull(),
+    )
   })
 })

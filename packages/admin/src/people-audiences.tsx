@@ -56,6 +56,8 @@ export function useAudiences(api: PeopleApi, enabled: boolean) {
   const [tags, setTags] = useState<Tag[]>([])
   const [segments, setSegments] = useState<Segment[]>([])
   const [error, setError] = useState<string | null>(null)
+  // Until one load succeeds, a missing tag says nothing about whether it was deleted.
+  const [loaded, setLoaded] = useState(false)
   const requestId = useRef(0)
   const fallback = t('common.requestFailed')
 
@@ -67,6 +69,7 @@ export function useAudiences(api: PeopleApi, enabled: boolean) {
       if (id !== requestId.current) return
       setTags(found.tags)
       setSegments(saved.segments)
+      setLoaded(true)
       setError(null)
     } catch (failure) {
       if (id === requestId.current) setError(messageOf(failure, fallback))
@@ -77,7 +80,7 @@ export function useAudiences(api: PeopleApi, enabled: boolean) {
     void reload()
   }, [reload])
 
-  return { tags, segments, error, reload }
+  return { tags, segments, loaded, error, reload }
 }
 
 /** A name field in a dialog, which stays open and says why when saving fails. */
@@ -167,15 +170,17 @@ export function TagDialog({
   tags: Tag[]
   maxBatchSize: number
   onClose: () => void
-  /** Some or all of the change is stored. */
-  onDone: () => void
+  /** Some or all of the change to these tags is stored. */
+  onDone: (tagIds: string[]) => void
 }) {
   const { t } = useAdminKit()
   const toast = useToast()
   const [chosen, setChosen] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const count = userIds.length
+  // Fixed when the dialog opens: the page may drop the selection while a retry is due.
+  const [people] = useState(userIds)
+  const count = people.length
 
   async function submit() {
     if (chosen.length === 0) return setError(t('people.tags.choose'))
@@ -186,14 +191,14 @@ export function TagDialog({
       const batch = Number.isInteger(maxBatchSize) && maxBatchSize > 0 ? maxBatchSize : 100
       // Assigning twice changes nothing, so a retry after a failed batch is safe.
       for (let from = 0; from < count; from += batch) {
-        const ids = userIds.slice(from, from + batch)
+        const ids = people.slice(from, from + batch)
         if (mode === 'add') missing += (await unwrap(api.assignTags(chosen, ids))).notFound.length
         else await unwrap(api.unassignTags(chosen, ids))
       }
     } catch (failure) {
       setBusy(false)
       setError(messageOf(failure, t('common.requestFailed')))
-      onDone()
+      onDone(chosen)
       return
     }
     toast({
@@ -203,7 +208,7 @@ export function TagDialog({
     if (missing > 0) {
       toast({ tone: 'warning', title: t('people.tags.notFound', { count: missing }) })
     }
-    onDone()
+    onDone(chosen)
     onClose()
   }
 
@@ -285,7 +290,7 @@ export function ManageAudiencesDrawer({
   reload: () => Promise<void>
   onClose: () => void
   /** A deleted tag changes who the list shows. */
-  onChanged: () => void
+  onChanged: (deletedTagId?: string) => void
 }) {
   const { t } = useAdminKit()
   const [creating, setCreating] = useState(false)
@@ -294,9 +299,9 @@ export function ManageAudiencesDrawer({
 
   const nameOf = (item: Managed) => (item.kind === 'tag' ? item.tag.name : item.segment.name)
 
-  const changed = async () => {
+  const changed = async (deletedTagId?: string) => {
     await reload()
-    onChanged()
+    onChanged(deletedTagId)
   }
 
   const rename = async (item: Managed, name: string) => {
@@ -423,7 +428,7 @@ export function ManageAudiencesDrawer({
           if (!deleting) return
           if (deleting.kind === 'tag') await unwrap(api.deleteTag(deleting.tag.id))
           else await unwrap(api.deleteSegment(deleting.segment.id))
-          await changed()
+          await changed(deleting.kind === 'tag' ? deleting.tag.id : undefined)
         }}
       />
     </Drawer>

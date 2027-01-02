@@ -193,16 +193,29 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     const store = tags(ctx)
     const other = await store.findOne([{ field: 'nameKey', value: nameKey }])
     if (other && other.id !== id) throw tagExists(name)
-    if ((await store.updateWhere([{ field: 'id', value: id }], { name, nameKey })) === 0) {
-      throw new KitError('NOT_FOUND', 'TAG_NOT_FOUND', 'Tag not found')
+    let updated: number
+    try {
+      updated = await store.updateWhere([{ field: 'id', value: id }], { name, nameKey })
+    } catch (error) {
+      // The unique name: a concurrent request took it first.
+      const taken = await store.findOne([{ field: 'nameKey', value: nameKey }])
+      if (taken && taken.id !== id) throw tagExists(name)
+      throw error
     }
+    if (updated === 0) throw new KitError('NOT_FOUND', 'TAG_NOT_FOUND', 'Tag not found')
     return { id, name }
   }
 
   /** Segments keep the id, so one that required this tag now matches nobody. */
   async function deleteTag(ctx: Ctx, id: string) {
-    await memberships(ctx).deleteWhere([{ field: 'tagId', value: id }])
-    return { deleted: (await tags(ctx).deleteWhere([{ field: 'id', value: id }])) > 0 }
+    const deleted = (await tags(ctx).deleteWhere([{ field: 'id', value: id }])) > 0
+    // Cleanup only: a membership of a missing tag counts for nothing.
+    try {
+      await memberships(ctx).deleteWhere([{ field: 'tagId', value: id }])
+    } catch (error) {
+      host.logger(ctx).error('admin-kit: could not remove the memberships of a deleted tag', error)
+    }
+    return { deleted }
   }
 
   /** The memberships matching `where`, read whole. */
@@ -252,12 +265,20 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
       notFound: wantedUsers.filter((id) => !known.has(id)),
     }
     const store = memberships(ctx)
+    const targets = wantedUsers.filter((id) => known.has(id))
+    const existing = new Set<string>()
+    for (const batch of chunks(targets)) {
+      for (const row of await allMemberships(ctx, [
+        { field: 'userId', operator: 'in', value: batch },
+        { field: 'tagId', operator: 'in', value: wantedTags },
+      ])) {
+        existing.add(row.membershipKey)
+      }
+    }
     for (const tagId of wantedTags) {
-      for (const userId of wantedUsers) {
-        if (!known.has(userId)) continue
+      for (const userId of targets) {
         const key = membershipKey(tagId, userId)
-        const held = () => store.findOne([{ field: 'membershipKey', value: key }])
-        if (await held()) {
+        if (existing.has(key)) {
           result.already++
           continue
         }
@@ -266,7 +287,7 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
           result.assigned++
         } catch (error) {
           // The unique pair: a concurrent request assigned it first.
-          if (!(await held())) throw error
+          if (!(await store.findOne([{ field: 'membershipKey', value: key }]))) throw error
           result.already++
         }
       }
@@ -305,9 +326,10 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     const rows = await memberships(ctx).findMany({
       where: [{ field: 'tagId', value: first.id }],
       sortBy: { field: 'membershipKey', direction: 'asc' },
-      limit: SEGMENT_LIMIT,
+      // One past the limit: a member added since the count must not go unnoticed.
+      limit: SEGMENT_LIMIT + 1,
     })
-    let ids = rows.map((row) => row.userId)
+    let ids = rows.slice(0, SEGMENT_LIMIT).map((row) => row.userId)
     for (const { id: tagId } of rest) {
       const kept: string[] = []
       for (const batch of chunks(ids)) {
@@ -322,7 +344,7 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
       }
       ids = kept
     }
-    return { ids, incomplete: first.size > SEGMENT_LIMIT }
+    return { ids, incomplete: rows.length > SEGMENT_LIMIT }
   }
 
   /** Everyone the directory lists for this status and search, up to the limit. */
@@ -355,22 +377,16 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     const tagIds = [...new Set(filter.tagIds ?? [])]
     if (tagIds.length === 0) return fromDirectory(ctx, filter)
     const tagged = await taggedWith(ctx, tagIds)
-    const users: DirectoryUser[] = []
-    let complete = !tagged.incomplete
-    for (const batch of chunks(tagged.ids)) {
-      const found = await lookupUsers(ctx, batch)
-      users.push(...found.users)
-      if (!found.complete) complete = false
-    }
+    const found = await lookupUsers(ctx, tagged.ids)
     return {
-      users: users
+      users: found.users
         .filter((user) => matches(user, filter))
         .sort(
           (a, b) =>
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
             a.id.localeCompare(b.id),
         ),
-      incomplete: !complete,
+      incomplete: tagged.incomplete || !found.complete,
     }
   }
 
@@ -449,7 +465,16 @@ export function createAudienceService<Ctx>(config: AudienceConfig<Ctx>) {
     )
     const other = await store.findOne([{ field: 'nameKey', value: values.nameKey }])
     if (other && other.id !== id) throw segmentExists(values.name)
-    if ((await store.updateWhere([{ field: 'id', value: id }], values)) === 0) throw notFound()
+    let updated: number
+    try {
+      updated = await store.updateWhere([{ field: 'id', value: id }], values)
+    } catch (error) {
+      // The unique name: a concurrent request took it first.
+      const taken = await store.findOne([{ field: 'nameKey', value: values.nameKey }])
+      if (taken && taken.id !== id) throw segmentExists(values.name)
+      throw error
+    }
+    if (updated === 0) throw notFound()
     return toSegment({ ...existing, ...values })
   }
 

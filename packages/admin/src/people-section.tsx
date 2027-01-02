@@ -311,7 +311,12 @@ export function PeopleSection({
     rewind()
   }
   const tagName = (id: string) =>
-    audiences.tags.find((tag) => tag.id === id)?.name ?? t('people.tags.deleted')
+    audiences.tags.find((tag) => tag.id === id)?.name ??
+    (audiences.loaded ? t('people.tags.deleted') : '…')
+  // People who left the filtered list must not stay ticked, out of sight.
+  const dropSelectionIfFiltered = (tagIds: string[]) => {
+    if (tagIds.some((id) => tagFilter.includes(id))) setSelected(new Map())
+  }
   const userTiles = (
     [
       ['all', counts.totalUsers],
@@ -572,7 +577,8 @@ export function PeopleSection({
       ? earlyAccess
       : null
   const selectable = canTag || granter !== null
-  const stale = listed !== filterKey
+  // A search still waiting to be sent: actions on the filter would use the old one.
+  const stale = listed !== filterKey || searchInput.trim() !== search
   const pageSelected = users.length > 0 && users.every((person) => selected.has(person.id))
   const select = (people: ListedPerson[], checked: boolean) =>
     setSelected((current) => {
@@ -748,7 +754,7 @@ export function PeopleSection({
               />
             ) : null}
             {canTag && filtered ? (
-              <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>
+              <Button size="sm" variant="ghost" disabled={stale} onClick={() => setSaving(true)}>
                 {t('people.segment.save')}
               </Button>
             ) : null}
@@ -1034,7 +1040,10 @@ export function PeopleSection({
           tags={audiences.tags}
           maxBatchSize={config.maxBatchSize}
           onClose={() => setTagging(null)}
-          onDone={() => void loadList()}
+          onDone={(tagIds) => {
+            if (tagging === 'remove') dropSelectionIfFiltered(tagIds)
+            void loadList()
+          }}
         />
       ) : null}
       {tagsEnabled ? (
@@ -1046,7 +1055,10 @@ export function PeopleSection({
           error={audiences.error}
           reload={audiences.reload}
           onClose={() => setManaging(false)}
-          onChanged={() => void loadList()}
+          onChanged={(deletedTagId) => {
+            if (deletedTagId) dropSelectionIfFiltered([deletedTagId])
+            void loadList()
+          }}
         />
       ) : null}
       {saving ? (
