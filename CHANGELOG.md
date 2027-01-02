@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.5.0](https://github.com/niway-dev/admin-kit/compare/v1.4.0...v1.5.0) (2027-01-02)
+
+
+### Features
+
+* add a feedback inbox with votes ([#118](https://github.com/niway-dev/admin-kit/issues/118)) ([b2d3987](https://github.com/niway-dev/admin-kit/commit/b2d3987d778ebcf028ddb9d74ad125b7d75498e5))
+* add niway-admin-kit-convex, the kit as a Convex component ([#111](https://github.com/niway-dev/admin-kit/issues/111)) ([95465cd](https://github.com/niway-dev/admin-kit/commit/95465cd07de235f6d99354cf6c6955728344f6b8))
+* add temporary blocks with an optional reason and end date ([#117](https://github.com/niway-dev/admin-kit/issues/117)) ([eced8be](https://github.com/niway-dev/admin-kit/commit/eced8be1e6ddbe8395fcc9f67327eb6d5dddcf66))
+* add verified waitlist referrals with ranking ([#119](https://github.com/niway-dev/admin-kit/issues/119)) ([71a9bae](https://github.com/niway-dev/admin-kit/commit/71a9baecb21c410f7762a12c2e6922e9a8587ddd))
+* announcement banners with targeting and schedules ([#123](https://github.com/niway-dev/admin-kit/issues/123)) ([ae7b1d3](https://github.com/niway-dev/admin-kit/commit/ae7b1d39d80c402dc0ad6913e8fd9a0d2b00de05))
+* **cli:** add Convex component support to init, add, and doctor ([#114](https://github.com/niway-dev/admin-kit/issues/114)) ([57bde09](https://github.com/niway-dev/admin-kit/commit/57bde097522be4da75f4ee8687a601ed09111b6b))
+* export and delete an account through the host ([#127](https://github.com/niway-dev/admin-kit/issues/127)) ([2adb106](https://github.com/niway-dev/admin-kit/commit/2adb1065380b65be8f488f6380474cbc08ce9f68))
+* internal notes on people ([#124](https://github.com/niway-dev/admin-kit/issues/124)) ([4f6af66](https://github.com/niway-dev/admin-kit/commit/4f6af66f6172204441cdb6a2d26fa7c9020ee7e3))
+* invite codes with usage caps ([#126](https://github.com/niway-dev/admin-kit/issues/126)) ([b1671d8](https://github.com/niway-dev/admin-kit/commit/b1671d8fd0786ccd293610b549cfcd597321a431))
+* let hosts choose what existing admin roles may do ([#110](https://github.com/niway-dev/admin-kit/issues/110)) ([6cdffff](https://github.com/niway-dev/admin-kit/commit/6cdffff90abfe91cf34b37dd2c0d3be0516cebef))
+* list and end a person's sessions ([#125](https://github.com/niway-dev/admin-kit/issues/125)) ([997c3a6](https://github.com/niway-dev/admin-kit/commit/997c3a69c606a4bfcc3d818bd0df57754fecbe46))
+* show a person's history across add-ons in the People drawer ([#120](https://github.com/niway-dev/admin-kit/issues/120)) ([4a423e5](https://github.com/niway-dev/admin-kit/commit/4a423e5743207d116171832999e81e2998ebfc26))
+* tags, saved segments and bulk early access in People ([#122](https://github.com/niway-dev/admin-kit/issues/122)) ([8b84b8c](https://github.com/niway-dev/admin-kit/commit/8b84b8c3b33f3ea9b5ddb10a0c1eb24309aea26c))
+
+
+### Bug Fixes
+
+* lead with user management and add the People guide ([#109](https://github.com/niway-dev/admin-kit/issues/109)) ([5d0c534](https://github.com/niway-dev/admin-kit/commit/5d0c534e2a240be8c12c102f8634d5e7cd44126c))
+* polish people UI primitives, waitlist onComplete retry, and docs ([#115](https://github.com/niway-dev/admin-kit/issues/115)) ([81703c5](https://github.com/niway-dev/admin-kit/commit/81703c546051648fc2492d3f3d4ca4442a140b8c))
+
 ## [1.4.0](https://github.com/niway-dev/admin-kit/compare/v1.3.0...v1.4.0) (2027-01-01)
 
 
