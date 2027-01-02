@@ -30,8 +30,10 @@ import {
   type ConvexKitCtx,
   convexHost,
   convexIdentity,
+  createAdminRoles,
   createConvexComponentStore,
   mountConvexHttpRoutes,
+  withAdminRoles,
 } from './client/index.js'
 import { register } from './test.js'
 
@@ -391,5 +393,86 @@ describe('the installed component', () => {
       }),
     )
     expect(count).toBe(1)
+  })
+
+  it('resolves internal ops roles from adminRole without colliding with host user roles', async () => {
+    const components = componentsGeneric() as unknown as { adminKit: AdminKitComponent<'adminKit'> }
+    const store = createConvexComponentStore<Ctx>(components.adminKit)
+    const roles = createAdminRoles(store)
+
+    const hostIdentity = convexIdentity<Ctx>({
+      getUser: async (ctx) => {
+        const identity = await ctx.auth.getUserIdentity()
+        return identity
+          ? {
+              id: identity.subject,
+              email: identity.email!,
+              // Even if the host user carries a workspace/app role='admin',
+              // `withAdminRoles` ignores it by default.
+              role: (identity.role as string | undefined) ?? null,
+              emailVerified: true,
+            }
+          : null
+      },
+    })
+
+    const host = convexHost<Ctx>({
+      store,
+      identity: withAdminRoles(hostIdentity, store),
+      secret: () => 'a-test-secret-that-is-at-least-32-chars',
+      logger: { error: vi.fn(), warn: vi.fn() },
+    })
+    const waitlist = waitlistDefinition({ host })
+    const http = httpRouter()
+    mountConvexHttpRoutes(http, {
+      addons: [waitlist],
+      runtime: {
+        identity: host,
+        admin: roleAdminCheck(),
+        request: host.request,
+        logger: host.logger,
+      },
+      httpAction: httpActionGeneric,
+    })
+
+    const t = convexTest(defineSchema({}), {
+      './app/_generated/server.js': async () => ({}),
+      './app/http.ts': async () => ({ default: http }),
+    })
+    register(t)
+
+    const caller = t.withIdentity({
+      subject: 'workspace-owner-1',
+      email: 'owner@customer.com',
+      role: 'admin',
+    })
+    const client = createWaitlistApi(
+      createHttpClient({
+        baseURL: 'https://kit.convex.site',
+        basePath: '/api/admin-kit',
+        fetch: (url, init) => {
+          const { pathname, search } = new URL(url as string)
+          return caller.fetch(`${pathname}${search}`, init)
+        },
+      }),
+    )
+
+    // Denied despite host role='admin'.
+    expect((await client.list()).error).toMatchObject({ status: 403 })
+
+    // Grant internal ops role in the component's own `adminRole` table.
+    const granted = await t.run(async (ctx) => {
+      const row = await roles.setRole(ctx as never, {
+        userId: 'workspace-owner-1',
+        role: 'admin',
+      })
+      return { userId: row.userId, role: row.role }
+    })
+    expect(granted).toEqual({ userId: 'workspace-owner-1', role: 'admin' })
+    expect((await client.list()).error).toBeNull()
+
+    // Revoking immediately blocks the next request.
+    await t.run((ctx) => roles.revokeRole(ctx as never, 'workspace-owner-1'))
+    expect((await client.list()).error).toMatchObject({ status: 403 })
   })
 })
