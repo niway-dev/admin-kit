@@ -202,6 +202,26 @@ export const peopleNote = sqliteTable(
   (table) => [index('peopleNote_userId_createdAt_idx').on(table.userId, table.createdAt)],
 )
 
+// Limited sign-up codes (`people({ inviteCodes: true })`). Only the code's digest
+// is stored; `claims` holds its holds and redemptions, guarded by `version`.
+export const peopleInviteCode = sqliteTable(
+  'peopleInviteCode',
+  {
+    id: text('id').primaryKey(),
+    codeHash: text('code_hash').notNull().unique(),
+    label: text('label'),
+    maxUses: integer('max_uses').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+    revokedBy: text('revoked_by'),
+    claims: text('claims').notNull(),
+    version: integer('version').notNull().default(1),
+  },
+  (table) => [index('peopleInviteCode_createdAt_idx').on(table.createdAt)],
+)
+
 // The kit's features models, as `auth generate` writes them for this host. A
 // key has a state row only once an admin touches it; `featureGrant` holds one
 // row per person and key, an admin grant or the person's own Labs opt-in.

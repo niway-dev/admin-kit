@@ -28,8 +28,9 @@ type Identity = IdentityPort<BetterAuthCtx> | undefined
 
 /**
  * Who may do what. An `admin` does everything. `support` views accounts,
- * invites people and ends one of their sessions, but cannot block them, end all
- * their sessions or revoke an invitation. `agent` views
+ * invites people, ends one of their sessions and reads the invite codes, but
+ * cannot block them, end all their sessions, revoke an invitation or create or
+ * revoke a code. `agent` views
  * accounts and writes internal notes, which `support` cannot see; only an
  * `admin` deletes someone else's note. `cli` is the role of the operator token:
  * a program never gets `*`, so its operations are listed. Leave both options out
@@ -39,7 +40,13 @@ const access: { adminRoles: string[]; permissions: Permissions } = {
   adminRoles: ['admin', 'support', 'agent', 'cli'],
   permissions: {
     admin: ['*'],
-    support: ['people.read', 'people.invite', 'people.sessions.read', 'people.sessions.revoke'],
+    support: [
+      'people.read',
+      'people.invite',
+      'people.sessions.read',
+      'people.sessions.revoke',
+      'people.invite-codes.read',
+    ],
     agent: ['people.read', 'people.notes.read', 'people.notes.write'],
     cli: ADMIN_OPERATIONS.filter((operation) => !operation.startsWith('people.')),
   },
@@ -181,6 +188,7 @@ export const peoplePlugin = (
     tags: true,
     notes: true,
     sessions: true,
+    inviteCodes: true,
     activity: async (_ctx, { userId }) =>
       changes.filter((change) => change.userId === userId).toReversed(),
     hooks: {

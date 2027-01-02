@@ -12,7 +12,7 @@
  */
 
 import type { BetterAuthPlugin } from 'better-auth'
-import { createAuthEndpoint } from 'better-auth/api'
+import { createAuthEndpoint, createAuthMiddleware } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
 import {
   betterAuthAdminCheck,
@@ -183,6 +183,7 @@ export function toBetterAuthPlugin<const Id extends string>(
     id: definition.id,
     schema: betterAuthSchemaPort.emit(definition.models, options.schema),
     rateLimit,
+    hooks: betterAuthNoStoreHooks(definition.routes),
     endpoints,
   }
 }
@@ -251,6 +252,29 @@ export function betterAuthAllows(runtime: KitRuntime<BetterAuthCtx>, operation: 
       if (error instanceof KitError) return false
       throw error
     }
+  }
+}
+
+/**
+ * Better Auth refuses a bad body or query before a route runs, where the runner
+ * has not set `Cache-Control` yet. This after hook sets it on every `noStore`
+ * route, so a plugin that writes its own endpoints adds it to its `hooks`.
+ *
+ * @experimental
+ */
+export function betterAuthNoStoreHooks(
+  routes: readonly RouteDefinition<BetterAuthCtx, any, any>[],
+) {
+  const paths = new Set(routes.filter((route) => route.noStore).map((route) => route.path))
+  return {
+    after: [
+      {
+        matcher: (context: { path?: string }) => paths.has(context.path ?? ''),
+        handler: createAuthMiddleware(async (c) => {
+          c.setHeader('cache-control', NO_STORE)
+        }),
+      },
+    ],
   }
 }
 

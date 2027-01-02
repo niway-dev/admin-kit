@@ -7,6 +7,7 @@ import {
 } from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
+  betterAuthNoStoreHooks,
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
   betterAuthRuntime,
@@ -68,6 +69,7 @@ export const banners = (options: BannersOptions = {}) => {
     definition,
     schema: betterAuthSchemaPort.emit(buildModels(), options.schema),
     rateLimit: betterAuthRateLimitRules(definition.routes),
+    hooks: betterAuthNoStoreHooks(definition.routes),
 
     init(context: { options: { plugins?: readonly unknown[] } }) {
       definition.wire(betterAuthSiblings(context.options.plugins))

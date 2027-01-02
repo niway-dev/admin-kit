@@ -69,6 +69,7 @@ describe('bannersDefinition', () => {
     ])
     expect(definition.routes.filter((route) => route.noStore).map((route) => route.path)).toEqual([
       '/banners/active',
+      '/banners/dismiss',
       '/banners/config',
       '/banners/list',
     ])

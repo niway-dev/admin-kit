@@ -26,6 +26,27 @@ export const USER_TAG_MODEL = 'peopleUserTag'
 export const SEGMENT_MODEL = 'peopleSegment'
 /** The model of `notes: true`, which does not exist without it. */
 export const NOTE_MODEL = 'peopleNote'
+/** The model of `inviteCodes`, which does not exist without it. */
+export const INVITE_CODE_MODEL = 'peopleInviteCode'
+
+/**
+ * The most uses one invite code may have. Its claims live on its own row, and
+ * this many stay under MySQL's 64 KB `text`.
+ */
+export const MAX_CODE_USES = 500
+export const MAX_CODE_LABEL_LENGTH = 100
+/** The latest date a code may expire: a MySQL `timestamp` ends here. */
+export const MAX_CODE_EXPIRY = new Date('2038-01-19T03:14:07.000Z')
+const DEFAULT_HOLD_SECONDS = 900
+
+export const INVITE_CODE_STATUSES = [
+  'active',
+  'used-up',
+  'expired',
+  'revoked',
+  'unreadable',
+] as const
+export type InviteCodeStatus = (typeof INVITE_CODE_STATUSES)[number]
 
 /** The most sessions one account is listed with. */
 export const SESSION_LIMIT = 50
@@ -103,6 +124,58 @@ export type NoteRow = {
   updatedAt: Date
   /** Starts at 1 and grows with each edit. A write states the one it saw. */
   version: number
+}
+
+export type InviteCodeRow = {
+  id: string
+  /** SHA-256 of the code. The code itself is never stored. */
+  codeHash: string
+  label: string | null
+  maxUses: number
+  /** Who created it, by id only. */
+  createdBy: string
+  createdAt: Date
+  expiresAt: Date | null
+  revokedAt: Date | null
+  revokedBy: string | null
+  /** The redemption records, one per person, as JSON. Written only with `version`. */
+  claims: string
+  /** Starts at 1 and grows with each write. A write states the one it saw. */
+  version: number
+}
+
+/**
+ * The one atomic operation invite codes need: write `values` and add one to
+ * `version`, only while the row is still at `version`. False when it is not.
+ * Both must happen in a single guarded write, or a serializable transaction.
+ */
+export type InviteCodeAtomic<Ctx> = {
+  compareAndSet: (
+    ctx: Ctx,
+    write: { id: string; version: number; values: Partial<InviteCodeRow> },
+  ) => Promise<boolean>
+  /** Whether the storage behind this request can do it. Default: yes. */
+  supports?: (ctx: Ctx) => boolean
+}
+
+export type InviteCodeOptions<Ctx> = {
+  /** The link the panel offers to copy, with `?invite=<code>`. Default: `invitations.signUpUrl`. */
+  signUpUrl?: string
+  /** How long an unfinished sign-up holds a use, 30 to 86400. Default: 900. */
+  holdSeconds?: number
+  /** Your own atomic write. `people()` has one for the adapters that qualify. */
+  atomic?: InviteCodeAtomic<Ctx>
+}
+
+/** Invite codes are on only when asked for and there is an atomic write to do them with. */
+export function resolveInviteCodes<Ctx>(option: boolean | InviteCodeOptions<Ctx> | undefined) {
+  const given: InviteCodeOptions<Ctx> = typeof option === 'object' ? option : {}
+  const holdSeconds = given.holdSeconds ?? DEFAULT_HOLD_SECONDS
+  if (!(Number.isInteger(holdSeconds) && holdSeconds >= 30 && holdSeconds <= 86_400)) {
+    throw new Error('people: inviteCodes.holdSeconds must be a whole number from 30 to 86400')
+  }
+  const atomic = option ? given.atomic : undefined
+  return { atomic, holdSeconds, signUpUrl: given.signUpUrl ?? null }
 }
 
 /** An account with what the host's `enrich` returned for it, or `null`. */
@@ -184,6 +257,12 @@ export type PeopleCoreOptions<
    * No model. Default: off.
    */
   sessions?: boolean
+  /**
+   * Limited sign-up codes with a usage cap: one more model, its routes, and the
+   * `reserve`, `commit` and `release` calls for your sign-up flow. Off by default,
+   * and off without an atomic write. @experimental
+   */
+  inviteCodes?: boolean | InviteCodeOptions<Ctx>
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort
@@ -211,7 +290,8 @@ export function buildModels({
   invitations = true,
   tags = false,
   notes = false,
-}: { invitations?: boolean; tags?: boolean; notes?: boolean } = {}) {
+  inviteCodes = false,
+}: { invitations?: boolean; tags?: boolean; notes?: boolean; inviteCodes?: boolean } = {}) {
   const createdAt = {
     type: 'date',
     required: true,
@@ -284,8 +364,28 @@ export function buildModels({
     // One account's notes, newest first.
     indexes: [{ fields: ['userId', 'createdAt'] }],
   }
+  const optionalDate = { type: 'date', required: false, input: false } as const
+  const count = { type: 'number', required: true, input: false } as const
+  const inviteCode: ModelDefinition = {
+    key: INVITE_CODE_MODEL,
+    defaultName: INVITE_CODE_MODEL,
+    fields: {
+      codeHash: uniqueText,
+      label: { type: 'string', required: false, input: false },
+      maxUses: count,
+      createdBy: text,
+      createdAt: { ...createdAt, index: true },
+      expiresAt: optionalDate,
+      revokedAt: optionalDate,
+      revokedBy: { type: 'string', required: false, input: false },
+      // Not indexed: `text` on MySQL, which is what bounds `MAX_CODE_USES`.
+      claims: text,
+      version: { ...count, defaultValue: 1 },
+    },
+  }
   return [
     ...(invitations ? [invitation] : []),
+    ...(inviteCodes ? [inviteCode] : []),
     ...(tags ? [tag, userTag, segment] : []),
     ...(notes ? [note] : []),
   ]

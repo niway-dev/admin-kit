@@ -92,6 +92,7 @@ export function bannersDefinition<Ctx = unknown>(options: BannersDefinitionOptio
       auth: 'user',
       input: schemas.dismiss,
       rateLimit: publicLimit('banners-dismiss'),
+      noStore: true,
       handler: ({ ctx, input, user }) => service.dismiss(ctx, signedIn(user).id, input),
     }),
 

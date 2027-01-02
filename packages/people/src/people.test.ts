@@ -1,10 +1,12 @@
 import { earlyAccess } from '@admin-kit/early-access'
 import { features } from '@admin-kit/features'
 import { waitlist } from '@admin-kit/waitlist'
-import { organization } from 'better-auth/plugins'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { betterAuthUserDirectory, people } from './adapters/better-auth'
+import { betterAuth } from 'better-auth'
+import { memoryAdapter } from 'better-auth/adapters/memory'
+import { admin as adminPlugin, organization } from 'better-auth/plugins'
+import { betterAuthInviteCodeAtomic, betterAuthUserDirectory, people } from './adapters/better-auth'
 import { deviceLabel } from './device'
 import { createHarness } from './test-harness'
 
@@ -1134,6 +1136,17 @@ describe('people sessions', () => {
         expect(response.headers.get('cache-control'), path).toBe('private, no-store')
       }
     }
+    // Refused by validation, before any route runs.
+    const invalid: [string, unknown?][] = [
+      ['/people/sessions'],
+      ['/people/sessions/revoke', { userId: ada }],
+      ['/people/sessions/revoke-all', {}],
+    ]
+    for (const [path, body] of invalid) {
+      const response = await send(path, admin, body)
+      expect(response.status, path).toBe(400)
+      expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+    }
     const config = await send('/people/config', support)
     expect(await config.json()).toMatchObject({
       sessionsEnabled: true,
@@ -1334,5 +1347,398 @@ describe('people sessions', () => {
     expect(one).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
     expect(all).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
     expect(await signedIn(laptop.headers)).toBe(true)
+  })
+})
+
+describe('invite codes', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const CREATE = '/people/invite-codes/create'
+  const REVOKE = '/people/invite-codes/revoke'
+  const LIST = '/people/invite-codes'
+
+  /** Writes that found another write had got there first. */
+  let lost = 0
+  /**
+   * The real atomic write, held back a few milliseconds: concurrent attempts all
+   * read the same version before any of them writes, so they truly race.
+   */
+  const racing: typeof betterAuthInviteCodeAtomic = {
+    async compareAndSet(ctx, write) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const won = await betterAuthInviteCodeAtomic.compareAndSet(ctx, write)
+      if (!won) lost++
+      return won
+    },
+  }
+
+  async function withCodes(options: Parameters<typeof people>[0] = {}) {
+    lost = 0
+    const base = await setup({
+      invitations: { signUpUrl: 'https://app.test/sign-up#form' },
+      inviteCodes: { atomic: racing },
+      ...options,
+    })
+    const create = async (body: object = { maxUses: 1 }) => {
+      const result = await base.call(CREATE, body)
+      expect(result.status).toBe(200)
+      return result.body as { code: string; link: string; inviteCode: { id: string } }
+    }
+    const listed = async () => (await base.call(LIST)).body.inviteCodes[0]
+    const send = (path: string, headers: Headers, body?: unknown) =>
+      base.auth.handler(
+        new Request(`${base.ORIGIN}/api/auth${path}`, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            cookie: headers.get('cookie') ?? '',
+            origin: base.ORIGIN,
+            'content-type': 'application/json',
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        }),
+      )
+    return { ...base, create, listed, send, codes: base.plugin.inviteCodes }
+  }
+
+  const attempt = (code: string, n: number, subject = `subject-${n}`) => ({
+    code,
+    requestId: `request-${n}`,
+    subject,
+  })
+  const later = (seconds: number) => {
+    const now = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now + seconds * 1000)
+  }
+
+  it('adds no table, route or capability until asked for', async () => {
+    const { call, sqlite, plugin } = await setup()
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+    expect(tables.map((t: any) => t.name)).not.toContain('peopleInviteCode')
+    expect((await call('/people/config')).body.inviteCodesEnabled).toBeUndefined()
+    expect(Object.keys(plugin.endpoints)).not.toContain('peopleInviteCodes')
+    const claim = { code: 'a'.repeat(22), requestId: 'r', subject: 's' }
+    expect(await plugin.inviteCodes.reserve(claim)).toEqual({ ok: false })
+    expect(await plugin.inviteCodes.commit(claim)).toEqual({ ok: false })
+    expect(await plugin.inviteCodes.release(claim)).toEqual({ released: false })
+  })
+
+  it('shows a code once and stores only its digest', async () => {
+    const { call, create, sqlite } = await withCodes()
+    const { code, link } = await create({ label: 'Beta', maxUses: 3 })
+
+    expect(code).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(link).toBe(`https://app.test/sign-up?invite=${code}#form`)
+    const stored = sqlite.prepare('SELECT * FROM peopleInviteCode').get() as Record<string, unknown>
+    expect(JSON.stringify(stored)).not.toContain(code)
+    expect(stored.codeHash).toMatch(/^[0-9a-f]{64}$/)
+
+    const list = await call(LIST)
+    expect(list.body).toMatchObject({
+      total: 1,
+      inviteCodes: [
+        {
+          label: 'Beta',
+          maxUses: 3,
+          used: 0,
+          held: 0,
+          remaining: 3,
+          status: 'active',
+          createdBy: { email: 'boss@example.com' },
+        },
+      ],
+    })
+    expect(JSON.stringify(list.body)).not.toMatch(new RegExp(`${code}|${stored.codeHash}|claims`))
+    expect((await call('/people/config')).body).toMatchObject({
+      inviteCodesEnabled: true,
+      maxCodeUses: 500,
+    })
+  })
+
+  it('checks permissions on every route and never lets an answer be cached', async () => {
+    const { create, send, sessionFor, admin } = await withCodes({
+      adminRoles: ['admin', 'support'],
+      permissions: { admin: ['*'], support: ['people.read', 'people.invite-codes.read'] },
+    })
+    const { inviteCode } = await create()
+    const support = await sessionFor('sam@example.com', 'support')
+    const nobody = await sessionFor('eve@example.com')
+    const routes: [string, unknown?][] = [
+      [LIST],
+      [CREATE, { maxUses: 1 }],
+      [REVOKE, { id: inviteCode.id }],
+    ]
+    const expectations: [Headers, number[]][] = [
+      [new Headers(), [401, 401, 401]],
+      [nobody, [403, 403, 403]],
+      [support, [200, 403, 403]],
+      [admin, [200, 200, 200]],
+    ]
+    for (const [headers, statuses] of expectations) {
+      for (const [index, [path, body]] of routes.entries()) {
+        const response = await send(path, headers, body)
+        expect(response.status, `${path} ${statuses[index]}`).toBe(statuses[index])
+        expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+      }
+    }
+    // Refused by validation, before any route runs, and by the route itself.
+    const refused: [string, unknown, number][] = [
+      [`${LIST}?limit=1000`, undefined, 400],
+      [CREATE, { maxUses: 'many' }, 400],
+      [REVOKE, {}, 400],
+      [REVOKE, { id: 'ghost' }, 404],
+    ]
+    for (const [path, body, status] of refused) {
+      const response = await send(path, admin, body)
+      expect(response.status, path).toBe(status)
+      expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+    }
+  })
+
+  it('refuses a cap or an expiry it could not enforce or store', async () => {
+    const { call } = await withCodes()
+    for (const body of [
+      {},
+      { maxUses: 0 },
+      { maxUses: 1.5 },
+      { maxUses: 501 },
+      { maxUses: 1, label: 'x'.repeat(101) },
+      { maxUses: 1, expiresAt: 'tomorrow' },
+      { maxUses: 1, expiresAt: '2020-01-01T00:00:00Z' },
+      { maxUses: 1, expiresAt: '2038-01-20T00:00:00Z' },
+    ]) {
+      expect((await call(CREATE, body)).status, JSON.stringify(body)).toBe(400)
+    }
+    expect((await call(CREATE, { maxUses: 500, expiresAt: '2038-01-19T00:00:00Z' })).status).toBe(
+      200,
+    )
+  })
+
+  it('gives N uses to exactly N of N+3 concurrent sign-ups', async () => {
+    const { create, codes, listed } = await withCodes()
+    const { code } = await create({ maxUses: 4 })
+    const tries = Array.from({ length: 7 }, (_, n) => attempt(code, n))
+
+    const reserved = await Promise.all(tries.map((one) => codes.reserve(one)))
+    const winners = tries.filter((_, n) => reserved[n]!.ok)
+    expect(winners).toHaveLength(4)
+    // The attempts did overlap: some writes lost and were decided again.
+    expect(lost).toBeGreaterThan(0)
+
+    const committed = await Promise.all(tries.map((one) => codes.commit(one)))
+    expect(committed.filter((result) => result.ok)).toHaveLength(4)
+    expect(await listed()).toMatchObject({ used: 4, held: 0, remaining: 0, status: 'used-up' })
+  })
+
+  it('lets one of two sign-ups take the last use, and never counts a retry twice', async () => {
+    const { create, codes, listed } = await withCodes()
+    const { code } = await create()
+    const both = [attempt(code, 1), attempt(code, 2)]
+
+    const reserved = await Promise.all(both.map((one) => codes.reserve(one)))
+    expect(lost).toBeGreaterThan(0)
+    expect(reserved.filter((result) => result.ok)).toHaveLength(1)
+    const winner = both[reserved[0]!.ok ? 0 : 1]!
+    const loser = both[reserved[0]!.ok ? 1 : 0]!
+
+    // A retry keeps the same hold instead of extending it.
+    const first = reserved.find((result) => result.ok)!
+    expect(await codes.reserve(winner)).toEqual(first)
+    const commits = await Promise.all([codes.commit(winner), codes.commit(winner)])
+    expect(commits).toEqual([{ ok: true }, { ok: true }])
+    expect(await codes.reserve(winner)).toEqual({ ok: true, committed: true, holdExpiresAt: null })
+    expect(await codes.reserve(loser)).toEqual({ ok: false })
+    expect(await codes.commit(loser)).toEqual({ ok: false })
+    // A finished sign-up cannot be given back.
+    expect(await codes.release(winner)).toEqual({ released: false })
+    expect(await listed()).toMatchObject({ used: 1, status: 'used-up' })
+  })
+
+  it('gives the use back when a sign-up fails', async () => {
+    const { create, codes, listed } = await withCodes()
+    const { code } = await create()
+
+    expect((await codes.reserve(attempt(code, 1))).ok).toBe(true)
+    expect(await listed()).toMatchObject({ used: 0, held: 1, remaining: 0, status: 'active' })
+    // Only the sign-up that holds it can give it back.
+    expect(await codes.release(attempt(code, 2))).toEqual({ released: false })
+    expect(await codes.release(attempt(code, 1, 'someone-else'))).toEqual({ released: false })
+    expect(await codes.release(attempt(code, 1))).toEqual({ released: true })
+    expect(await codes.release(attempt(code, 1))).toEqual({ released: false })
+    expect(await codes.commit(attempt(code, 1))).toEqual({ ok: false })
+    expect((await codes.reserve(attempt(code, 2))).ok).toBe(true)
+  })
+
+  it('frees the hold of a sign-up that never came back', async () => {
+    const { create, codes, listed } = await withCodes({
+      inviteCodes: { atomic: racing, holdSeconds: 60 },
+    })
+    const { code } = await create()
+    expect((await codes.reserve(attempt(code, 1))).ok).toBe(true)
+    expect((await codes.reserve(attempt(code, 2))).ok).toBe(false)
+
+    later(62)
+    expect(await listed()).toMatchObject({ held: 0, remaining: 1 })
+    // Too late to commit, even before anyone else takes the use.
+    expect(await codes.commit(attempt(code, 1))).toEqual({ ok: false })
+    expect((await codes.reserve(attempt(code, 2))).ok).toBe(true)
+    expect((await codes.commit(attempt(code, 2))).ok).toBe(true)
+    expect((await codes.reserve(attempt(code, 1))).ok).toBe(false)
+  })
+
+  it('gives one person one use, however many sign-ups they start', async () => {
+    const { create, codes, listed } = await withCodes()
+    const { code } = await create({ maxUses: 5 })
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, n) => codes.reserve(attempt(code, n, 'ada'))),
+    )
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    const won = results.findIndex((result) => result.ok)
+    expect((await codes.commit(attempt(code, won, 'ada'))).ok).toBe(true)
+    expect((await codes.reserve(attempt(code, 9, 'ada'))).ok).toBe(false)
+    // A request belongs to the person who made it.
+    expect((await codes.reserve(attempt(code, won, 'eve'))).ok).toBe(false)
+    expect((await codes.commit(attempt(code, won, 'eve'))).ok).toBe(false)
+    expect(await listed()).toMatchObject({ used: 1, held: 0, remaining: 4 })
+    // The same person may use another code.
+    const other = await create()
+    expect((await codes.reserve(attempt(other.code, 9, 'ada'))).ok).toBe(true)
+  })
+
+  it.each(['expired', 'revoked'])('stops a sign-up under way once the code is %s', async (how) => {
+    const { call, create, codes, listed } = await withCodes()
+    const { code, inviteCode } = await create({
+      maxUses: 3,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })
+    await codes.reserve(attempt(code, 1))
+    await codes.commit(attempt(code, 1))
+    await codes.reserve(attempt(code, 2))
+
+    if (how === 'expired') later(61)
+    else {
+      expect((await call(REVOKE, { id: inviteCode.id })).body).toEqual({ revoked: true })
+      expect((await call(REVOKE, { id: inviteCode.id })).body).toEqual({ revoked: false })
+    }
+
+    expect((await codes.commit(attempt(code, 2))).ok).toBe(false)
+    expect((await codes.reserve(attempt(code, 2))).ok).toBe(false)
+    expect((await codes.reserve(attempt(code, 3))).ok).toBe(false)
+    // What was already redeemed stays redeemed, so its retry still succeeds.
+    expect((await codes.commit(attempt(code, 1))).ok).toBe(true)
+    expect(await listed()).toMatchObject({ used: 1, held: 0, remaining: 0, status: how })
+    expect(await codes.release(attempt(code, 2))).toEqual({ released: true })
+  })
+
+  it('says no more than no to an unknown or damaged code', async () => {
+    const { create, codes, listed, sqlite } = await withCodes()
+    const { code } = await create()
+    for (const bad of ['', 'short', 'x'.repeat(5000), 'a'.repeat(22)]) {
+      expect(await codes.reserve(attempt(bad, 1))).toEqual({ ok: false })
+    }
+    await expect(codes.reserve({ code, requestId: '', subject: 's' })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST_ID',
+    })
+    await expect(
+      codes.reserve({ code, requestId: 'r', subject: 'x'.repeat(321) }),
+    ).rejects.toMatchObject({ code: 'INVALID_SUBJECT' })
+
+    sqlite.exec("UPDATE peopleInviteCode SET claims = 'not json'")
+    expect(await codes.reserve(attempt(code, 1))).toEqual({ ok: false })
+    expect(await listed()).toMatchObject({ used: null, remaining: 0, status: 'unreadable' })
+  })
+
+  it('stays off on a database adapter it cannot trust, unless given an atomic write', async () => {
+    const bare = await withCodes({ inviteCodes: true })
+    const context = await bare.auth.$context
+    context.adapter.id = 'prisma'
+    expect((await bare.call('/people/config')).body.inviteCodesEnabled).toBeUndefined()
+    const refused = await bare.call(CREATE, { maxUses: 1 })
+    expect(refused).toMatchObject({ status: 400, body: { code: 'INVITE_CODES_UNAVAILABLE' } })
+    expect(refused.body.message).toMatch(/no atomic write is configured.*database adapter/)
+    const claim = attempt('a'.repeat(22), 1)
+    expect(await bare.codes.reserve(claim)).toEqual({ ok: false })
+
+    const own = await withCodes({
+      inviteCodes: { atomic: { compareAndSet: betterAuthInviteCodeAtomic.compareAndSet } },
+    })
+    ;(await own.auth.$context).adapter.id = 'prisma'
+    const { code } = await own.create()
+    expect((await own.codes.reserve(attempt(code, 1))).ok).toBe(true)
+  })
+
+  it('stays off on a Better Auth without incrementOne', async () => {
+    const bare = await withCodes({ inviteCodes: true })
+    const context = await bare.auth.$context
+    ;(context.adapter as { incrementOne?: unknown }).incrementOne = undefined
+    expect((await bare.call('/people/config')).body.inviteCodesEnabled).toBeUndefined()
+    expect(await bare.call(CREATE, { maxUses: 1 })).toMatchObject({
+      status: 400,
+      body: { code: 'INVITE_CODES_UNAVAILABLE' },
+    })
+    expect(await bare.codes.reserve(attempt('a'.repeat(22), 1))).toEqual({ ok: false })
+  })
+
+  it('leaves the model and operations out of the config when it cannot enforce a cap', async () => {
+    const bare = await withCodes({ inviteCodes: true, permissions: { admin: ['*'] } })
+    const config = async () => (await bare.call('/people/config')).body
+    expect((await config()).models.inviteCode).toBe('peopleInviteCode')
+    expect((await config()).operations).toContain('people.invite-codes.create')
+
+    ;(await bare.auth.$context).adapter.id = 'prisma'
+    expect((await config()).models).not.toHaveProperty('inviteCode')
+    expect(
+      (await config()).operations.filter((id: string) => id.startsWith('people.invite-codes.')),
+    ).toEqual([])
+  })
+
+  it('holds the cap on the memory adapter', async () => {
+    const db: Record<string, any[]> = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      peopleInviteCode: [],
+    }
+    const plugin = people({ inviteCodes: { atomic: racing }, invitations: false })
+    lost = 0
+    const ORIGIN = 'http://localhost:3000'
+    const auth = betterAuth({
+      baseURL: ORIGIN,
+      secret: 'test-secret-test-secret-test-secret-123',
+      database: memoryAdapter(db),
+      emailAndPassword: { enabled: true },
+      logger: { disabled: true },
+      rateLimit: { enabled: false },
+      plugins: [adminPlugin(), plugin],
+    })
+    const post = (path: string, body: unknown, cookie = '') =>
+      auth.handler(
+        new Request(`${ORIGIN}/api/auth${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
+          body: JSON.stringify(body),
+        }),
+      )
+    const signUp = await post('/sign-up/email', {
+      email: 'boss@example.com',
+      name: 'Boss',
+      password: 'correct-horse-battery',
+    })
+    db.user![0].role = 'admin'
+    const cookie = signUp.headers
+      .getSetCookie()
+      .map((value) => value.split(';')[0])
+      .join('; ')
+    const { code } = (await (await post(CREATE, { maxUses: 2 }, cookie)).json()) as { code: string }
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, n) => plugin.inviteCodes.reserve(attempt(code, n))),
+    )
+    expect(results.filter((result) => result.ok)).toHaveLength(2)
+    expect(lost).toBeGreaterThan(0)
   })
 })

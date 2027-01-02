@@ -57,6 +57,9 @@ A single action and its bulk version share one operation.
 |              | `people.sessions.read`       | list active sessions (`sessions`)        |
 |              | `people.sessions.revoke`     | end one session                          |
 |              | `people.sessions.revoke-all` | end all of a person's sessions           |
+|              | `people.invite-codes.read`   | list invite codes (`inviteCodes`)        |
+|              | `people.invite-codes.create` | create invite codes                      |
+|              | `people.invite-codes.revoke` | revoke invite codes                      |
 | Waitlist     | `waitlist.read`              | list entries and counts                  |
 |              | `waitlist.decide`            | approve and reject                       |
 |              | `waitlist.retry`             | retry a failed hook                      |

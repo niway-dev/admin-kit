@@ -40,7 +40,8 @@ targets, on the pages it targets. Experimental.
 - Starts and ends are before 2038-01-01, which also stands for "no end": a MySQL `TIMESTAMP`
   stops in January 2038.
 - A dismissal is accepted only for the current revision of a published banner; anything else is 404.
-- `/banners/config` and `/banners/list` are `private, no-store`, refusals included.
+- `/banners/config`, `/banners/list` and `/banners/dismiss` are `private, no-store`, refusals
+  included.
 - A row whose draft no longer parses is listed with `draft: null`, so it can still be rewritten,
   withdrawn or archived.
 - A failed load renders nothing; `BannerSlot` asks again on navigation or focus. A failed
