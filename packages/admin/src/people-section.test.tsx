@@ -1187,6 +1187,7 @@ describe('People privacy', () => {
         retained: ['actor-ids', 'deletion-record'],
         blocker: null,
         missing: [],
+        review: [],
         operation: null,
         ...deletion,
       },
@@ -1196,6 +1197,7 @@ describe('People privacy', () => {
     userId: 'u1',
     status,
     stage,
+    review: [],
   })
   const prepared = (extra: Record<string, unknown> = {}) =>
     ok({
@@ -1203,6 +1205,7 @@ describe('People privacy', () => {
       expiresAt: '2026-12-01T10:05:00.000Z',
       complete: true,
       modules: [{ id: 'account', status: 'included' }],
+      review: [],
       ...extra,
     })
 
@@ -1374,6 +1377,56 @@ describe('People privacy', () => {
     await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
     expect(drawer.getByText(/This account is protected/)).toBeDefined()
     expect(drawer.queryByRole('button', { name: 'Delete account' })).toBeNull()
+  })
+
+  const unproven = [
+    { module: 'waitlist', id: 'w1' },
+    { module: 'people', id: 'i1' },
+  ]
+  const named = 'waitlist entry w1; invitation i1'
+
+  it('names the records to review before and after a deletion', async () => {
+    const api = privacyApi({
+      account: vi.fn(() => plan({ review: unproven })),
+      deleteAccount: vi.fn(() => ok({ ...outcome('completed'), review: unproven })),
+    })
+    await renderPanel(api)
+    const drawer = await openPrivacy()
+    await userEvent.click(drawer.getByRole('button', { name: 'Review deletion' }))
+    expect(
+      drawer.getByText(
+        `Not proven to be this person’s, so a deletion keeps them. Review by hand: ${named}.`,
+      ),
+    ).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Delete account' }))
+    const confirm = await dialog()
+    await userEvent.type(confirm.getByRole('textbox'), 'ada@example.com')
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete account' }))
+
+    // The drawer stays until the list has been read.
+    const left = `Ada’s account was deleted. These records were not, review them by hand: ${named}.`
+    expect(await drawer.findByText(left)).toBeDefined()
+    await userEvent.click(drawer.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('keeps the records to review on screen after a retry from the list', async () => {
+    const api = privacyApi({
+      deletions: vi.fn(() =>
+        ok({
+          deletions: [
+            { ...outcome('incomplete', 'account'), userId: 'gone', account: null, startedAt: '' },
+          ],
+        }),
+      ),
+      deleteAccount: vi.fn(() => ok({ ...outcome('completed'), userId: 'gone', review: unproven })),
+    })
+    await renderPanel(api)
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry deletion: gone' }))
+    const left = `gone’s account was deleted. These records were not, review them by hand: ${named}.`
+    expect(await screen.findByText(left)).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText(left)).toBeNull()
   })
 
   it('offers Retry when the privacy options cannot be read', async () => {

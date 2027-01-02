@@ -83,6 +83,8 @@ export type InvitationRow = {
   createdAt: Date
   expiresAt: Date | null
   acceptedAt: Date | null
+  /** With `accountExport` or `accountDeletion`: who accepted it. */
+  acceptedUserId?: string | null
   revokedAt: Date | null
 }
 
@@ -159,6 +161,8 @@ export type DeletionRow = {
   stage: string | null
   /** Grows with each write. A write states the one it saw. */
   version: number
+  /** JSON of the record ids to review, and of those not yet confirmed removed. */
+  records: string | null
   /** Until then the running attempt holds the operation. */
   leaseUntil: Date | null
   createdAt: Date
@@ -323,12 +327,15 @@ export function buildModels({
   notes = false,
   inviteCodes = false,
   deletion = false,
+  accountLink = false,
 }: {
   invitations?: boolean
   tags?: boolean
   notes?: boolean
   inviteCodes?: boolean
   deletion?: boolean
+  /** Invitations record which account accepted them. For export and deletion. */
+  accountLink?: boolean
 } = {}) {
   const createdAt = {
     type: 'date',
@@ -348,6 +355,17 @@ export function buildModels({
       createdAt: { ...createdAt, index: true },
       expiresAt: { type: 'date', required: false, input: false },
       acceptedAt: { type: 'date', required: false, input: false },
+      // The one provable link to an account: the sign-up that accepted it.
+      ...(accountLink
+        ? {
+            acceptedUserId: {
+              type: 'string' as const,
+              required: false,
+              input: false,
+              index: true,
+            },
+          }
+        : {}),
       revokedAt: { type: 'date', required: false, input: false },
     },
   }
@@ -431,6 +449,8 @@ export function buildModels({
       status: { ...text, index: true },
       stage: { type: 'string', required: false, input: false },
       version: { ...count, defaultValue: 1 },
+      // JSON: the records this deletion could not prove, by id.
+      records: { type: 'string', required: false, input: false },
       leaseUntil: optionalDate,
       createdAt: { ...createdAt, index: true },
       completedAt: optionalDate,

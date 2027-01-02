@@ -169,7 +169,7 @@ export type PeopleListQuery = {
 export type PendingDeletion = Omit<ListedDeletion, 'startedAt'> & { startedAt: string | Date }
 
 export type { AccountArchive, AccountPrivacy, DeletionOutcome, PreparedExport }
-export type { DeletionStage, ExportModule, PrivacyModule } from './privacy'
+export type { DeletionStage, ExportModule, PrivacyModule, ReviewRecord } from './privacy'
 export type { InvitationStatus, InviteSkipReason, PeopleCounts, UserStatus }
 export type { Segment, SegmentInput, Tag, TagAssignResult }
 export type { PeopleSession, PeopleSessions }

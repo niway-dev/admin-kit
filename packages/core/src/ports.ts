@@ -193,9 +193,12 @@ export interface UserDirectoryPort<Ctx> {
    */
   exportUserData?(ctx: Ctx, userId: string): Promise<UserDataExport | null>
   /**
-   * Deletes the account in the host. Without it no account can be deleted. It is
-   * called again with the same `operationId` when an attempt is retried, and the
-   * caller reads the account back: a delete that silently did nothing fails.
+   * Deletes the account in the host. Without it no account can be deleted.
+   * Resolve only once the account, its sign-in methods, its sessions and any
+   * cached copy of them are gone, and throw when one remains. It is called again
+   * with the same `operationId` when an attempt is retried, also when the account
+   * is already gone: remove what is left, and do not throw for a missing account.
+   * The caller reads the account back too: a delete that did nothing fails.
    */
   deleteUser?(
     ctx: Ctx,

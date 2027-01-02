@@ -189,6 +189,9 @@ async function unlistSession(storage: SecondaryStorage, userId: string, token: s
 /** The shortest lifetime every storage takes: Cloudflare KV refuses less. */
 const DEAD_COPY_SECONDS = 60
 
+/** A cached copy that signs nobody in: gone, or overwritten. */
+const isDeadCopy = (value: unknown) => value === null || value === undefined || value === 'null'
+
 /** Deletes the cached copies of the sessions that ended and are still there. */
 async function dropCachedCopies(
   ctx: BetterAuthCtx,
@@ -208,9 +211,11 @@ async function dropCachedCopies(
   const live = new Set(kept.map((row) => row.token))
   let failed = false
   for (const token of tokens) {
-    if (live.has(token) || !(await storage.get(token))) continue
+    if (live.has(token) || isDeadCopy(await storage.get(token))) continue
     try {
       await storage.delete(token)
+      // A delete can fail without saying so: read it back.
+      if (!isDeadCopy(await storage.get(token))) throw new Error('the copy is still there')
     } catch {
       failed = true
       try {
@@ -237,8 +242,84 @@ async function endAllSessions(ctx: BetterAuthCtx, userId: string) {
   try {
     await store.deleteUserSessions(userId)
   } finally {
-    const tokens = cached.map((session) => session.token)
-    if (storage) await dropCachedCopies(ctx, storage, userId, tokens)
+    if (storage) await dropListed(ctx, storage, userId, cached)
+  }
+}
+
+type CachedSession = { token: string; expiresAt: number }
+
+/**
+ * `dropCachedCopies` for sessions read before they were ended. Better Auth may
+ * have unlisted one whose copy stayed, so those go back on the account's list:
+ * it is the only way a retry finds them.
+ */
+async function dropListed(
+  ctx: BetterAuthCtx,
+  storage: SecondaryStorage,
+  userId: string,
+  sessions: CachedSession[],
+) {
+  try {
+    const tokens = sessions.map((session) => session.token)
+    await dropCachedCopies(ctx, storage, userId, tokens)
+  } catch (error) {
+    try {
+      await relist(storage, userId, sessions)
+    } catch {
+      // The storage takes no writes. The failure is reported either way.
+    }
+    throw error
+  }
+}
+
+async function relist(storage: SecondaryStorage, userId: string, sessions: CachedSession[]) {
+  const listed = await cachedSessions(storage, userId)
+  const all = new Map([...sessions, ...listed].map((session) => [session.token, session]))
+  const now = Date.now()
+  const left = [...all.values()].filter((session) => session.expiresAt > now)
+  const ttl = Math.floor((Math.max(0, ...left.map((session) => session.expiresAt)) - now) / 1000)
+  if (ttl > 0) await storage.set(`active-sessions-${userId}`, JSON.stringify(left), ttl)
+}
+
+/** Whether the database has a session table at all. */
+const hasSessionTable = ({ secondaryStorage, session }: BetterAuthCtx['options']) =>
+  !secondaryStorage || session?.storeSessionInDatabase === true
+
+/**
+ * Deletes an account and then looks: a delete hook of the host's can refuse
+ * without throwing, and Better Auth 1.7.7 only logs a storage that cannot
+ * delete. Anything left throws. Safe to run again, also once the user is gone.
+ */
+async function eraseAccount(ctx: BetterAuthCtx, userId: string) {
+  const store = sessionStore(ctx)
+  const storage = ctx.options.secondaryStorage
+  const where = [{ field: 'userId', value: userId }]
+  // Read first: deleting removes what names the cached copies.
+  const cached = storage ? await cachedSessions(storage, userId) : []
+  if (storage && hasSessionTable(ctx.options)) {
+    // Rows of ended sessions too: their copies may have stayed.
+    const rows = await ctx.adapter.findMany<SessionRow>({ model: 'session', where })
+    for (const row of rows) {
+      cached.push({ token: row.token, expiresAt: new Date(row.expiresAt).getTime() })
+    }
+  }
+  try {
+    await store.deleteUser(userId)
+  } finally {
+    if (storage) await dropListed(ctx, storage, userId, cached)
+  }
+  const left: string[] = []
+  if (await ctx.adapter.findOne({ model: 'user', where: [{ field: 'id', value: userId }] })) {
+    left.push('the user')
+  }
+  if ((await ctx.adapter.count({ model: 'account', where })) > 0) left.push('sign-in methods')
+  if (hasSessionTable(ctx.options)) {
+    if ((await ctx.adapter.count({ model: 'session', where })) > 0) left.push('sessions')
+  }
+  if (left.length > 0) {
+    // With the cached copies listed again, a retry still finds them.
+    if (storage) await relist(storage, userId, cached)
+    throw new Error(`admin-kit: the account could not be fully deleted: ${left.join(', ')} left`)
   }
 }
 
@@ -279,7 +360,7 @@ export const betterAuthInviteCodeAtomic: InviteCodeAtomic<BetterAuthCtx> = {
   },
 }
 
-/** The most sessions an export lists. */
+/** The most sessions, and the most sign-in methods, an export lists. */
 const EXPORT_SESSIONS = 100
 
 /** What Better Auth holds about one account, without its passwords and tokens. */
@@ -292,7 +373,7 @@ async function accountData(ctx: BetterAuthCtx, userId: string, fields: readonly 
   const providers = await ctx.adapter.findMany<{ providerId: string; createdAt: Date }>({
     model: 'account',
     where: [{ field: 'userId', value: userId }],
-    limit: EXPORT_SESSIONS,
+    limit: EXPORT_SESSIONS + 1,
   })
   const rows = (
     sessionsInDatabase(ctx.options)
@@ -306,24 +387,27 @@ async function accountData(ctx: BetterAuthCtx, userId: string, fields: readonly 
   return {
     records: {
       fields: pickFields(user, fields),
-      signInMethods: providers.map((row) => pickFields(row, ['providerId', 'createdAt'])),
+      signInMethods: providers
+        .slice(0, EXPORT_SESSIONS)
+        .map((row) => pickFields(row, ['providerId', 'createdAt'])),
       sessions: rows
         .slice(0, EXPORT_SESSIONS)
         .map((row) => pickFields(row, ['createdAt', 'expiresAt', 'userAgent', 'ipAddress'])),
     },
-    truncated: rows.length > EXPORT_SESSIONS,
+    truncated: rows.length > EXPORT_SESSIONS || providers.length > EXPORT_SESSIONS,
   }
 }
 
 /**
  * `accountDeletion.confirm` on Better Auth: the admin signed in at most
- * `maxAgeSeconds` ago, 600 by default. A caller without a session is refused.
+ * `maxAgeSeconds` ago, 600 by default. A caller without a session of that same
+ * admin is refused.
  */
 export function recentSignIn(maxAgeSeconds = 600) {
-  return async (ctx: BetterAuthCtx): Promise<boolean> => {
+  return async (ctx: BetterAuthCtx, { actorId }: { actorId: string }): Promise<boolean> => {
     if (!ctx.endpoint) return false
     const current = await getAuthoritativeSessionFromCtx(ctx.endpoint)
-    if (!current) return false
+    if (!current || String(current.user.id) !== actorId) return false
     const age = Date.now() - new Date(current.session.createdAt).getTime()
     return age <= maxAgeSeconds * 1000
   }
@@ -610,9 +694,7 @@ export function betterAuthUserDirectory(
 
   directory.exportUserData = (ctx, userId) => accountData(ctx, userId, options.exportFields ?? [])
   if (options.allowDelete) {
-    directory.deleteUser = async (ctx, { userId }) => {
-      await sessionStore(ctx).deleteUser(userId)
-    }
+    directory.deleteUser = async (ctx, { userId }) => eraseAccount(ctx, userId)
   }
   statusWritable.set(directory, writable)
   return directory
@@ -908,6 +990,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
         notes: notesEnabled,
         inviteCodes: inviteCodesEnabled,
         deletion: deletionEnabled,
+        accountLink: exportEnabled || deletionEnabled,
       }),
       options.schema,
     ),

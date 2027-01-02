@@ -148,11 +148,14 @@ export const peopleInvitation = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
     acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
+    // Who accepted it: the only provable link a deletion or export can act on.
+    acceptedUserId: text('accepted_user_id'),
     revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
     index('peopleInvitation_status_createdAt_idx').on(table.status, table.createdAt),
     index('peopleInvitation_createdAt_idx').on(table.createdAt),
+    index('peopleInvitation_acceptedUserId_idx').on(table.acceptedUserId),
   ],
 )
 
@@ -224,6 +227,8 @@ export const peopleDeletion = sqliteTable(
     status: text('status').notNull(),
     stage: text('stage'),
     version: integer('version').notNull().default(1),
+    // JSON: records left to review by hand, and ids not yet confirmed removed.
+    records: text('records'),
     leaseUntil: integer('lease_until', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     completedAt: integer('completed_at', { mode: 'timestamp_ms' }),

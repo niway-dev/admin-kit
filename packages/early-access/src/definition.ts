@@ -423,9 +423,8 @@ export function earlyAccessDefinition<
     },
   }
 
-  const submitted = Object.entries(additionalFields).flatMap(([name, field]) =>
-    field.input === false ? [] : [name],
-  )
+  // Server-only and reference fields are the host's own records about a request.
+  const submitted = Object.keys(userFields)
   const entries = (ctx: Ctx) => host.store<EarlyAccessEntryBase>(ctx, EARLY_ACCESS_MODEL)
 
   const userData: UserDataProvider<Ctx> = {
@@ -434,7 +433,9 @@ export function earlyAccessDefinition<
       return {
         records: {
           requests: found.rows.map((row) =>
-            pickFields(row, ['feature', 'status', 'note', 'createdAt', 'decidedAt', ...submitted]),
+            // Never `note`: a grant writes an admin's text there, and the row
+            // does not say who wrote it.
+            pickFields(row, ['feature', 'status', 'createdAt', 'decidedAt', ...submitted]),
           ),
         },
         truncated: found.truncated,

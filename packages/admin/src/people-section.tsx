@@ -327,9 +327,9 @@ export function PeopleSection({
     refresh()
   }, [refresh])
   const accountDeleted = useCallback(
-    (userId: string) => {
+    (userId: string, keepOpen?: boolean) => {
       // Only this account's drawer closes: another may have been opened meanwhile.
-      setDetail((current) => (current?.id === userId ? null : current))
+      if (!keepOpen) setDetail((current) => (current?.id === userId ? null : current))
       setSelected((current) => {
         const next = new Map(current)
         next.delete(userId)

@@ -696,6 +696,7 @@ export function peopleDefinition<
       notes: notesEnabled,
       inviteCodes: inviteCodesEnabled,
       deletion: deletionEnabled,
+      accountLink: exportEnabled || deletionEnabled,
     }),
     routes: [
       ...Object.values(routes).filter(

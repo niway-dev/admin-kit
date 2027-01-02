@@ -97,6 +97,8 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
 ) {
   const { host, directory, enrich, activity: hostActivity, hooks = {}, actions = [] } = config
   const invitationOptions = resolveInvitations(config.invitations)
+  // The column exists only with export or deletion, so nothing else needs a migration.
+  const linksAccounts = Boolean(config.accountExport) || config.accountDeletion !== undefined
   const inviteCodeOptions = resolveInviteCodes<Ctx>(config.inviteCodes)
   const invitations = (ctx: Ctx): RecordStore<InvitationRow> =>
     host.store<InvitationRow>(ctx, INVITATION_MODEL)
@@ -453,6 +455,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
   ): Promise<InvitationRow | null> {
     const now = new Date()
     const values = {
+      ...(linksAccounts ? { acceptedUserId: null } : {}),
       status: 'pending' as const,
       invitedBy: actor.id,
       createdAt: now,
@@ -568,7 +571,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
   }
 
   /** An account was created with this email: its pending invitation is accepted. */
-  async function userSignedUp(ctx: Ctx, user: { email: string }): Promise<void> {
+  async function userSignedUp(ctx: Ctx, user: { email: string; id?: string }): Promise<void> {
     if (!invitationOptions.enabled) return
     await expireDue(ctx)
     await invitations(ctx).updateWhere(
@@ -576,7 +579,11 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
         { field: 'email', value: normalizeEmail(user.email) },
         { field: 'status', value: 'pending' },
       ],
-      { status: 'accepted', acceptedAt: new Date() },
+      {
+        status: 'accepted',
+        acceptedAt: new Date(),
+        ...(linksAccounts && user.id ? { acceptedUserId: user.id } : {}),
+      },
     )
   }
 

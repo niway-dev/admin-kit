@@ -4,6 +4,7 @@ import type {
   PendingDeletion,
   PeopleApi,
   PreparedExport,
+  ReviewRecord,
 } from '@admin-kit/people/client'
 import {
   ActionBanner,
@@ -37,6 +38,22 @@ function useMounted() {
   return mounted
 }
 
+/** The records to look at by hand, named by kind and id. */
+function useRecordNames() {
+  const { t } = useAdminKit()
+  return (records: readonly ReviewRecord[]) =>
+    records
+      .map(({ module, id }) =>
+        t(
+          module === 'waitlist' || module === 'people'
+            ? `people.privacy.review.record.${module}`
+            : 'people.privacy.review.record.other',
+          { id },
+        ),
+      )
+      .join('; ')
+}
+
 type PersonPrivacyProps = {
   api: PeopleApi
   userId: string
@@ -44,7 +61,8 @@ type PersonPrivacyProps = {
   email: string
   /** A deletion attempt ran: the list and the counts are stale. */
   onChanged: () => void
-  onDeleted: (userId: string) => void
+  /** `keepOpen`: there are records to review, so the drawer stays. */
+  onDeleted: (userId: string, keepOpen?: boolean) => void
 }
 
 /**
@@ -66,6 +84,7 @@ function PrivacyOfOnePerson({
   const { t } = useAdminKit()
   const toast = useToast()
   const mounted = useMounted()
+  const recordNames = useRecordNames()
   const [attempt, setAttempt] = useState(0)
   const [plan, setPlan] = useState<AccountPrivacy | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -142,6 +161,11 @@ function PrivacyOfOnePerson({
       throw new Error(result?.error?.message || requestFailed)
     }
     if (result.data.status === 'completed') {
+      // Records left to review stay on screen until the admin has read them.
+      if (result.data.review.length > 0 && mounted.current) {
+        setOutcome(result.data)
+        return onDeleted(userId, true)
+      }
       toast({ tone: 'success', title: t('people.privacy.deleted', { name }) })
       return onDeleted(userId)
     }
@@ -168,6 +192,23 @@ function PrivacyOfOnePerson({
     if (mounted.current) setBusy(null)
   }
 
+  if (outcome?.status === 'completed') {
+    return (
+      <div role="alert">
+        <ActionBanner
+          title={t('people.privacy.review.deleted', {
+            name,
+            records: recordNames(outcome.review),
+          })}
+          actions={
+            <Button size="sm" onClick={() => onDeleted(userId)}>
+              {t('people.privacy.review.done')}
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
   if (failed) {
     return (
       <div role="alert">
@@ -230,6 +271,11 @@ function PrivacyOfOnePerson({
                       : 'people.privacy.export.incomplete',
                   )}
                 </Text>
+                {prepared.review.length > 0 ? (
+                  <Text small>
+                    {t('people.privacy.review.export', { records: recordNames(prepared.review) })}
+                  </Text>
+                ) : null}
                 {prepared.modules
                   .filter((module) => module.status !== 'included')
                   .map((module) => (
@@ -322,6 +368,11 @@ function PrivacyOfOnePerson({
                     .join('; '),
                 })}
               </Text>
+              {deletion.review.length > 0 ? (
+                <Text small>
+                  {t('people.privacy.review.preview', { records: recordNames(deletion.review) })}
+                </Text>
+              ) : null}
               <Text small>{t('people.privacy.delete.consequences')}</Text>
               {deletion.blocker ? (
                 <div role="status">
@@ -390,6 +441,9 @@ export function IncompleteDeletions({
   const { t } = useAdminKit()
   const toast = useToast()
   const mounted = useMounted()
+  const recordNames = useRecordNames()
+  // Finished here with records to review: shown until dismissed.
+  const [left, setLeft] = useState<{ userId: string; name: string; records: ReviewRecord[] }[]>([])
   const [attempt, setAttempt] = useState(0)
   const [deletions, setDeletions] = useState<PendingDeletion[]>([])
   const [failed, setFailed] = useState<string | null>(null)
@@ -418,10 +472,13 @@ export function IncompleteDeletions({
     setErrors((current) => ({ ...current, [userId]: '' }))
     const result = await settle(api.deleteAccount(userId, account?.email ?? ''))
     if (result && !result.error && result.data.status === 'completed') {
-      toast({
-        tone: 'success',
-        title: t('people.privacy.deleted', { name: account?.name || account?.email || userId }),
-      })
+      const name = account?.name || account?.email || userId
+      const records = result.data.review
+      if (records.length > 0) {
+        setLeft((current) => [...current, { userId, name, records }])
+      } else {
+        toast({ tone: 'success', title: t('people.privacy.deleted', { name }) })
+      }
       onDeleted(userId)
     } else {
       onChanged()
@@ -450,7 +507,22 @@ export function IncompleteDeletions({
     )
   }
 
-  return deletions.map((deletion) => {
+  const reviews = left.map(({ userId, name, records }) => (
+    <div role="alert" key={`review:${userId}`}>
+      <ActionBanner
+        title={t('people.privacy.review.deleted', { name, records: recordNames(records) })}
+        actions={
+          <Button
+            size="sm"
+            onClick={() => setLeft((current) => current.filter((item) => item.userId !== userId))}
+          >
+            {t('people.privacy.review.done')}
+          </Button>
+        }
+      />
+    </div>
+  ))
+  const unfinished = deletions.map((deletion) => {
     const who = deletion.account?.email ?? deletion.userId
     const stage = t(`people.privacy.stage.${deletion.stage ?? 'verify'}`)
     const error = errors[deletion.userId]
@@ -482,4 +554,5 @@ export function IncompleteDeletions({
       </div>
     )
   })
+  return [...reviews, ...unfinished]
 }

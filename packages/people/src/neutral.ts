@@ -18,6 +18,7 @@ export type {
   ListedDeletion,
   PreparedExport,
   PrivacyModule,
+  ReviewRecord,
 } from './privacy'
 export type { PeopleSession, PeopleSessions } from './sessions'
 export type {

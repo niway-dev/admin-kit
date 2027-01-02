@@ -6,6 +6,8 @@ import {
   KitError,
   type UserDataExport,
   type UserDataProvider,
+  type UserDataSubject,
+  type UserRecordRefs,
   deleteUserRows,
   pickFields,
   readUserRows,
@@ -35,6 +37,7 @@ export type PrivacyModule = 'account' | 'people' | DataModule
 /** What an export never carries, and a deletion says it leaves. */
 export const EXPORT_EXCLUSIONS = [
   'internal-notes',
+  'request-notes',
   'moderation-details',
   'other-people',
   'credentials-and-tokens',
@@ -52,8 +55,13 @@ export const DELETION_RETAINED = [
 
 export type DeletionStage = 'suspend' | 'sessions' | 'people' | DataModule | 'account' | 'verify'
 
+/** A record nobody could prove is the account's: look at it and decide by hand. */
+export type ReviewRecord = { module: PrivacyModule; id: string }
+
 export type ExportModuleStatus =
   | 'included'
+  /** Some records point at the account and were left out: see `review`. */
+  | 'needs-review'
   /** The caller may not read that add-on. */
   | 'not-permitted'
   /** The add-on cannot export. */
@@ -72,6 +80,8 @@ export type AccountArchive = {
   /** `false` when any module below is not `included`. */
   complete: boolean
   modules: (ExportModule & { records?: Record<string, unknown> })[]
+  /** Not in this export: records that point at the account but may be another person's. */
+  review: ReviewRecord[]
   excluded: readonly (typeof EXPORT_EXCLUSIONS)[number][]
 }
 
@@ -81,6 +91,7 @@ export type PreparedExport = {
   expiresAt: string
   complete: boolean
   modules: ExportModule[]
+  review: ReviewRecord[]
 }
 
 export type DeletionBlocker = 'self' | 'protected' | 'missing-provider'
@@ -91,6 +102,11 @@ export type DeletionOutcome = {
   status: 'completed' | 'incomplete' | 'running'
   /** The stage that did not finish, for `incomplete`. */
   stage: DeletionStage | null
+  /**
+   * Records this deletion did not remove and did not count as covered: they point
+   * at the account or its address but may be another person's.
+   */
+  review: ReviewRecord[]
 }
 
 export type AccountPrivacy = {
@@ -104,6 +120,8 @@ export type AccountPrivacy = {
     blocker: DeletionBlocker | null
     /** With `missing-provider`: what the server lacks. */
     missing: string[]
+    /** What a deletion would leave for a person to look at. */
+    review: ReviewRecord[]
     operation: DeletionOutcome | null
   } | null
 }
@@ -122,7 +140,7 @@ export type AccountExportOptions = {
 export type AccountDeletionOptions<Ctx> = {
   /**
    * Your fresh confirmation of this one deletion, e.g. that the admin signed in
-   * minutes ago. Anything but `true` refuses it. It runs again on every retry.
+   * minutes ago. Check that it is `actorId` who confirms. Anything but `true` refuses it. It runs again on every retry.
    */
   confirm: (ctx: Ctx, input: { actorId: string; userId: string }) => boolean | Promise<boolean>
   /** Accounts that must never be deleted here, on top of staff accounts. */
@@ -131,12 +149,39 @@ export type AccountDeletionOptions<Ctx> = {
 
 /** How long one attempt holds an operation before another may take it over. */
 const LEASE_MS = 2 * 60 * 1000
-/** An invitation is this account's when the sign-up that accepted it created the account. */
-const SIGN_UP_WINDOW_MS = 5 * 60 * 1000
 const DOWNLOAD_PURPOSE = 'people-export'
 const INCOMPLETE_LIMIT = 50
 
-type Subject = { userId: string; email: string }
+/** What the operation remembers: records to review, and those not yet confirmed removed. */
+type Records = { review: ReviewRecord[]; pending: ReviewRecord[] }
+
+function recordsOf(row: DeletionRow): Records {
+  const stored = row.records ? (JSON.parse(row.records) as Partial<Records>) : {}
+  return { review: stored.review ?? [], pending: stored.pending ?? [] }
+}
+
+const keyOf = (record: ReviewRecord) => `${record.module}:${record.id}`
+
+const union = (a: ReviewRecord[], b: ReviewRecord[]) => [
+  ...new Map([...a, ...b].map((record) => [keyOf(record), record])).values(),
+]
+
+const without = (from: ReviewRecord[], removed: ReviewRecord[]) => {
+  const gone = new Set(removed.map(keyOf))
+  return from.filter((record) => !gone.has(keyOf(record)))
+}
+
+const named = (module: PrivacyModule, ids: readonly string[]) => ids.map((id) => ({ module, id }))
+
+const subjectOf = (userId: string, account: DirectoryUser | null): UserDataSubject =>
+  account
+    ? {
+        userId,
+        email: account.email,
+        emailVerified: account.emailVerified === true,
+        createdAt: account.createdAt,
+      }
+    : { userId, email: '' }
 
 export type PrivacyServiceOptions<Ctx> = PeopleCoreOptions<Ctx, Record<string, unknown>> & {
   host: HostAdapter<Ctx>
@@ -172,15 +217,24 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
 
   // --- export ---
 
-  /** This account's own invitation: never one that only shares its address. */
-  async function ownInvitation(ctx: Ctx, account: DirectoryUser): Promise<InvitationRow | null> {
-    if (!invitationsEnabled) return null
-    const row = await host
-      .store<InvitationRow>(ctx, INVITATION_MODEL)
-      .findOne([{ field: 'email', value: normalized(account.email) }])
-    if (row?.status !== 'accepted' || !row.acceptedAt) return null
-    const apart = new Date(row.acceptedAt).getTime() - new Date(account.createdAt).getTime()
-    return Math.abs(apart) <= SIGN_UP_WINDOW_MS ? row : null
+  const invitations = (ctx: Ctx) => host.store<InvitationRow>(ctx, INVITATION_MODEL)
+
+  /**
+   * This account's invitations are the ones its sign-up accepted, whatever its
+   * address is now. Any other one with its address is for a person to look at.
+   */
+  async function invitationsOf(ctx: Ctx, subject: UserDataSubject) {
+    if (!invitationsEnabled) return { owned: [] as InvitationRow[], review: [] as string[] }
+    const linked = await readUserRows(invitations(ctx), [
+      { field: 'acceptedUserId', value: subject.userId },
+    ])
+    if (linked.truncated) throw new Error('admin-kit: too many invitations for one account')
+    const atAddress = subject.email
+      ? await invitations(ctx).findOne([{ field: 'email', value: normalized(subject.email) }])
+      : null
+    const review =
+      atAddress && atAddress.acceptedUserId !== subject.userId ? [String(atAddress.id)] : []
+    return { owned: linked.rows, review }
   }
 
   async function exportPeople(ctx: Ctx, account: DirectoryUser): Promise<UserDataExport> {
@@ -200,11 +254,13 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
       records.tags = tags.map((tag) => tag.name)
       truncated = memberships.truncated
     }
-    const invitation = await ownInvitation(ctx, account)
-    if (invitation) {
-      records.invitation = pickFields(invitation, ['email', 'status', 'createdAt', 'acceptedAt'])
+    const invited = await invitationsOf(ctx, subjectOf(account.id, account))
+    if (invited.owned.length > 0) {
+      records.invitations = invited.owned.map((row) =>
+        pickFields(row, ['email', 'status', 'createdAt', 'acceptedAt']),
+      )
     }
-    return { records, truncated }
+    return { records, truncated, review: invited.review }
   }
 
   async function exportAccount(ctx: Ctx, account: DirectoryUser): Promise<UserDataExport> {
@@ -233,15 +289,18 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     account: DirectoryUser,
     mayRead: (module: DataModule) => boolean | Promise<boolean>,
   ): Promise<AccountArchive> {
-    const subject = { userId: account.id, email: account.email }
+    const subject = subjectOf(account.id, account)
     const modules: AccountArchive['modules'] = []
+    const review: ReviewRecord[] = []
 
     const collect = async (id: PrivacyModule, read: () => Promise<UserDataExport>) => {
       try {
         const data = await read()
+        const left = data.review ?? []
+        review.push(...named(id, left))
         modules.push({
           id,
-          status: data.truncated ? 'truncated' : 'included',
+          status: data.truncated ? 'truncated' : left.length > 0 ? 'needs-review' : 'included',
           records: data.records,
         })
       } catch (error) {
@@ -268,6 +327,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
       userId: account.id,
       complete: modules.every((module) => module.status === 'included'),
       modules,
+      review,
       excluded: EXPORT_EXCLUSIONS,
     }
   }
@@ -303,6 +363,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
       expiresAt: new Date(Date.now() + downloadSeconds * 1000).toISOString(),
       complete: archive.complete,
       modules: archive.modules.map(({ id, status }) => ({ id, status })),
+      review: archive.review,
     }
   }
 
@@ -360,6 +421,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
           ? 'running'
           : 'incomplete',
     stage: row.status === 'completed' ? null : ((row.stage as DeletionStage | null) ?? null),
+    review: recordsOf(row).review,
   })
 
   const leaseLive = (row: DeletionRow) =>
@@ -384,6 +446,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
           status: 'running',
           stage: 'suspend',
           version: 1,
+          records: null,
           leaseUntil: lease(),
           createdAt: new Date(),
           completedAt: null,
@@ -393,6 +456,8 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
         if (!row) throw error
       }
     }
+    // Finished stays finished, whoever asks again: the stored outcome is the answer.
+    if (row.status === 'completed') return row
     if (row.status === 'running' && leaseLive(row)) throw inProgress()
     const version = row.version + 1
     const taken = await store.updateWhere(
@@ -400,8 +465,7 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
         { field: 'id', value: row.id },
         { field: 'version', value: row.version },
       ],
-      // A completed record whose account exists again (a restored backup) starts over.
-      { version, actorId, status: 'running', leaseUntil: lease(), completedAt: null },
+      { version, actorId, status: 'running', leaseUntil: lease() },
     )
     if (taken !== 1) throw inProgress()
     return { ...row, version, status: 'running' }
@@ -420,14 +484,14 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     Object.assign(row, patch, { version: row.version + 1 })
   }
 
-  async function purgePeople(ctx: Ctx, userId: string, account: DirectoryUser | null) {
+  /** Removes the rows that are the account's by id. */
+  async function purgePeople(ctx: Ctx, userId: string) {
     const own = [{ field: 'userId', value: userId }]
     if (tagsEnabled) await deleteUserRows(host.store(ctx, USER_TAG_MODEL), own)
     if (notesEnabled) await deleteUserRows(host.store(ctx, NOTE_MODEL), own)
-    const invitation = account ? await ownInvitation(ctx, account) : null
-    if (invitation) {
+    if (invitationsEnabled) {
       await deleteUserRows(host.store(ctx, INVITATION_MODEL), [
-        { field: 'id', value: invitation.id },
+        { field: 'acceptedUserId', value: userId },
       ])
     }
   }
@@ -435,47 +499,96 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
   async function runStages(ctx: Ctx, row: DeletionRow, actorId: string) {
     const { userId } = row
     let account = await accountOf(ctx, userId)
-    const subject: Subject = { userId, email: account?.email ?? '' }
+    // Taken before anything is removed or rewritten: the proof of ownership.
+    const subject = subjectOf(userId, account)
     const stage = (name: DeletionStage) =>
       advance(ctx, row, { stage: name, leaseUntil: new Date(Date.now() + LEASE_MS) })
-    const purgeModules = async () => {
+    const remember = (records: Records) => advance(ctx, row, { records: JSON.stringify(records) })
+
+    /**
+     * Records the ids first and purges second: once the account is gone, the
+     * address that finds the unproven ones is no longer known.
+     */
+    const purge = async (
+      module: PrivacyModule,
+      find: () => Promise<UserRecordRefs> | undefined,
+      run: () => Promise<void>,
+    ) => {
+      const found = await find()
+      const owned = named(module, found?.owned ?? [])
+      if (found) {
+        const stored = recordsOf(row)
+        await remember({
+          review: union(stored.review, named(module, found.review)),
+          pending: union(stored.pending, owned),
+        })
+      }
+      await run()
+      if (owned.length > 0) {
+        const stored = recordsOf(row)
+        await remember({
+          review: without(stored.review, owned),
+          pending: without(stored.pending, owned),
+        })
+      }
+    }
+
+    const purgeAll = async (mark: (name: DataModule | 'people') => Promise<void>) => {
+      await mark('people')
+      await purge(
+        'people',
+        async () => {
+          const found = await invitationsOf(ctx, subject)
+          return { owned: found.owned.map((item) => String(item.id)), review: found.review }
+        },
+        () => purgePeople(ctx, userId),
+      )
       for (const [id, provider] of siblings!) {
-        await stage(id)
-        await provider.purgeUser!(ctx, subject)
+        await mark(id)
+        await purge(
+          id,
+          () => provider.findUserRecords?.(ctx, subject),
+          () => provider.purgeUser!(ctx, subject),
+        )
       }
     }
 
     if (account) {
       // Both run on every attempt: someone may have lifted the block in between.
       await stage('suspend')
-      if (account.status !== 'blocked') {
-        await directory.setUserStatus!(ctx, { userId, status: 'blocked' })
+      // A timed block could end halfway through, so it is made permanent.
+      if (account.status !== 'blocked' || account.banExpiresAt) {
+        await directory.setUserStatus!(ctx, {
+          userId,
+          status: 'blocked',
+          ...(account.banReason ? { reason: account.banReason } : {}),
+        })
         account = await accountOf(ctx, userId)
-        if (account && account.status !== 'blocked') {
-          throw new Error('admin-kit: the account could not be blocked')
+        if (account && (account.status !== 'blocked' || account.banExpiresAt)) {
+          throw new Error('admin-kit: the account could not be blocked for good')
         }
       }
       await stage('sessions')
       await directory.revokeAllUserSessions!(ctx, userId)
     }
 
-    await stage('people')
-    await purgePeople(ctx, userId, account)
-    await purgeModules()
+    await purgeAll(stage)
 
-    if (account) {
-      await stage('account')
-      await directory.deleteUser!(ctx, { userId, actorId, operationId: String(row.id) })
-      // A failed delete does not always throw.
-      if (await accountOf(ctx, userId)) {
-        throw new Error('admin-kit: the host still holds the account')
-      }
+    // Also when the account is already gone: a host may have left sign-ins behind.
+    await stage('account')
+    await directory.deleteUser!(ctx, { userId, actorId, operationId: String(row.id) })
+    // A failed delete does not always throw.
+    if (await accountOf(ctx, userId)) {
+      throw new Error('admin-kit: the host still holds the account')
+    }
+    const left = await directory.listUserSessions?.(ctx, userId, { limit: 1 })
+    if (left && left.sessions.length > 0) {
+      throw new Error('admin-kit: the host still holds sessions of the account')
     }
 
     // Whatever was written while this ran, e.g. by a cached session.
     await stage('verify')
-    await purgePeople(ctx, userId, null)
-    for (const [, provider] of siblings!) await provider.purgeUser!(ctx, subject)
+    await purgeAll(async () => {})
   }
 
   function assertAvailable() {
@@ -498,14 +611,24 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     const { userId } = input
     // Every check runs before anything changes.
     assertAvailable()
-    const account = await accountOf(ctx, userId)
+    let account = await accountOf(ctx, userId)
     if (isSelf(actor, userId, account)) {
       throw new KitError('FORBIDDEN', 'CANNOT_DELETE_SELF', 'You cannot delete your own account')
     }
     const existing = await operationOf(ctx, userId)
+    if (existing?.status === 'completed') {
+      // Read again: another attempt may have finished since the read above.
+      account = account ? await accountOf(ctx, userId) : null
+      if (!account) return outcomeOf(existing)
+      // E.g. a restored backup. It is not reopened, and not reported as deleted.
+      throw new KitError(
+        'CONFLICT',
+        'ACCOUNT_RESTORED',
+        'This account was deleted before and exists again. Delete it in your app.',
+      )
+    }
     if (!account) {
       if (!existing) throw new KitError('NOT_FOUND', 'USER_NOT_FOUND', 'No such account')
-      if (existing.status === 'completed') return outcomeOf(existing)
     } else {
       if (normalized(input.email) !== normalized(account.email)) {
         throw new KitError(
@@ -528,9 +651,14 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
     }
 
     const row = await claim(ctx, userId, actor.id)
+    // Finished by a concurrent attempt since the checks above.
+    if (row.status === 'completed') return outcomeOf(row)
     try {
       await runStages(ctx, row, actor.id)
+      const { review, pending } = recordsOf(row)
       await advance(ctx, row, {
+        // What was never confirmed removed is reported, not counted as covered.
+        records: JSON.stringify({ review: union(review, pending), pending: [] }),
         status: 'completed',
         stage: null,
         leaseUntil: null,
@@ -580,7 +708,17 @@ export function createPrivacyService<Ctx>(options: PrivacyServiceOptions<Ctx>) {
       const missing = missingProviders()
       const account = directory.findUsersByIds ? await accountOf(ctx, userId) : null
       const operation = await operationOf(ctx, userId)
+      let review = operation ? recordsOf(operation).review : []
+      if (account && operation?.status !== 'completed') {
+        const subject = subjectOf(userId, account)
+        review = union(review, named('people', (await invitationsOf(ctx, subject)).review))
+        for (const [id, provider] of siblings ?? []) {
+          const found = await provider.findUserRecords?.(ctx, subject)
+          if (found) review = union(review, named(id, found.review))
+        }
+      }
       deletion = {
+        review,
         modules: ['account', 'people', ...(siblings?.keys() ?? [])],
         retained: DELETION_RETAINED,
         blocker: isSelf(actor, userId, account)

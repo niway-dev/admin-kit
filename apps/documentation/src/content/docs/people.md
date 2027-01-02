@@ -391,7 +391,7 @@ people({
   directory: betterAuthUserDirectory({ allowDelete: true, exportFields: ['locale'] }),
   accountExport: true,
   accountDeletion: {
-    confirm: recentSignIn(), // the admin signed in at most 10 minutes ago
+    confirm: recentSignIn(), // this admin signed in at most 10 minutes ago
     protect: (ctx, user) => user.email === 'owner@example.com',
   },
 })
@@ -402,7 +402,8 @@ people({
 | export an account | `people.read`, `people.export` and `<add-on>.read` of each one |
 | delete an account | `people.read` and `people.delete`                              |
 
-Run your Better Auth migration before turning on `accountDeletion`: it adds `peopleDeletion`.
+Run your Better Auth migration before turning either on: `accountDeletion` adds `peopleDeletion`,
+and with invitations both add `acceptedUserId` to `peopleInvitation`.
 
 ### What an export holds
 
@@ -410,18 +411,32 @@ Profile, sign-in methods and sessions, tags, the invitation the account signed u
 account's rows in the waitlist, early access, feature flags, feedback and banners. The columns of
 `user` you name in `exportFields` come too; never name a secret.
 
-It leaves out internal notes, block reasons, other people's data, passwords and tokens, invite code
-use records, and everything your app keeps outside the kit. The archive says `complete: false` when a
-part could not be read, the caller may not read it, or a part has more than 1000 rows (100
-sessions). The download link works for 5 minutes, only for the admin who asked
+It leaves out internal notes, early access request notes, server-only fields, block reasons, other
+people's data, passwords and tokens, invite code use records, and everything your app keeps outside
+the kit. The archive says `complete: false` when a part could not be read, the caller may not read
+it, a part has more than 1000 rows (100 sessions or sign-in methods), or records need review. The
+download link works for 5 minutes, only for the admin who asked
 (`accountExport: { downloadSeconds }`), and nothing is stored.
+
+### Records to review by hand
+
+An email address can change hands, so a record that only matches it is not treated as the person's.
+A waitlist entry is theirs only when it is linked to the account, carries its address, that address
+is verified and the entry is not older than the account. An invitation is theirs only when their
+sign-up accepted it.
+
+Anything else that points at the account or its address is neither exported nor deleted. The panel
+names each one (kind and id) before a deletion, with an export and after a deletion. Someone who
+joined the waitlist before signing up is always in this list: check it and remove the entry yourself.
 
 ### What a deletion does
 
 The admin reviews what is removed and kept, then types the account's email. The kit blocks the
 account, ends its sessions, removes its tags, notes, invitation, waitlist entry, early access
 requests, feature grants, feedback and votes, and banner dismissals, and only then deletes the
-account through Better Auth. Your `databaseHooks.user.delete` hooks run.
+account through Better Auth and checks that the account, its sign-in methods and its sessions are
+gone. Your `databaseHooks.user.delete` hooks run. A hook that refuses leaves the deletion
+incomplete.
 
 **Your own tables are yours**: make them cascade from `user`, or clean them in that hook. The kit
 keeps the account's id on staff work it did, invite code use records, other invitations to the same
@@ -430,14 +445,19 @@ address and a record of the deletion (ids, step, dates).
 You cannot delete yourself or staff (an admin, or a role your `permissions` map grants anything).
 With `access` or `identity`, `protect` is required, because the kit cannot tell who else is staff.
 
-If a step fails, the panel shows **Deletion incomplete** with the step, the account stays blocked,
-and **Retry deletion** runs it again. A deletion cannot be undone, and this is not a claim of
-compliance with any law.
+If a step fails, the panel shows **Deletion incomplete** with the step, and **Retry deletion** runs
+it again. The account stays blocked once the block step has passed; if blocking itself failed, it
+may still have access. A finished deletion is never run again: if the account comes back, for
+example from a backup, the kit refuses and you delete it in your app. A deletion cannot be undone,
+and this is not a claim of compliance with any law.
+
+With `session.cookieCache`, a signed cookie stays valid until its `maxAge`.
 
 With your own `UserDirectoryPort`, implement `findUsersByIds`, `setUserStatus`,
 `revokeAllUserSessions` and `deleteUser`; `exportUserData` adds your own fields to the archive.
-`deleteUser` can be called again with the same `operationId`. The Convex component package does not
-support account deletion.
+`deleteUser` must resolve only once the account, its sign-in methods, sessions and cached copies are
+gone, and throw otherwise. It can be called again with the same `operationId`, also when the account
+is already gone. The Convex component package does not support account deletion.
 
 To roll back, finish incomplete deletions, remove the options and drop `peopleDeletion`.
 

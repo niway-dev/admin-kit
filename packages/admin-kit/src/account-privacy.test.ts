@@ -30,8 +30,14 @@ const everyAddOn = () => [
   banners(),
 ]
 
-async function setup(options: PeopleOptions = privacy()) {
-  const harness = await createHarness(people(options), { extraPlugins: everyAddOn() })
+type AuthOptions = Omit<Parameters<typeof createHarness>[1] & {}, 'extraPlugins'>
+
+async function setup(
+  options: PeopleOptions = privacy(),
+  authOptions: AuthOptions = {},
+  addOns = everyAddOn(),
+) {
+  const harness = await createHarness(people(options), { ...authOptions, extraPlugins: addOns })
   const { auth, ORIGIN, PASSWORD } = harness
   const context = await auth.$context
   const adapter = context.adapter
@@ -39,6 +45,8 @@ async function setup(options: PeopleOptions = privacy()) {
   const admin = await harness.sessionFor('admin@example.com', 'admin')
   const targetSession = await harness.sessionFor('target@example.com')
   await harness.sessionFor('other@example.com')
+  // Proven owners: without it a waitlist entry is only ever left for review.
+  harness.sqlite.exec("UPDATE user SET emailVerified = 1 WHERE email != 'admin@example.com'")
 
   const idOf = async (email: string) => {
     const row = await adapter.findOne<{ id: string }>({
@@ -238,7 +246,7 @@ describe('account export', () => {
     const text = JSON.stringify(download.body)
     expect(download.body.format).toBe('admin-kit.account-export')
     expect(download.body.version).toBe(1)
-    for (const expected of ['target@example.com', 'tag-target', 'request target', 'idea target']) {
+    for (const expected of ['target@example.com', 'tag-target', 'source-target', 'idea target']) {
       expect(text).toContain(expected)
     }
     // Internal notes, other people, staff ids, password hashes and session tokens.
@@ -250,6 +258,7 @@ describe('account export', () => {
     ]
     for (const absent of [
       'internal target',
+      'request target',
       'other@example.com',
       'idea other',
       'body other',
@@ -364,15 +373,38 @@ describe('account deletion', () => {
 
   it('keeps an invitation an earlier owner of the address accepted', async () => {
     const t = await setup()
-    const long = new Date(Date.now() - 86_400_000)
-    await t.create('peopleInvitation', {
+    // Accepted moments ago, but by no account on record: closeness in time proves nothing.
+    const now = new Date()
+    const invitation = await t.create('peopleInvitation', {
       email: 'target@example.com',
       status: 'accepted',
-      createdAt: long,
-      acceptedAt: long,
+      createdAt: now,
+      acceptedAt: now,
     })
-    await t.remove()
+    const left = [{ module: 'people', id: invitation.id }]
+    const plan = await t.call(`/people/account?userId=${t.ids.target}`)
+    expect(plan.body.deletion.review).toEqual(left)
+    const prepared = await t.call('/people/export', t.admin, { userId: t.ids.target })
+    expect(prepared.body).toMatchObject({ complete: false, review: left })
+    expect((await t.remove()).body).toMatchObject({ status: 'completed', review: left })
     expect(await t.count('peopleInvitation', 'email', 'target@example.com')).toBe(1)
+  })
+
+  it('finds the invitation the account accepted after its address changed', async () => {
+    const t = await setup()
+    await t.call('/people/invitations/create', t.admin, { emails: ['new@example.com'] })
+    await t.sessionFor('new@example.com')
+    const userId = await t.idOf('new@example.com')
+    await t.adapter.update({
+      model: 'user',
+      where: [{ field: 'id', value: userId }],
+      update: { email: 'moved@example.com' },
+    })
+    expect((await t.remove(userId, 'moved@example.com')).body).toMatchObject({
+      status: 'completed',
+      review: [],
+    })
+    expect(await t.count('peopleInvitation', 'email', 'new@example.com')).toBe(0)
   })
 
   it('refuses the wrong caller, target or identity before anything changes', async () => {
@@ -517,15 +549,18 @@ describe('account deletion', () => {
   it('finishes by id alone when the host account is already gone', async () => {
     const options = privacy()
     const real = options.directory!.deleteUser!
-    options.directory!.deleteUser = vi.fn(async (ctx, input) => {
+    const deleteUser = vi.fn(real).mockImplementationOnce(async (ctx, input) => {
       await real(ctx, input)
       throw new Error('the answer was lost')
     })
+    options.directory!.deleteUser = deleteUser
     const t = await setup(options)
     expect((await t.remove()).body).toMatchObject({ status: 'incomplete', stage: 'account' })
     expect(await t.count('user', 'id', t.ids.target)).toBe(0)
     const done = await t.remove(t.ids.target, '')
     expect(done.body).toMatchObject({ status: 'completed' })
+    // Asked again with the account gone, so the host can remove what it left behind.
+    expect(deleteUser).toHaveBeenCalledTimes(2)
   })
 
   it('stops when a store keeps rows it was asked to delete', async () => {
@@ -551,6 +586,205 @@ describe('account deletion', () => {
       expect(['completed', 'DELETION_IN_PROGRESS']).toContain(status)
     }
     expect(deleteUser).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('records not proven to be the account’s', () => {
+  const day = 86_400_000
+  const cases: [string, Record<string, unknown>, boolean?][] = [
+    ['the address was never verified', {}, false],
+    ['the entry is older than the account', { createdAt: new Date(Date.now() - day) }],
+    ['the entry carries another address', { email: 'before@example.com' }],
+    ['the entry shares the address and no account', { userId: null }],
+  ]
+
+  it.each(cases)(
+    'neither exports nor deletes a waitlist entry when %s',
+    async (_name, patch, verified = true) => {
+      const t = await setup()
+      const { entry } = await t.seed(t.ids.target, 'target@example.com', 'target')
+      if (Object.keys(patch).length > 0) {
+        await t.adapter.update({
+          model: 'waitlistEntry',
+          where: [{ field: 'id', value: entry }],
+          update: patch,
+        })
+      }
+      if (!verified) {
+        t.sqlite.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(t.ids.target)
+      }
+      const left = [{ module: 'waitlist', id: entry }]
+
+      const plan = await t.call(`/people/account?userId=${t.ids.target}`)
+      expect(plan.body.deletion.review).toEqual(left)
+      const prepared = await t.call('/people/export', t.admin, { userId: t.ids.target })
+      expect(prepared.body).toMatchObject({ complete: false, review: left })
+      expect(prepared.body.modules).toContainEqual({ id: 'waitlist', status: 'needs-review' })
+      const download = await t.call('/people/export/download', t.admin, {
+        token: prepared.body.token,
+      })
+      expect(download.body.review).toEqual(left)
+      expect(JSON.stringify(download.body)).not.toContain('source-target')
+
+      expect((await t.remove()).body).toMatchObject({ status: 'completed', review: left })
+      expect(await t.count('waitlistEntry', 'id', entry)).toBe(1)
+      // Still named once the account, and with it the address, is gone.
+      expect((await t.remove()).body.review).toEqual(left)
+    },
+  )
+})
+
+describe('a deletion that finished', () => {
+  it('is never reopened, and does not report a restored account as deleted', async () => {
+    const t = await setup()
+    const row = t.sqlite.prepare('SELECT * FROM user WHERE id = ?').get(t.ids.target) as any
+    expect((await t.remove()).body.status).toBe('completed')
+    const columns = Object.keys(row)
+    t.sqlite
+      .prepare(`INSERT INTO user (${columns.join()}) VALUES (${columns.map(() => '?').join()})`)
+      .run(...columns.map((column) => row[column]))
+
+    expect(await t.remove()).toMatchObject({ status: 409, body: { code: 'ACCOUNT_RESTORED' } })
+    expect(await t.count('user', 'id', t.ids.target)).toBe(1)
+    expect(t.sqlite.prepare('SELECT status FROM peopleDeletion').get()).toEqual({
+      status: 'completed',
+    })
+  })
+
+  it('keeps its outcome when another attempt finishes it mid-request', async () => {
+    const options = privacy()
+    const deleteUser = vi.spyOn(options.directory!, 'deleteUser' as never)
+    let meanwhile: (() => Promise<unknown>) | null = null
+    const fresh = recentSignIn()
+    options.accountDeletion!.confirm = async (ctx: any, input) => {
+      const run = meanwhile
+      meanwhile = null
+      await run?.()
+      return fresh(ctx, input)
+    }
+    const t = await setup(options)
+    let first: any
+    meanwhile = async () => {
+      first = (await t.remove()).body
+    }
+    const late = (await t.remove()).body
+    expect(late).toEqual(first)
+    expect(late.status).toBe('completed')
+    expect(deleteUser).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a deletion the host does not carry out', () => {
+  it('stays incomplete while a delete hook keeps the sign-in methods', async () => {
+    let refuse = true
+    const t = await setup(privacy(), {
+      databaseHooks: { account: { delete: { before: async () => !refuse } } },
+    })
+    // Without cascades, what the hook keeps stays visible.
+    t.sqlite.exec('PRAGMA foreign_keys = OFF')
+    expect((await t.remove()).body).toMatchObject({ status: 'incomplete', stage: 'account' })
+    expect(await t.count('account', 'userId', t.ids.target)).toBe(1)
+    refuse = false
+    expect((await t.remove()).body).toMatchObject({ status: 'completed' })
+    expect(await t.count('account', 'userId', t.ids.target)).toBe(0)
+  })
+
+  it('stays incomplete while a cached session outlives its delete', async () => {
+    const values = new Map<string, string>()
+    let broken = false
+    const t = await setup(privacy(), {
+      secondaryStorage: {
+        get: async (key) => values.get(key) ?? null,
+        set: async (key, value) => void values.set(key, value),
+        // Says nothing and does nothing.
+        delete: async (key) => void (broken || values.delete(key)),
+      },
+    })
+    expect((await t.call('/get-session', t.targetSession)).body).not.toBeNull()
+    broken = true
+    // Blocking ends the sessions too, so it stops there.
+    expect((await t.remove()).body).toMatchObject({ status: 'incomplete', stage: 'suspend' })
+    expect((await t.call('/get-session', t.targetSession)).body).toBeNull()
+    broken = false
+    expect((await t.remove()).body).toMatchObject({ status: 'completed' })
+  })
+
+  it('makes a timed block permanent before anything is removed', async () => {
+    const options = privacy()
+    options.directory!.deleteUser = vi.fn().mockRejectedValue(new Error('the host is down'))
+    const t = await setup(options)
+    t.sqlite
+      .prepare('UPDATE user SET banned = 1, banExpires = ? WHERE id = ?')
+      .run(new Date(Date.now() + 3_600_000).toISOString(), t.ids.target)
+    expect((await t.remove()).body).toMatchObject({ status: 'incomplete', stage: 'account' })
+    expect(
+      t.sqlite.prepare('SELECT banned, banExpires FROM user WHERE id = ?').get(t.ids.target),
+    ).toEqual({ banned: 1, banExpires: null })
+  })
+
+  it('refuses a confirmation from another admin’s session', async () => {
+    const fresh = recentSignIn()
+    const t = await setup({
+      ...privacy(),
+      accountDeletion: {
+        confirm: (ctx: any, input) => fresh(ctx, { ...input, actorId: 'another-admin' }),
+      },
+    })
+    expect(await t.remove()).toMatchObject({
+      status: 403,
+      body: { code: 'CONFIRMATION_REQUIRED' },
+    })
+  })
+})
+
+describe('what an export leaves out', () => {
+  it('never carries an admin’s note or a server-only field of a request', async () => {
+    const t = await setup(privacy(), {}, [
+      earlyAccess({
+        features: ['beta'],
+        additionalFields: {
+          company: { type: 'string', required: false },
+          verdict: { type: 'string', required: false, input: false },
+        },
+      }),
+    ])
+    const granted = await t.call('/early-access/grant', t.admin, {
+      userId: t.ids.target,
+      feature: 'beta',
+      note: 'staff suspect a duplicate',
+    })
+    expect(granted.status).toBe(200)
+    await t.adapter.updateMany({
+      model: 'earlyAccess',
+      where: [{ field: 'userId', value: t.ids.target }],
+      update: { company: 'Acme', verdict: 'risky' },
+    })
+    const prepared = await t.call('/people/export', t.admin, { userId: t.ids.target })
+    const download = await t.call('/people/export/download', t.admin, {
+      token: prepared.body.token,
+    })
+    const text = JSON.stringify(download.body)
+    expect(text).toContain('Acme')
+    expect(text).not.toContain('staff suspect a duplicate')
+    expect(text).not.toContain('risky')
+    expect(download.body.excluded).toContain('request-notes')
+  })
+
+  it('says so when there are more sign-in methods than it lists', async () => {
+    const t = await setup()
+    const now = new Date()
+    for (let i = 0; i < 100; i++) {
+      await t.create('account', {
+        userId: t.ids.target,
+        providerId: `provider-${i}`,
+        accountId: `id-${i}`,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    const prepared = await t.call('/people/export', t.admin, { userId: t.ids.target })
+    expect(prepared.body.complete).toBe(false)
+    expect(prepared.body.modules).toContainEqual({ id: 'account', status: 'truncated' })
   })
 })
 
