@@ -1046,13 +1046,15 @@ describe('invite codes', () => {
     overrides: Partial<Record<keyof PeopleApi, unknown>> = {},
     extra: Partial<PeopleConfig> = {},
   ) {
-    return fakeApi({
-      config: vi.fn(() => ok({ ...config, inviteCodesEnabled: true, maxCodeUses: 500, ...extra })),
+    const mocks = {
       inviteCodes: vi.fn(() => ok({ inviteCodes: [code, revoked], total: 2 })),
       createInviteCode: vi.fn(() => ok({ inviteCode: code, code: 'secret-code', link })),
       revokeInviteCode: vi.fn(() => ok({ revoked: true })),
-      ...overrides,
+    }
+    const api = fakeApi({
+      config: vi.fn(() => ok({ ...config, inviteCodesEnabled: true, maxCodeUses: 500, ...extra })),
     })
+    return Object.assign(api, mocks, overrides) as typeof api & typeof mocks
   }
 
   const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
@@ -1063,7 +1065,8 @@ describe('invite codes', () => {
   })
 
   it('creates a code, shows its link once and forgets it', async () => {
-    const api = await renderPanel(codesApi())
+    const api = codesApi()
+    await renderPanel(api)
     await press('Create invite code')
     const uses = await screen.findByRole('spinbutton', { name: 'Maximum uses' })
     await userEvent.type(screen.getByRole('textbox', { name: 'Label' }), ' Beta ')
@@ -1097,7 +1100,8 @@ describe('invite codes', () => {
   })
 
   it('shows used, available and revoked codes, and revokes after confirming', async () => {
-    const api = await renderPanel(codesApi())
+    const api = codesApi()
+    await renderPanel(api)
     await press('View codes')
     expect(await screen.findByText('2 of 5 used · 2 left')).toBeDefined()
     expect(screen.getByText('Sign-ups in progress: 1')).toBeDefined()
