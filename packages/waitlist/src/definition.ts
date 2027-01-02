@@ -195,6 +195,8 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
       auth: 'public',
       input: schemas.status,
       rateLimit: limits?.status ?? null,
+      // The caller's own entry, and with referrals their share code.
+      noStore: true,
       handler: async ({ ctx, input }) => {
         if (input.token) return service.status(ctx, { token: input.token })
         const user = await host.getUser(ctx)

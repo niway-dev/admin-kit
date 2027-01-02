@@ -13,6 +13,7 @@ import {
   betterAuthRouteRunner,
   betterAuthRuntime,
   betterAuthAllows,
+  betterAuthNoStoreHooks,
   type BetterAuthCtx,
   betterAuthHost,
   fromAuthContext,
@@ -120,6 +121,7 @@ export const waitlist = <const F extends AdditionalFields = {}>(
       options.schema as Parameters<typeof mergeSchema>[1],
     ),
     rateLimit: rateLimitRules,
+    hooks: betterAuthNoStoreHooks(definition.routes),
 
     // Sign-up is the trigger: an entry with the new user's email links to the
     // user, and an approved one completes. With `requireVerifiedEmail` (the

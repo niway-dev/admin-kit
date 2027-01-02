@@ -46,6 +46,7 @@ referral rank; the panel adds a ranking view beside the queue. Off by default. E
 
 ## Contracts
 
+- `/waitlist/status` is `private, no-store`, refusals included, with referrals on or off.
 - `join` answers `{ ok: true }` for every referral value: unknown, malformed, self, repeated or bot.
 - Attribution belongs to the join that creates the entry. A later join cannot add or replace it.
 - No credit when the referred and referring entries share an email or a linked account.

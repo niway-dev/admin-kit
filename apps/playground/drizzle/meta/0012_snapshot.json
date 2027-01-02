@@ -105,12 +105,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -210,24 +206,17 @@
       "indexes": {
         "banner_state_idx": {
           "name": "banner_state_idx",
-          "columns": [
-            "state"
-          ],
+          "columns": ["state"],
           "isUnique": false
         },
         "banner_createdAt_idx": {
           "name": "banner_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "banner_state_liveUntil_idx": {
           "name": "banner_state_liveUntil_idx",
-          "columns": [
-            "state",
-            "live_until"
-          ],
+          "columns": ["state", "live_until"],
           "isUnique": false
         }
       },
@@ -278,23 +267,17 @@
       "indexes": {
         "bannerDismissal_dismissal_key_unique": {
           "name": "bannerDismissal_dismissal_key_unique",
-          "columns": [
-            "dismissal_key"
-          ],
+          "columns": ["dismissal_key"],
           "isUnique": true
         },
         "bannerDismissal_bannerId_idx": {
           "name": "bannerDismissal_bannerId_idx",
-          "columns": [
-            "banner_id"
-          ],
+          "columns": ["banner_id"],
           "isUnique": false
         },
         "bannerDismissal_userId_idx": {
           "name": "bannerDismissal_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -303,12 +286,8 @@
           "name": "bannerDismissal_banner_id_banner_id_fk",
           "tableFrom": "bannerDismissal",
           "tableTo": "banner",
-          "columnsFrom": [
-            "banner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["banner_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -316,12 +295,8 @@
           "name": "bannerDismissal_user_id_user_id_fk",
           "tableFrom": "bannerDismissal",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -430,52 +405,37 @@
       "indexes": {
         "early_access_request_key_unique": {
           "name": "early_access_request_key_unique",
-          "columns": [
-            "request_key"
-          ],
+          "columns": ["request_key"],
           "isUnique": true
         },
         "earlyAccess_status_createdAt_idx": {
           "name": "earlyAccess_status_createdAt_idx",
-          "columns": [
-            "status",
-            "created_at"
-          ],
+          "columns": ["status", "created_at"],
           "isUnique": false
         },
         "earlyAccess_userId_idx": {
           "name": "earlyAccess_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "earlyAccess_feature_idx": {
           "name": "earlyAccess_feature_idx",
-          "columns": [
-            "feature"
-          ],
+          "columns": ["feature"],
           "isUnique": false
         },
         "earlyAccess_createdAt_idx": {
           "name": "earlyAccess_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "earlyAccess_decidedAt_idx": {
           "name": "earlyAccess_decidedAt_idx",
-          "columns": [
-            "decided_at"
-          ],
+          "columns": ["decided_at"],
           "isUnique": false
         },
         "earlyAccess_lastHookStatus_idx": {
           "name": "earlyAccess_lastHookStatus_idx",
-          "columns": [
-            "last_hook_status"
-          ],
+          "columns": ["last_hook_status"],
           "isUnique": false
         }
       },
@@ -484,12 +444,8 @@
           "name": "early_access_user_id_user_id_fk",
           "tableFrom": "early_access",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -547,10 +503,7 @@
       "indexes": {
         "featureGrant_userId_key_uidx": {
           "name": "featureGrant_userId_key_uidx",
-          "columns": [
-            "user_id",
-            "key"
-          ],
+          "columns": ["user_id", "key"],
           "isUnique": true
         }
       },
@@ -559,12 +512,8 @@
           "name": "featureGrant_user_id_user_id_fk",
           "tableFrom": "featureGrant",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -624,9 +573,7 @@
       "indexes": {
         "featureState_key_unique": {
           "name": "featureState_key_unique",
-          "columns": [
-            "key"
-          ],
+          "columns": ["key"],
           "isUnique": true
         }
       },
@@ -728,44 +675,32 @@
       "indexes": {
         "feedbackItem_userId_idx": {
           "name": "feedbackItem_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "feedbackItem_category_idx": {
           "name": "feedbackItem_category_idx",
-          "columns": [
-            "category"
-          ],
+          "columns": ["category"],
           "isUnique": false
         },
         "feedbackItem_status_idx": {
           "name": "feedbackItem_status_idx",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         },
         "feedbackItem_published_idx": {
           "name": "feedbackItem_published_idx",
-          "columns": [
-            "published"
-          ],
+          "columns": ["published"],
           "isUnique": false
         },
         "feedbackItem_createdAt_idx": {
           "name": "feedbackItem_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "feedbackItem_publishedAt_idx": {
           "name": "feedbackItem_publishedAt_idx",
-          "columns": [
-            "published_at"
-          ],
+          "columns": ["published_at"],
           "isUnique": false
         }
       },
@@ -774,12 +709,8 @@
           "name": "feedbackItem_user_id_user_id_fk",
           "tableFrom": "feedbackItem",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -830,30 +761,22 @@
       "indexes": {
         "feedbackVote_vote_key_unique": {
           "name": "feedbackVote_vote_key_unique",
-          "columns": [
-            "vote_key"
-          ],
+          "columns": ["vote_key"],
           "isUnique": true
         },
         "feedbackVote_itemId_idx": {
           "name": "feedbackVote_itemId_idx",
-          "columns": [
-            "item_id"
-          ],
+          "columns": ["item_id"],
           "isUnique": false
         },
         "feedbackVote_userId_idx": {
           "name": "feedbackVote_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "feedbackVote_createdAt_idx": {
           "name": "feedbackVote_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -862,12 +785,8 @@
           "name": "feedbackVote_item_id_feedbackItem_id_fk",
           "tableFrom": "feedbackVote",
           "tableTo": "feedbackItem",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["item_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -875,12 +794,8 @@
           "name": "feedbackVote_user_id_user_id_fk",
           "tableFrom": "feedbackVote",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -953,24 +868,17 @@
       "indexes": {
         "peopleInvitation_email_unique": {
           "name": "peopleInvitation_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         },
         "peopleInvitation_status_createdAt_idx": {
           "name": "peopleInvitation_status_createdAt_idx",
-          "columns": [
-            "status",
-            "created_at"
-          ],
+          "columns": ["status", "created_at"],
           "isUnique": false
         },
         "peopleInvitation_createdAt_idx": {
           "name": "peopleInvitation_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -1064,16 +972,12 @@
       "indexes": {
         "peopleInviteCode_code_hash_unique": {
           "name": "peopleInviteCode_code_hash_unique",
-          "columns": [
-            "code_hash"
-          ],
+          "columns": ["code_hash"],
           "isUnique": true
         },
         "peopleInviteCode_createdAt_idx": {
           "name": "peopleInviteCode_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -1139,10 +1043,7 @@
       "indexes": {
         "peopleNote_userId_createdAt_idx": {
           "name": "peopleNote_userId_createdAt_idx",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
+          "columns": ["user_id", "created_at"],
           "isUnique": false
         }
       },
@@ -1151,12 +1052,8 @@
           "name": "peopleNote_user_id_user_id_fk",
           "tableFrom": "peopleNote",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1221,9 +1118,7 @@
       "indexes": {
         "peopleSegment_name_key_unique": {
           "name": "peopleSegment_name_key_unique",
-          "columns": [
-            "name_key"
-          ],
+          "columns": ["name_key"],
           "isUnique": true
         }
       },
@@ -1267,9 +1162,7 @@
       "indexes": {
         "peopleTag_name_key_unique": {
           "name": "peopleTag_name_key_unique",
-          "columns": [
-            "name_key"
-          ],
+          "columns": ["name_key"],
           "isUnique": true
         }
       },
@@ -1320,23 +1213,17 @@
       "indexes": {
         "peopleUserTag_membership_key_unique": {
           "name": "peopleUserTag_membership_key_unique",
-          "columns": [
-            "membership_key"
-          ],
+          "columns": ["membership_key"],
           "isUnique": true
         },
         "peopleUserTag_tagId_idx": {
           "name": "peopleUserTag_tagId_idx",
-          "columns": [
-            "tag_id"
-          ],
+          "columns": ["tag_id"],
           "isUnique": false
         },
         "peopleUserTag_userId_idx": {
           "name": "peopleUserTag_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -1345,12 +1232,8 @@
           "name": "peopleUserTag_tag_id_peopleTag_id_fk",
           "tableFrom": "peopleUserTag",
           "tableTo": "peopleTag",
-          "columnsFrom": [
-            "tag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tag_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1358,12 +1241,8 @@
           "name": "peopleUserTag_user_id_user_id_fk",
           "tableFrom": "peopleUserTag",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1442,9 +1321,7 @@
       "indexes": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         }
       },
@@ -1453,12 +1330,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1553,9 +1426,7 @@
       "indexes": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         }
       },
@@ -1759,89 +1630,62 @@
       "indexes": {
         "waitlist_entry_email_unique": {
           "name": "waitlist_entry_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         },
         "waitlist_entry_referral_code_unique": {
           "name": "waitlist_entry_referral_code_unique",
-          "columns": [
-            "referral_code"
-          ],
+          "columns": ["referral_code"],
           "isUnique": true
         },
         "waitlistEntry_status_position_idx": {
           "name": "waitlistEntry_status_position_idx",
-          "columns": [
-            "status",
-            "position"
-          ],
+          "columns": ["status", "position"],
           "isUnique": false
         },
         "waitlistEntry_source_idx": {
           "name": "waitlistEntry_source_idx",
-          "columns": [
-            "source"
-          ],
+          "columns": ["source"],
           "isUnique": false
         },
         "waitlistEntry_locale_idx": {
           "name": "waitlistEntry_locale_idx",
-          "columns": [
-            "locale"
-          ],
+          "columns": ["locale"],
           "isUnique": false
         },
         "waitlistEntry_position_idx": {
           "name": "waitlistEntry_position_idx",
-          "columns": [
-            "position"
-          ],
+          "columns": ["position"],
           "isUnique": false
         },
         "waitlistEntry_userId_idx": {
           "name": "waitlistEntry_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "waitlistEntry_createdAt_idx": {
           "name": "waitlistEntry_createdAt_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "waitlistEntry_decidedAt_idx": {
           "name": "waitlistEntry_decidedAt_idx",
-          "columns": [
-            "decided_at"
-          ],
+          "columns": ["decided_at"],
           "isUnique": false
         },
         "waitlistEntry_lastHookStatus_idx": {
           "name": "waitlistEntry_lastHookStatus_idx",
-          "columns": [
-            "last_hook_status"
-          ],
+          "columns": ["last_hook_status"],
           "isUnique": false
         },
         "waitlistEntry_referrerId_idx": {
           "name": "waitlistEntry_referrerId_idx",
-          "columns": [
-            "referrer_id"
-          ],
+          "columns": ["referrer_id"],
           "isUnique": false
         },
         "waitlistEntry_status_referralCount_position_idx": {
           "name": "waitlistEntry_status_referralCount_position_idx",
-          "columns": [
-            "status",
-            "referral_count",
-            "position"
-          ],
+          "columns": ["status", "referral_count", "position"],
           "isUnique": false
         }
       },
@@ -1850,12 +1694,8 @@
           "name": "waitlist_entry_user_id_user_id_fk",
           "tableFrom": "waitlist_entry",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }

@@ -87,6 +87,24 @@ describe('join and status', () => {
     expect(await known.text()).toEqual(await unknown.text())
   })
 
+  it('does not let a status answer be cached, refusals included', async () => {
+    const tokens: string[] = []
+    const h = await withAdmin(
+      waitlist({
+        referrals: true,
+        hooks: { onJoin: ({ statusToken }) => void tokens.push(statusToken) },
+      }),
+    )
+    await h.auth.api.waitlistJoin({ body: { email: 'ada@example.com' } })
+
+    for (const query of [`token=${tokens[0]}`, '', `token=${'x'.repeat(5000)}`]) {
+      const response = await h.auth.handler(
+        new Request(`${h.ORIGIN}/api/auth/waitlist/status?${query}`),
+      )
+      expect(response.headers.get('cache-control'), query.slice(0, 20)).toBe('private, no-store')
+    }
+  })
+
   it('reports status and position to the holder of the token sent on join', async () => {
     const tokens: Record<string, string> = {}
     const h = await withAdmin(
