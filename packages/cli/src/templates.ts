@@ -165,14 +165,20 @@ const people = convexIdentity<Ctx>({
 })
 
 // The operator CLI signs in with ADMIN_KIT_TOKEN (32 characters or more).
-const token = process.env.ADMIN_KIT_TOKEN
+// Read per request so \`convex codegen\`, initial deploy and \`vi.stubEnv\` in tests work.
+const operator = convexIdentity<Ctx>({
+  id: 'token',
+  getUser: async (ctx) => {
+    const token = process.env.ADMIN_KIT_TOKEN?.trim()
+    if (!token) return null
+    return tokenIdentity<Ctx>({
+      tokens: [{ name: 'operator', token }],
+      request: (c) => c.request,
+    }).getUser(ctx)
+  },
+})
 
-export const identity = composeIdentity<Ctx>([
-  ...(token
-    ? [tokenIdentity<Ctx>({ tokens: [{ name: 'operator', token }], request: (ctx) => ctx.request })]
-    : []),
-  people,
-])
+export const identity = composeIdentity<Ctx>([operator, people])
 `
 
 /** `http.ts` with every installed add-on. Printed, never written. */
@@ -195,7 +201,8 @@ import { identity } from './identity'
 const host = convexHost({
   store: createConvexComponentStore(components.adminKit),
   identity,
-  secret: process.env.ADMIN_KIT_SECRET!, // 32 characters or more
+  // Read per request: Convex evaluates http.ts at deploy/codegen time without env vars.
+  secret: () => process.env.ADMIN_KIT_SECRET!, // 32 characters or more
 })
 
 const http = httpRouter()

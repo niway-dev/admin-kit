@@ -552,6 +552,8 @@ describe('a Convex app', () => {
     expect(text(io)).toContain('+++ b/convex/convex.config.ts')
     expect(text(io)).toContain('+app.use(adminKit)')
     expect(text(io)).toContain('store: createConvexComponentStore(components.adminKit)')
+    expect(text(io)).toContain('secret: () => process.env.ADMIN_KIT_SECRET!')
+    expect(text(io)).toContain('const token = process.env.ADMIN_KIT_TOKEN?.trim()')
     expect(text(io)).toContain("from 'niway-admin-kit/features/definition'")
     expect(text(io)).toContain("createAdminKitClient({ basePath: '/api/admin-kit' })")
     // No SQL schema, no route files, no edit of the app's own Better Auth.

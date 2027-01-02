@@ -48,7 +48,8 @@ import { identity } from './identity' // your `convexIdentity(...)`
 const host = convexHost({
   store: createConvexComponentStore(components.adminKit),
   identity,
-  secret: process.env.ADMIN_KIT_SECRET!, // 32 characters or more
+  // Read per request: Convex evaluates http.ts at deploy/codegen time without env vars.
+  secret: () => process.env.ADMIN_KIT_SECRET!, // 32 characters or more
 })
 
 const http = httpRouter()
@@ -62,8 +63,11 @@ export default http
 
 `convexIdentity` is yours: it says how to read the signed-in user and their role,
 from `ctx.auth.getUserIdentity()` or from
-[`@convex-dev/better-auth`](https://github.com/get-convex/better-auth). The guide
-has [both](https://admin-kit.niway.dev/convex/#3-say-who-is-calling).
+[`@convex-dev/better-auth`](https://github.com/get-convex/better-auth) (either via
+`ADMIN_EMAILS` on the default component, which has no `user.role` column, or via
+Better Auth's `admin()` plugin in a local install). The guide has
+[both](https://admin-kit.niway.dev/convex/#3-say-who-is-calling), plus notes on
+lazy `process.env` reads and guarding `safeGetAuthUser` in `convex-test`.
 
 ## 3. Show the panel
 
