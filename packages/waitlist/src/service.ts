@@ -253,11 +253,16 @@ export function createWaitlistService<Ctx>({
 
   /**
    * Rows written before `referrals` was turned on may hold no count, which
-   * would sort and compare unlike zero. SQL migrations backfill the default,
-   * so this normally changes nothing.
+   * would sort unlike zero. SQL migrations backfill the default, so this
+   * normally changes nothing. It is an unindexed update of the whole table, so
+   * only the admin ranking runs it, once per service instance.
    */
-  const backfillCounts = (ctx: Ctx) =>
-    store(ctx).updateWhere([{ field: 'referralCount', value: null }], { referralCount: 0 })
+  let countsBackfilled = false
+  async function backfillCounts(ctx: Ctx) {
+    if (countsBackfilled) return
+    await store(ctx).updateWhere([{ field: 'referralCount', value: null }], { referralCount: 0 })
+    countsBackfilled = true
+  }
 
   /**
    * Recounts one entry's credits and stores the number. Credits are only ever
@@ -307,19 +312,29 @@ export function createWaitlistService<Ctx>({
     await reconcileCredits(ctx, referrer.id)
   }
 
+  const PENDING: Filter = { field: 'status', value: 'pending' }
+
+  /** Pending entries with more credits than this. */
+  const countAbove = (ctx: Ctx, credits: number) =>
+    store(ctx).count([PENDING, { field: 'referralCount', operator: 'gt', value: credits }])
+
+  /** Pending entries with this stored count who joined before `position`. */
+  const countEarlier = (ctx: Ctx, count: number | null, position: number) =>
+    store(ctx).count([
+      PENDING,
+      { field: 'referralCount', value: count },
+      { field: 'position', operator: 'lt', value: position },
+    ])
+
   /** Pending entries with more credits, and those with as many who joined earlier, plus one. */
   async function rankOf(ctx: Ctx, credits: number, position: number) {
-    const entries = store(ctx)
-    const pending: Filter = { field: 'status', value: 'pending' }
-    const [more, earlier] = await Promise.all([
-      entries.count([pending, { field: 'referralCount', operator: 'gt', value: credits }]),
-      entries.count([
-        pending,
-        { field: 'referralCount', value: credits },
-        { field: 'position', operator: 'lt', value: position },
-      ]),
+    const counts = await Promise.all([
+      countAbove(ctx, credits),
+      countEarlier(ctx, credits, position),
+      // A row from before referrals may hold no count yet: it counts as zero.
+      ...(credits === 0 ? [countEarlier(ctx, null, position)] : []),
     ])
-    return more + earlier + 1
+    return counts.reduce((sum, n) => sum + n, 1)
   }
 
   /** The code of an entry, giving one to a row that predates referrals. */
@@ -335,7 +350,6 @@ export function createWaitlistService<Ctx>({
   }
 
   async function referralStatus(ctx: Ctx, entry: AnyEntry): Promise<ReferralStatus> {
-    await backfillCounts(ctx)
     const code = await referralCodeOf(ctx, entry)
     const verifiedReferrals = await reconcileCredits(ctx, entry.id)
     const rank =
@@ -344,13 +358,31 @@ export function createWaitlistService<Ctx>({
   }
 
   /**
+   * `countEarlier` for consecutive rows of one unfiltered level, starting at
+   * `offset` in position order: a row's index, or the previous row's number
+   * when they tie. Only the first row can tie with one before the page.
+   */
+  async function earlierFromOffset(ctx: Ctx, level: number, rows: AnyEntry[], offset: number) {
+    const earlier: number[] = []
+    for (const [i, row] of rows.entries()) {
+      if (i > 0) {
+        earlier.push(row.position === rows[i - 1]!.position ? earlier[i - 1]! : offset + i)
+      } else {
+        earlier.push(offset === 0 ? 0 : await countEarlier(ctx, level, row.position))
+      }
+    }
+    return earlier
+  }
+
+  /**
    * One page of pending entries, most credits first, then by position. The
    * store sorts by one field, so the page is read one credit level at a time.
+   * `filters` narrow the rows shown, never the ranks.
    */
   async function ranking(ctx: Ctx, filters: Filter[], limit: number, offset: number) {
     await backfillCounts(ctx)
     const entries = store(ctx)
-    const where: Filter[] = [...filters, { field: 'status', value: 'pending' }]
+    const where: Filter[] = [...filters, PENDING]
     const total = await entries.count(where)
     const page: ListedEntry[] = []
     let skip = offset
@@ -374,12 +406,13 @@ export function createWaitlistService<Ctx>({
           offset: skip,
           limit: limit - page.length,
         })
-        for (const row of rows) {
-          page.push({
-            ...withoutReferralCode(row),
-            referralRank: await rankOf(ctx, level, row.position),
-          })
-        }
+        const more = await countAbove(ctx, level)
+        const earlier = filters.length
+          ? await Promise.all(rows.map((row) => countEarlier(ctx, level, row.position)))
+          : await earlierFromOffset(ctx, level, rows, skip)
+        rows.forEach((row, i) => {
+          page.push({ ...withoutReferralCode(row), referralRank: more + earlier[i]! + 1 })
+        })
         skip = 0
       } else {
         skip -= size
@@ -494,7 +527,13 @@ export function createWaitlistService<Ctx>({
     }
     const limit = Math.min(query.limit ?? DEFAULT_LIMIT, MAX_LIMIT)
     const offset = query.offset ?? 0
-    if (referrals && query.sortBy === 'rank') return ranking(ctx, where, limit, offset)
+    if (referrals && query.sortBy === 'rank') {
+      if (query.status && query.status !== 'pending') {
+        throw new KitError('BAD_REQUEST', 'RANK_IS_PENDING_ONLY', 'Only pending entries are ranked')
+      }
+      const narrowing = where.filter((filter) => filter.field !== 'status')
+      return ranking(ctx, narrowing, limit, offset)
+    }
     const entries = store(ctx)
     const [items, total] = await Promise.all([
       entries.findMany({
@@ -505,7 +544,8 @@ export function createWaitlistService<Ctx>({
       }),
       entries.count(where),
     ])
-    const rows: ListedEntry[] = referrals ? items.map(withoutReferralCode) : items
+    // Also with referrals off: the column, and its codes, may still be there.
+    const rows: ListedEntry[] = items.map(withoutReferralCode)
     return { entries: rows, total, limit, offset }
   }
 
@@ -565,7 +605,7 @@ export function createWaitlistService<Ctx>({
       const latest = rowChanged
         ? ((await entries.findOne([{ field: 'id', value: id }])) ?? entry)
         : entry
-      result.updated.push(referrals ? withoutReferralCode(latest) : latest)
+      result.updated.push(withoutReferralCode(latest))
     }
     return result
   }

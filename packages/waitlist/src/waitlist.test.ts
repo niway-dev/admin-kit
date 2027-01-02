@@ -1468,6 +1468,68 @@ describe('referrals', () => {
     expect(found.entries.map((entry) => entry.referralRank)).toEqual([6])
   })
 
+  it('keeps tied ranks at every page boundary, without counting once per row', async () => {
+    const h = await withReferrals()
+    for (let i = 1; i <= 7; i++) await h.join(`p${i}@example.com`)
+    h.sqlite.exec(`UPDATE waitlistEntry SET referralCount = 5 WHERE email = 'p6@example.com'`)
+    h.sqlite.exec(
+      `UPDATE waitlistEntry SET referralCount = 2 WHERE email IN ('p3@example.com', 'p7@example.com')`,
+    )
+    // p1, p2 and p4 tie: same credits, same position.
+    h.sqlite.exec(
+      `UPDATE waitlistEntry SET position = 1 WHERE email IN ('p2@example.com', 'p4@example.com')`,
+    )
+    const ranksOf = async (query: Record<string, unknown>) =>
+      (await h.list({ sortBy: 'rank', ...query })).entries.map((entry) => entry.referralRank)
+    const ranks = [1, 2, 3, 4, 4, 4, 7]
+    for (const size of [1, 2, 3, 4, 5, 10]) {
+      const paged: unknown[] = []
+      const searched: unknown[] = []
+      for (let offset = 0; offset < ranks.length; offset += size) {
+        paged.push(...(await ranksOf({ limit: size, offset })))
+        // A filter that matches everyone must not change any rank.
+        searched.push(...(await ranksOf({ limit: size, offset, search: '@' })))
+      }
+      expect(paged, `page size ${size}`).toEqual(ranks)
+      expect(searched, `page size ${size}, searched`).toEqual(ranks)
+    }
+
+    const count = vi.spyOn((await h.auth.$context).adapter, 'count')
+    await ranksOf({})
+    // The total, then one size and one "more credits" count for each of the three levels.
+    expect(count).toHaveBeenCalledTimes(7)
+  })
+
+  it('refuses to rank a status other than pending', async () => {
+    const h = await withReferrals()
+    await h.join('ada@example.com')
+    for (const status of ['approved', 'rejected', 'completed']) {
+      expect(await statusOf(h.list({ sortBy: 'rank', status })), status).toBe(400)
+    }
+    expect((await h.list({ sortBy: 'rank', status: 'pending' })).total).toBe(1)
+  })
+
+  it('ranks rows without a count as zero, and backfills them off the status path', async () => {
+    const h = await withReferrals()
+    for (const name of ['a', 'b', 'c', 'd']) await h.join(`${name}@example.com`)
+    h.sqlite.exec(
+      `UPDATE waitlistEntry SET referralCount = NULL WHERE email IN ('a@example.com', 'c@example.com')`,
+    )
+    h.sqlite.exec(`UPDATE waitlistEntry SET referralCount = 1 WHERE email = 'd@example.com'`)
+    const updates = vi.spyOn((await h.auth.$context).adapter, 'updateMany')
+    const tableWide = () =>
+      updates.mock.calls.filter(([call]) => !call.where.some((filter) => filter.field === 'id'))
+
+    expect((await h.referralOf('b@example.com')).rank).toBe(3)
+    expect((await h.referralOf('c@example.com')).rank).toBe(4)
+    expect(tableWide()).toEqual([])
+
+    const first = await h.list({ sortBy: 'rank' })
+    expect(first.entries.map((entry) => entry.email[0])).toEqual(['d', 'a', 'b', 'c'])
+    await h.list({ sortBy: 'rank' })
+    expect(tableWide()).toHaveLength(1)
+  })
+
   it('shows the code only to its owner', async () => {
     const h = await withReferrals()
     const joined = await h.join('ada@example.com')
@@ -1524,7 +1586,8 @@ describe('referrals', () => {
     )
     expect(both[0]!.referral).toEqual(both[1]!.referral)
     expect(both[0]).toMatchObject({ position: 2, referral: { verifiedReferrals: 0, rank: 2 } })
-    expect(rows().map((row) => row.referralCount)).toEqual([0, 0])
+    // Only the caller's own row is written; the other one still reads as zero.
+    expect(rows().map((row) => row.referralCount)).toEqual([null, 0])
   })
 
   it('changes nothing when off', async () => {

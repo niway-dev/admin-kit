@@ -26,7 +26,8 @@ referral rank; the panel adds a ranking view beside the queue. Off by default. E
 3. The referrer's `referralCount` is recounted from those timestamps, and only raised. A lost write
    is repaired by the next account update or the referrer's next `status` call.
 4. Rank covers **pending** entries: more credits first, then the lower `position`. Equal credits and
-   position share a rank. A decided entry has no rank.
+   position share a rank. A decided entry has no rank, and `sortBy: 'rank'` with another `status`
+   is a 400.
 5. `status` (token or verified session) returns `referral: { code, verifiedReferrals, rank }`. The
    admin `list` takes `sortBy: 'rank'` and adds `referralRank`.
 
@@ -38,6 +39,8 @@ referral rank; the panel adds a ranking view beside the queue. Off by default. E
   in `/waitlist/config`, which is what shows the panel tab.
 - Migrate before turning it on. Rows that predate it read as zero credits and get their code on
   their first `status` call. Only people who hold a status link or an account can reach that code.
+- A store without column defaults can leave those counts empty. `status` reads them as zero; the
+  first admin ranking a service instance serves writes the zeros.
 - Rollback: turn the option off; the columns are inert. To drop them, drop the two indexes on
   `referralCode` and `referrerId`, the ranking index, then the columns. Dropping loses the credits.
 
@@ -47,7 +50,8 @@ referral rank; the panel adds a ranking view beside the queue. Off by default. E
 - Attribution belongs to the join that creates the entry. A later join cannot add or replace it.
 - No credit when the referred and referring entries share an email or a linked account.
 - The code leaves the server only through a proven `status` call (hooks and actions, which run on
-  the server, see the row). Admin responses strip it, and it cannot be sorted by.
+  the server, see the row). Admin responses strip it, also after the option is turned off, and it
+  cannot be sorted by.
 
 ## Decisions
 
@@ -56,8 +60,8 @@ referral rank; the panel adds a ranking view beside the queue. Off by default. E
   _Rejected:_ incrementing a counter, or a credits table. _Reopen when:_ a referral can earn more
   than one credit or needs its own history.
 - **Rank is computed from indexed counts; `position` never changes.** _Rejected:_ a stored rank,
-  which every credit would have to rewrite. _Reopen when:_ ranking a page of the panel (one pair of
-  counts per row) is measurably slow.
+  which every credit would have to rewrite. _Reopen when:_ ranking a page of the panel (two counts
+  per credit level, one more per row under a search or filter) is measurably slow.
 - **Only pending entries are ranked**, because a decided one is no longer in the queue.
   _Rejected:_ ranking the whole list. _Reopen when:_ a host rewards people after approval.
 - **A credit does not wait for approval and needs a verified email even with

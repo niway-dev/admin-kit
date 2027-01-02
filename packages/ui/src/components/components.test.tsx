@@ -259,8 +259,12 @@ describe('referrals', () => {
   it('renders nothing when the server has no referrals', async () => {
     const status = vi.fn(() => ok(entry))
     const { container } = render(share(status))
-    await waitFor(() => expect(container.textContent).toBe(''))
-    expect(screen.queryByLabelText('Share your link')).toBeNull()
+    // The loading skeleton has no text either, so wait for it to go away.
+    await waitFor(() => {
+      expect(status).toHaveBeenCalled()
+      expect(container.querySelector('[aria-busy]')).toBeNull()
+    })
+    expect(container.innerHTML).toBe('')
   })
 })
 

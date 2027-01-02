@@ -346,8 +346,8 @@ completed entries have no rank. `position` never changes.
 
 The panel shows a **Referral rank** tab beside the queue. The same data is
 `GET /waitlist/list?sortBy=rank`, admin only: each row carries `referralRank`, search, source and
-locale filter the rows without changing the ranks, and a `status` other than `pending` returns
-nothing. There is no public leaderboard.
+locale filter the rows without changing the ranks, and a `status` other than `pending` is refused
+with a 400. There is no public leaderboard.
 
 ### Limits
 

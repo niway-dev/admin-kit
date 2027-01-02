@@ -31,7 +31,7 @@ function setup() {
   }
   const call = (id: keyof typeof definition.route, input: unknown, headers = {}) =>
     executeRoute(definition.route[id] as never, runtime, memoryCtx(headers), input)
-  return { definition, call, captcha, statusTokens }
+  return { definition, call, captcha, statusTokens, host }
 }
 
 describe('waitlistDefinition without Better Auth', () => {
@@ -70,6 +70,30 @@ describe('waitlistDefinition without Better Auth', () => {
       { 'x-user': 'admin' },
     )) as { entry: { status: string } }
     expect(approved.entry.status).toBe('approved')
+  })
+
+  it('strips a share code left behind by turning referrals off', async () => {
+    const { definition, call, host } = setup()
+    const store = host.store(memoryCtx(), definition.models[0]!.key)
+    for (const id of ['a', 'b']) {
+      await store.create({
+        id,
+        email: `${id}@example.com`,
+        status: 'pending',
+        position: 1,
+        referralCode: `secret-code-${id}`,
+      })
+    }
+    const admin = { 'x-user': 'admin' }
+
+    const listed = await call('waitlistList', {}, admin)
+    const approved = await call('waitlistApprove', { id: 'a' }, admin)
+    const rejected = await call('waitlistBulkReject', { ids: ['b'] }, admin)
+
+    for (const response of [listed, approved, rejected]) {
+      expect(JSON.stringify(response)).toContain('@example.com')
+      expect(JSON.stringify(response)).not.toContain('secret-code')
+    }
   })
 
   it('refuses admin routes to a signed-out caller and to a non-admin', async () => {
