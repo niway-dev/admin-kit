@@ -9,6 +9,8 @@ import {
   type UserDirectoryQuery,
   type UserStatus,
   KitError,
+  pickFields,
+  rolesOf,
   withIdentity,
   type Permissions,
 } from '@admin-kit/core'
@@ -20,10 +22,15 @@ import {
   betterAuthSchemaPort,
   betterAuthSiblings,
   type BetterAuthCtx,
+  betterAuthAdminCheck,
   betterAuthHost,
   fromAuthContext,
 } from '@admin-kit/core/adapters/better-auth'
-import { createAuthEndpoint, getSessionFromCtx } from 'better-auth/api'
+import {
+  createAuthEndpoint,
+  getAuthoritativeSessionFromCtx,
+  getSessionFromCtx,
+} from 'better-auth/api'
 import { deviceLabel } from '../device'
 import type { InviteClaim } from '../invite-codes'
 import { peopleDefinition } from '../definition'
@@ -51,6 +58,17 @@ export type BetterAuthUserDirectoryOptions = {
    * value is not counted as active by the status filter.
    */
   inactive?: { field: string }
+  /**
+   * Lets `accountDeletion` delete accounts through Better Auth, with its
+   * `databaseHooks.user.delete` hooks. Without it no account can be deleted: your
+   * own tables must cascade from `user` or be cleaned by such a hook. Default: `false`.
+   */
+  allowDelete?: boolean
+  /**
+   * Columns of `user` to add to an account export, e.g. `['locale', 'company']`.
+   * Only these are read; never name a secret.
+   */
+  exportFields?: readonly string[]
 }
 
 type UserRow = {
@@ -259,6 +277,56 @@ export const betterAuthInviteCodeAtomic: InviteCodeAtomic<BetterAuthCtx> = {
     })
     return Boolean(row)
   },
+}
+
+/** The most sessions an export lists. */
+const EXPORT_SESSIONS = 100
+
+/** What Better Auth holds about one account, without its passwords and tokens. */
+async function accountData(ctx: BetterAuthCtx, userId: string, fields: readonly string[]) {
+  const user = await ctx.adapter.findOne<UserRow>({
+    model: 'user',
+    where: [{ field: 'id', value: userId }],
+  })
+  if (!user) return null
+  const providers = await ctx.adapter.findMany<{ providerId: string; createdAt: Date }>({
+    model: 'account',
+    where: [{ field: 'userId', value: userId }],
+    limit: EXPORT_SESSIONS,
+  })
+  const rows = (
+    sessionsInDatabase(ctx.options)
+      ? await ctx.adapter.findMany<SessionRow & { ipAddress?: string | null }>({
+          model: 'session',
+          where: liveRowsOf(userId),
+          limit: EXPORT_SESSIONS + 1,
+        })
+      : ((await sessionStore(ctx).listSessions(userId)) as SessionRow[]).filter(isLive)
+  ) as (SessionRow & { ipAddress?: string | null })[]
+  return {
+    records: {
+      fields: pickFields(user, fields),
+      signInMethods: providers.map((row) => pickFields(row, ['providerId', 'createdAt'])),
+      sessions: rows
+        .slice(0, EXPORT_SESSIONS)
+        .map((row) => pickFields(row, ['createdAt', 'expiresAt', 'userAgent', 'ipAddress'])),
+    },
+    truncated: rows.length > EXPORT_SESSIONS,
+  }
+}
+
+/**
+ * `accountDeletion.confirm` on Better Auth: the admin signed in at most
+ * `maxAgeSeconds` ago, 600 by default. A caller without a session is refused.
+ */
+export function recentSignIn(maxAgeSeconds = 600) {
+  return async (ctx: BetterAuthCtx): Promise<boolean> => {
+    if (!ctx.endpoint) return false
+    const current = await getAuthoritativeSessionFromCtx(ctx.endpoint)
+    if (!current) return false
+    const age = Date.now() - new Date(current.session.createdAt).getTime()
+    return age <= maxAgeSeconds * 1000
+  }
 }
 
 /** Whether each directory built here may change a status under the host's options. */
@@ -540,6 +608,12 @@ export function betterAuthUserDirectory(
     }
   }
 
+  directory.exportUserData = (ctx, userId) => accountData(ctx, userId, options.exportFields ?? [])
+  if (options.allowDelete) {
+    directory.deleteUser = async (ctx, { userId }) => {
+      await sessionStore(ctx).deleteUser(userId)
+    }
+  }
   statusWritable.set(directory, writable)
   return directory
 }
@@ -558,6 +632,7 @@ export type PeopleOptions<Extra extends Record<string, unknown> = Record<string,
     peopleSegment?: ModelSchemaOverride
     peopleNote?: ModelSchemaOverride
     peopleInviteCode?: ModelSchemaOverride
+    peopleDeletion?: ModelSchemaOverride
   }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
   isAdmin?: AdminCheck<BetterAuthCtx>
@@ -588,6 +663,14 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   if (options.access && options.isAdmin) {
     throw new Error('people: pass either access or isAdmin, not both')
   }
+  // Their rules read the caller's request, so they cannot tell who else is staff.
+  if (options.accountDeletion && (options.access || options.identity)) {
+    if (!options.accountDeletion.protect) {
+      throw new Error(
+        'people: with `access` or `identity`, accountDeletion needs `protect` to name your staff',
+      )
+    }
+  }
   const host = options.identity ? withIdentity(betterAuthHost, options.identity) : betterAuthHost
   const given = options.directory ?? betterAuthUserDirectory()
   // A directory of the kit's may lose its status change in `init`, so take a copy.
@@ -610,6 +693,22 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     host,
     // A plugin that cannot answer shows nothing.
     historyAccess: async (ctx, module) => (await siblingAccess.get(module)?.(ctx)) ?? false,
+    dataAccess: async (ctx, module) => (await siblingAccess.get(module)?.(ctx)) ?? false,
+    // Staff: an admin, or anyone holding a role the permissions map gives something.
+    isStaff: async (ctx, account) => {
+      const user = {
+        id: account.id,
+        email: account.email,
+        name: account.name ?? null,
+        role: account.role ?? null,
+        emailVerified: account.emailVerified === true,
+      }
+      return (
+        (await betterAuthAdminCheck(options.adminRoles)({ user, ctx })) ||
+        (await options.isAdmin?.({ user, ctx })) === true ||
+        rolesOf(user).some((role) => (options.permissions?.[role]?.length ?? 0) > 0)
+      )
+    },
   })
   const { route, schemas, service } = definition
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
@@ -617,6 +716,8 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const notesEnabled = options.notes === true
   const sessionsEnabled = options.sessions === true
   const inviteCodesEnabled = service.inviteCodesEnabled
+  const exportEnabled = Boolean(options.accountExport)
+  const deletionEnabled = options.accountDeletion !== undefined
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -762,6 +863,38 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const accountEndpoints = {
+    peopleAccount: createAuthEndpoint(
+      '/people/account',
+      { method: 'GET', query: schemas.account },
+      (c) => run(c, route.peopleAccount, c.query, (out) => c.json(out)),
+    ),
+  }
+
+  const exportEndpoints = {
+    peopleExport: createAuthEndpoint(
+      '/people/export',
+      { method: 'POST', body: schemas.account },
+      (c) => run(c, route.peopleExport, c.body, (out) => c.json(out)),
+    ),
+    peopleDownloadExport: createAuthEndpoint(
+      '/people/export/download',
+      { method: 'POST', body: schemas.downloadExport },
+      (c) => run(c, route.peopleDownloadExport, c.body, (out) => c.json(out)),
+    ),
+  }
+
+  const deletionEndpoints = {
+    peopleDelete: createAuthEndpoint(
+      '/people/delete',
+      { method: 'POST', body: schemas.deleteAccount },
+      (c) => run(c, route.peopleDelete, c.body, (out) => c.json(out)),
+    ),
+    peopleDeletions: createAuthEndpoint('/people/deletions', { method: 'GET' }, (c) =>
+      run(c, route.peopleDeletions, undefined, (out) => c.json(out)),
+    ),
+  }
+
   const serverCtx = async () => fromAuthContext(await authContext, null)
 
   return {
@@ -774,6 +907,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
         tags: tagsEnabled,
         notes: notesEnabled,
         inviteCodes: inviteCodesEnabled,
+        deletion: deletionEnabled,
       }),
       options.schema,
     ),
@@ -882,6 +1016,9 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ...((notesEnabled ? noteEndpoints : {}) as typeof noteEndpoints),
       ...((sessionsEnabled ? sessionEndpoints : {}) as typeof sessionEndpoints),
       ...((inviteCodesEnabled ? inviteCodeEndpoints : {}) as typeof inviteCodeEndpoints),
+      ...((exportEnabled || deletionEnabled ? accountEndpoints : {}) as typeof accountEndpoints),
+      ...((exportEnabled ? exportEndpoints : {}) as typeof exportEndpoints),
+      ...((deletionEnabled ? deletionEndpoints : {}) as typeof deletionEndpoints),
     }),
   }
 }

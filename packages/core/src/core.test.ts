@@ -560,7 +560,7 @@ describe('permissions', () => {
       { support: [] },
       { support: [undefined] },
       { support: 'people.read' },
-      { support: ['people.delete'] },
+      { support: ['people.destroy'] },
       { support: ['features.action.gift'] },
       { support: ['people.action.Bad Id'] },
     ]) {

@@ -17,6 +17,10 @@ import {
   resolveMaxBatchSize,
   untrustedFieldsShape,
   untrustedInputFields,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -353,9 +357,53 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
     return events.filter((event) => new Date(event.occurredAt) >= createdAt)
   }
 
+  const rows = (ctx: Ctx) => host.store<WaitlistEntryBase>(ctx, WAITLIST_MODEL)
+  // Server-only fields are the host's own notes about an entry, not the person's data.
+  const submitted = Object.entries(additionalFields).flatMap(([name, field]) =>
+    field.input === false ? [] : [name],
+  )
+
+  // Linked entries only: an entry is never claimed by its address alone.
+  const userData: UserDataProvider<Ctx> = {
+    async exportUser(ctx, { userId }) {
+      const found = await readUserRows(rows(ctx), [{ field: 'userId', value: userId }])
+      return {
+        records: {
+          entries: found.rows.map((entry) =>
+            pickFields(entry, [
+              'email',
+              'source',
+              'locale',
+              'status',
+              'position',
+              'createdAt',
+              'decidedAt',
+              ...(referrals ? ['referralCode', 'referralCount'] : []),
+              ...submitted,
+            ]),
+          ),
+        },
+        truncated: found.truncated,
+      }
+    },
+    async purgeUser(ctx, { userId }) {
+      const where = [{ field: 'userId', value: userId }]
+      if (referrals) {
+        const found = await readUserRows(rows(ctx), where)
+        // Entries this one referred keep their place and stop pointing at it.
+        for (const entry of found.rows) {
+          await rows(ctx).updateWhere([{ field: 'referrerId', value: entry.id }], {
+            referrerId: null,
+          })
+        }
+      }
+      await deleteUserRows(rows(ctx), where)
+    },
+  }
+
   const definition = {
     id: 'waitlist' as const,
-    api: { historyForUser },
+    api: { historyForUser, ...userData },
     models: buildModels(additionalFields, { referrals }),
     routes: Object.values(routes),
     triggers: {

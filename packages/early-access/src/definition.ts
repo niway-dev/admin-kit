@@ -17,6 +17,10 @@ import {
   resolveMaxBatchSize,
   untrustedFieldsShape,
   untrustedInputFields,
+  type UserDataProvider,
+  deleteUserRows,
+  pickFields,
+  readUserRows,
 } from '@admin-kit/core'
 import * as z from 'zod'
 import {
@@ -419,11 +423,32 @@ export function earlyAccessDefinition<
     },
   }
 
+  const submitted = Object.entries(additionalFields).flatMap(([name, field]) =>
+    field.input === false ? [] : [name],
+  )
+  const entries = (ctx: Ctx) => host.store<EarlyAccessEntryBase>(ctx, EARLY_ACCESS_MODEL)
+
+  const userData: UserDataProvider<Ctx> = {
+    async exportUser(ctx, { userId }) {
+      const found = await readUserRows(entries(ctx), [{ field: 'userId', value: userId }])
+      return {
+        records: {
+          requests: found.rows.map((row) =>
+            pickFields(row, ['feature', 'status', 'note', 'createdAt', 'decidedAt', ...submitted]),
+          ),
+        },
+        truncated: found.truncated,
+      }
+    },
+    purgeUser: (ctx, { userId }) =>
+      deleteUserRows(entries(ctx), [{ field: 'userId', value: userId }]),
+  }
+
   const definition = {
     id: 'early-access' as const,
     models: buildModels(additionalFields),
     routes: Object.values(routes),
-    api,
+    api: { ...api, ...userData },
   } satisfies AddonDefinition<Ctx>
 
   return {

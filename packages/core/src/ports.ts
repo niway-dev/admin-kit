@@ -11,6 +11,7 @@
 import type { Can, PermissionId, Permissions } from './permissions'
 import type { AccessConfig } from './policies'
 import type { AdminCheck, HostUser, Logger, RecordStore } from './host'
+import type { UserDataExport } from './user-data'
 
 /**
  * The Standard Schema v1 interface (https://standardschema.dev), inlined so the
@@ -185,6 +186,21 @@ export interface UserDirectoryPort<Ctx> {
   /** Ends every session of the account, everywhere the host holds them. */
   revokeAllUserSessions?(ctx: Ctx, userId: string): Promise<void>
   countByStatus?(ctx: Ctx): Promise<Partial<Record<UserStatus, number>> & { total?: number }>
+  /**
+   * What the host holds about the account beyond the directory's own fields:
+   * allowlisted values only, never a credential, token or provider secret.
+   * `null` when there is no such account.
+   */
+  exportUserData?(ctx: Ctx, userId: string): Promise<UserDataExport | null>
+  /**
+   * Deletes the account in the host. Without it no account can be deleted. It is
+   * called again with the same `operationId` when an attempt is retried, and the
+   * caller reads the account back: a delete that silently did nothing fails.
+   */
+  deleteUser?(
+    ctx: Ctx,
+    input: { userId: string; actorId: string; operationId: string; reason?: string },
+  ): Promise<void>
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   betterAuthNoStoreHooks,
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
+  betterAuthAllows,
   betterAuthRuntime,
   betterAuthSchemaPort,
   betterAuthSiblings,
@@ -54,17 +55,18 @@ export const banners = (options: BannersOptions = {}) => {
   })
   const { route, schemas } = definition
 
-  const run = betterAuthRouteRunner(
-    betterAuthRuntime({
-      ...(options.identity ? { identity: options.identity } : {}),
-      ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
-      ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
-      ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
-    }),
-  )
+  const runtime = betterAuthRuntime({
+    ...(options.identity ? { identity: options.identity } : {}),
+    ...((options.access ?? options.isAdmin) ? { admin: options.access ?? options.isAdmin } : {}),
+    ...(options.adminRoles ? { adminRoles: options.adminRoles } : {}),
+    ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+  })
+  const run = betterAuthRouteRunner(runtime)
 
   return {
     id: 'banners' as const,
+    /** What `people` asks before it shows this add-on's data. @experimental */
+    canRead: betterAuthAllows(runtime, 'banners.read'),
     /** The host-neutral definition this plugin mounts. @experimental */
     definition,
     schema: betterAuthSchemaPort.emit(buildModels(), options.schema),

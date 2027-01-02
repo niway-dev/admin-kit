@@ -35,6 +35,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
     ([active sessions](active-sessions.md)).
 11. With `inviteCodes: true`, admins hand out sign-up links with a usage cap
     ([invite codes](invitation-codes.md)).
+12. With `accountExport` or `accountDeletion`, the drawer has a Privacy tab to export or delete one
+    account ([account export and deletion](account-privacy.md)).
 
 ## Decisions
 
@@ -65,4 +67,5 @@ The host adds its own plan, subscription or usage data to each row. Experimental
   an expired ban counts as active. A very large ban list (tens of thousands) would pass the
   database's parameter limit.
 - `createAdminKitClient()` always includes `people`.
-- The kit deletes no account; deletion stays in the host.
+- The kit deletes no account on its own: with `accountDeletion`, it calls the host's `deleteUser`
+  ([account export and deletion](account-privacy.md)).

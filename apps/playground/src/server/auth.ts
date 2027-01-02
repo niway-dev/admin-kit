@@ -10,7 +10,12 @@ import { tokenIdentity } from 'niway-admin-kit/adapters/token'
 import { earlyAccess } from 'niway-admin-kit/early-access'
 import { features } from 'niway-admin-kit/features'
 import { feedback } from 'niway-admin-kit/feedback'
-import { people, type HostActivityEvent } from 'niway-admin-kit/people'
+import {
+  betterAuthUserDirectory,
+  people,
+  recentSignIn,
+  type HostActivityEvent,
+} from 'niway-admin-kit/people'
 import { waitlist } from 'niway-admin-kit/waitlist'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -181,8 +186,8 @@ export const demoMeta = (userId: string): PlaygroundPersonMeta => {
 /**
  * People as a host configures it: the accounts Better Auth already has, the
  * host's plan and usage beside each one, invitations whose hook stands in for
- * "send the email", and the host's own record of status changes for the
- * Activity tab.
+ * "send the email", the host's own record of status changes for the Activity
+ * tab, and account export and deletion.
  */
 export const peoplePlugin = (
   baseURL: string,
@@ -201,6 +206,16 @@ export const peoplePlugin = (
     notes: true,
     sessions: true,
     inviteCodes: true,
+    // Export and deletion of one account. Both are off unless a host asks.
+    directory: betterAuthUserDirectory({ allowDelete: true }),
+    accountExport: true,
+    accountDeletion: {
+      // The admin must have signed in during the last 10 minutes.
+      confirm: recentSignIn(),
+      // Staff with an admin role are protected already. A host with other
+      // accounts that must survive names them here.
+      protect: () => false,
+    },
     activity: async (_ctx, { userId }) =>
       changes.filter((change) => change.userId === userId).toReversed(),
     hooks: {

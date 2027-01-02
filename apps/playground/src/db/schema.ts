@@ -213,6 +213,24 @@ export const peopleNote = sqliteTable(
   (table) => [index('peopleNote_userId_createdAt_idx').on(table.userId, table.createdAt)],
 )
 
+// One row per account deletion (`people({ accountDeletion })`). `userId`
+// references nothing: the row outlives the account.
+export const peopleDeletion = sqliteTable(
+  'peopleDeletion',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().unique(),
+    actorId: text('actor_id').notNull(),
+    status: text('status').notNull(),
+    stage: text('stage'),
+    version: integer('version').notNull().default(1),
+    leaseUntil: integer('lease_until', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [index('peopleDeletion_status_createdAt_idx').on(table.status, table.createdAt)],
+)
+
 // Limited sign-up codes (`people({ inviteCodes: true })`). Only the code's digest
 // is stored; `claims` holds its holds and redemptions, guarded by `version`.
 export const peopleInviteCode = sqliteTable(

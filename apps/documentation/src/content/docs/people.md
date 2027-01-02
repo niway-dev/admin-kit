@@ -380,6 +380,67 @@ The memory adapter holds the cap inside one process only. Without Better Auth, p
 
 To roll back, remove `inviteCodes` and drop `peopleInviteCode`. Accounts are not touched.
 
+## Export or delete an account
+
+Answer an account request from a person's drawer. Both are off by default, experimental, and separate:
+
+```ts
+import { betterAuthUserDirectory, people, recentSignIn } from 'niway-admin-kit/people'
+
+people({
+  directory: betterAuthUserDirectory({ allowDelete: true, exportFields: ['locale'] }),
+  accountExport: true,
+  accountDeletion: {
+    confirm: recentSignIn(), // the admin signed in at most 10 minutes ago
+    protect: (ctx, user) => user.email === 'owner@example.com',
+  },
+})
+```
+
+| To                | A role needs                                                   |
+| ----------------- | -------------------------------------------------------------- |
+| export an account | `people.read`, `people.export` and `<add-on>.read` of each one |
+| delete an account | `people.read` and `people.delete`                              |
+
+Run your Better Auth migration before turning on `accountDeletion`: it adds `peopleDeletion`.
+
+### What an export holds
+
+Profile, sign-in methods and sessions, tags, the invitation the account signed up with, and the
+account's rows in the waitlist, early access, feature flags, feedback and banners. The columns of
+`user` you name in `exportFields` come too; never name a secret.
+
+It leaves out internal notes, block reasons, other people's data, passwords and tokens, invite code
+use records, and everything your app keeps outside the kit. The archive says `complete: false` when a
+part could not be read, the caller may not read it, or a part has more than 1000 rows (100
+sessions). The download link works for 5 minutes, only for the admin who asked
+(`accountExport: { downloadSeconds }`), and nothing is stored.
+
+### What a deletion does
+
+The admin reviews what is removed and kept, then types the account's email. The kit blocks the
+account, ends its sessions, removes its tags, notes, invitation, waitlist entry, early access
+requests, feature grants, feedback and votes, and banner dismissals, and only then deletes the
+account through Better Auth. Your `databaseHooks.user.delete` hooks run.
+
+**Your own tables are yours**: make them cascade from `user`, or clean them in that hook. The kit
+keeps the account's id on staff work it did, invite code use records, other invitations to the same
+address and a record of the deletion (ids, step, dates).
+
+You cannot delete yourself or staff (an admin, or a role your `permissions` map grants anything).
+With `access` or `identity`, `protect` is required, because the kit cannot tell who else is staff.
+
+If a step fails, the panel shows **Deletion incomplete** with the step, the account stays blocked,
+and **Retry deletion** runs it again. A deletion cannot be undone, and this is not a claim of
+compliance with any law.
+
+With your own `UserDirectoryPort`, implement `findUsersByIds`, `setUserStatus`,
+`revokeAllUserSessions` and `deleteUser`; `exportUserData` adds your own fields to the archive.
+`deleteUser` can be called again with the same `operationId`. The Convex component package does not
+support account deletion.
+
+To roll back, finish incomplete deletions, remove the options and drop `peopleDeletion`.
+
 ## Activity
 
 Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.

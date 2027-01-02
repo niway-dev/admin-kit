@@ -11,6 +11,7 @@ import type {
   UserHistorySubject,
   UserStatus,
 } from '@admin-kit/core'
+import type { AccountDeletionOptions, AccountExportOptions } from './privacy'
 
 /** The version of the `/people/*` response contract. */
 export const PEOPLE_CONTRACT_VERSION = 1
@@ -28,6 +29,8 @@ export const SEGMENT_MODEL = 'peopleSegment'
 export const NOTE_MODEL = 'peopleNote'
 /** The model of `inviteCodes`, which does not exist without it. */
 export const INVITE_CODE_MODEL = 'peopleInviteCode'
+/** The model of `accountDeletion`, which does not exist without it. */
+export const DELETION_MODEL = 'peopleDeletion'
 
 /**
  * The most uses one invite code may have. Its claims live on its own row, and
@@ -142,6 +145,24 @@ export type InviteCodeRow = {
   claims: string
   /** Starts at 1 and grows with each write. A write states the one it saw. */
   version: number
+}
+
+/** One account deletion. It outlives the account, so it names no one but by id. */
+export type DeletionRow = {
+  id: string
+  /** The account being deleted. One operation each. */
+  userId: string
+  /** Who ran the last attempt. */
+  actorId: string
+  status: 'running' | 'failed' | 'completed'
+  /** Where the last attempt is, or stopped. */
+  stage: string | null
+  /** Grows with each write. A write states the one it saw. */
+  version: number
+  /** Until then the running attempt holds the operation. */
+  leaseUntil: Date | null
+  createdAt: Date
+  completedAt: Date | null
 }
 
 /**
@@ -263,6 +284,16 @@ export type PeopleCoreOptions<
    * and off without an atomic write. @experimental
    */
   inviteCodes?: boolean | InviteCodeOptions<Ctx>
+  /**
+   * Lets an admin with `people.export` download what the kit holds about one
+   * account. Default: off. @experimental
+   */
+  accountExport?: boolean | AccountExportOptions
+  /**
+   * Lets an admin with `people.delete` delete one account everywhere the kit
+   * keeps it, then in your app: one more model. Default: off. @experimental
+   */
+  accountDeletion?: AccountDeletionOptions<Ctx>
   hooks?: PeopleHooks
   /** Handed to hooks and actions as `ctx.email`. @experimental */
   email?: EmailPort
@@ -291,7 +322,14 @@ export function buildModels({
   tags = false,
   notes = false,
   inviteCodes = false,
-}: { invitations?: boolean; tags?: boolean; notes?: boolean; inviteCodes?: boolean } = {}) {
+  deletion = false,
+}: {
+  invitations?: boolean
+  tags?: boolean
+  notes?: boolean
+  inviteCodes?: boolean
+  deletion?: boolean
+} = {}) {
   const createdAt = {
     type: 'date',
     required: true,
@@ -383,8 +421,24 @@ export function buildModels({
       version: { ...count, defaultValue: 1 },
     },
   }
+  const deletionModel: ModelDefinition = {
+    key: DELETION_MODEL,
+    defaultName: DELETION_MODEL,
+    fields: {
+      // No reference: the record must survive the account it is about.
+      userId: uniqueText,
+      actorId: text,
+      status: { ...text, index: true },
+      stage: { type: 'string', required: false, input: false },
+      version: { ...count, defaultValue: 1 },
+      leaseUntil: optionalDate,
+      createdAt: { ...createdAt, index: true },
+      completedAt: optionalDate,
+    },
+  }
   return [
     ...(invitations ? [invitation] : []),
+    ...(deletion ? [deletionModel] : []),
     ...(inviteCodes ? [inviteCode] : []),
     ...(tags ? [tag, userTag, segment] : []),
     ...(notes ? [note] : []),

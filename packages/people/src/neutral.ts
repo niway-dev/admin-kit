@@ -5,6 +5,20 @@ export * from './definition'
 export * from './model'
 export * from './service'
 export type { NoteRights, PeopleNote, PeopleNotes } from './notes'
+export type {
+  AccountArchive,
+  AccountDeletionOptions,
+  AccountExportOptions,
+  AccountPrivacy,
+  DataModule,
+  DeletionOutcome,
+  DeletionStage,
+  ExportModule,
+  ExportModuleStatus,
+  ListedDeletion,
+  PreparedExport,
+  PrivacyModule,
+} from './privacy'
 export type { PeopleSession, PeopleSessions } from './sessions'
 export type {
   Audience,
