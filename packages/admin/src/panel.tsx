@@ -287,9 +287,8 @@ export function AdminPanel<const Id extends string = never>({
   const hostOwned = new Set<string>(
     sections.map((section) => section.id).filter((id) => HOST_MAY_OWN.includes(id)),
   )
-  const addons = (state.status === 'ready' ? state.addons : []).filter(
-    (addon) => !hostOwned.has(addon.id),
-  )
+  const discovered = state.status === 'ready' ? state.addons : []
+  const addons = discovered.filter((addon) => !hostOwned.has(addon.id))
   const ids: (Id | AddonId)[] = [...addons, ...sections].map((entry) => entry.id)
   const wanted = sectionProp ?? picked
   const activeId = ids.find((id) => id === wanted) ?? ids[0]
