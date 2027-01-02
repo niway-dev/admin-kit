@@ -2,6 +2,7 @@
 // Everything here compiles to the one precompiled `admin.css`.
 export * from './primitives/action-menu'
 export * from './primitives/avatar'
+export * from './primitives/banner-view'
 export * from './primitives/button'
 export * from './primitives/checkbox'
 export * from './primitives/copy-field'

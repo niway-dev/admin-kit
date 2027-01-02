@@ -21,6 +21,9 @@ export type ExecuteRouteOptions = {
   rateLimitHandled?: boolean
 }
 
+/** The `Cache-Control` of a `noStore` route. */
+export const NO_STORE = 'private, no-store'
+
 const DEFAULT_CAPTCHA_HEADER = 'x-captcha-response'
 const DEFAULT_CAPTCHA_FIELD = 'captchaToken'
 

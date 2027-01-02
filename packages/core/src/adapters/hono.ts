@@ -22,7 +22,7 @@ import type {
   RateLimitPort,
   StorePort,
 } from '../ports'
-import { executeRoute } from '../router'
+import { executeRoute, NO_STORE } from '../router'
 import { inputOf, rejectingInput, STATUS } from './http'
 
 export {
@@ -176,6 +176,7 @@ export function createHonoAdapter<Env extends object = object>(options: HonoAdap
         const input = await inputOf(c.req.raw, route, c.req.query())
         const target = input.ok ? route : rejectingInput(route, input.error)
         const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
+        if (route.noStore) c.header('Cache-Control', NO_STORE)
         return c.json((output ?? null) as never)
       })
     }

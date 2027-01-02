@@ -210,3 +210,48 @@ export const featureGrant = sqliteTable(
   },
   (table) => [uniqueIndex('featureGrant_userId_key_uidx').on(table.userId, table.key)],
 )
+
+// The kit's banners models, as `auth generate` writes them for this host. `draft`
+// and `published` are the banner's content as JSON; a dismissal is one row per
+// banner, publication and person.
+export const banner = sqliteTable(
+  'banner',
+  {
+    id: text('id').primaryKey(),
+    state: text('state').notNull(),
+    draft: text('draft').notNull(),
+    published: text('published'),
+    revision: integer('revision').notNull(),
+    version: integer('version').notNull(),
+    liveUntil: integer('live_until', { mode: 'timestamp_ms' }),
+    publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    createdBy: text('created_by'),
+    updatedBy: text('updated_by'),
+  },
+  (table) => [
+    index('banner_state_idx').on(table.state),
+    index('banner_createdAt_idx').on(table.createdAt),
+    index('banner_state_liveUntil_idx').on(table.state, table.liveUntil),
+  ],
+)
+
+export const bannerDismissal = sqliteTable(
+  'bannerDismissal',
+  {
+    id: text('id').primaryKey(),
+    dismissalKey: text('dismissal_key').notNull().unique(),
+    bannerId: text('banner_id')
+      .notNull()
+      .references(() => banner.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('bannerDismissal_bannerId_idx').on(table.bannerId),
+    index('bannerDismissal_userId_idx').on(table.userId),
+  ],
+)

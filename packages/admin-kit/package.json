@@ -56,6 +56,14 @@
       "types": "./dist/people-definition.d.ts",
       "default": "./dist/people-definition.js"
     },
+    "./banners": {
+      "types": "./dist/banners.d.ts",
+      "default": "./dist/banners.js"
+    },
+    "./banners/definition": {
+      "types": "./dist/banners-definition.d.ts",
+      "default": "./dist/banners-definition.js"
+    },
     "./client": {
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
@@ -124,6 +132,7 @@
   },
   "devDependencies": {
     "@admin-kit/admin": "workspace:*",
+    "@admin-kit/banners": "workspace:*",
     "@admin-kit/cli": "workspace:*",
     "@admin-kit/core": "workspace:*",
     "@admin-kit/early-access": "workspace:*",

@@ -27,6 +27,9 @@ export const ADMIN_OPERATIONS = [
   'features.configure',
   'features.grant',
   'features.revoke',
+  'banners.read',
+  'banners.edit',
+  'banners.publish',
 ] as const
 
 export type AdminOperation = (typeof ADMIN_OPERATIONS)[number]
@@ -34,7 +37,7 @@ export type AdminOperation = (typeof ADMIN_OPERATIONS)[number]
 /** The modules whose config may declare custom actions. */
 type ActionModule = 'waitlist' | 'early-access' | 'people'
 
-export type AdminModule = ActionModule | 'features'
+export type AdminModule = ActionModule | 'features' | 'banners'
 
 /** A built-in operation, or one of your custom actions as `<module>.action.<id>`. */
 export type PermissionId = AdminOperation | `${ActionModule}.action.${string}`

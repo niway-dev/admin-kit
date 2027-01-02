@@ -36,7 +36,7 @@ import type {
   SchemaPort,
   StorePort,
 } from '../ports'
-import { executeRoute } from '../router'
+import { executeRoute, NO_STORE } from '../router'
 
 export * from './better-auth-host'
 
@@ -204,6 +204,7 @@ export function betterAuthRouteRunner(runtime: KitRuntime<BetterAuthCtx>) {
     input: unknown,
     reply: (output: O) => R,
   ): Promise<R> => {
+    if (route.noStore) endpoint.setHeader('cache-control', NO_STORE)
     try {
       const output = await executeRoute(route, runtime, fromEndpoint(endpoint), input, {
         inputValidated: true,

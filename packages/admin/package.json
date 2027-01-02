@@ -12,6 +12,7 @@
     "check-types": "bun check --no-script -p ."
   },
   "dependencies": {
+    "@admin-kit/banners": "workspace:*",
     "@admin-kit/core": "workspace:*",
     "@admin-kit/early-access": "workspace:*",
     "@admin-kit/features": "workspace:*",

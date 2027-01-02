@@ -6,6 +6,9 @@ import {
   Scripts,
   useRouterState,
 } from '@tanstack/react-router'
+import { AdminKitProvider, BannerSlot } from 'niway-admin-kit/react'
+import 'niway-admin-kit/admin.css'
+import { adminClient } from '../lib/admin-client'
 import { authClient } from '../lib/auth-client'
 import appCss from '../styles.css?url'
 
@@ -38,7 +41,8 @@ function RootDocument() {
 function Shell() {
   const { data: session } = authClient.useSession()
   // The panel is a full-screen app with its own sidebar; every other page is a narrow column.
-  const wide = useRouterState({ select: (state) => state.location.pathname === '/admin' })
+  const path = useRouterState({ select: (state) => state.location.pathname })
+  const wide = path === '/admin'
 
   if (wide) {
     return (
@@ -65,6 +69,10 @@ function Shell() {
           </>
         )}
       </header>
+      {/* `refreshKey` drops one person's banner as soon as someone else signs in. */}
+      <AdminKitProvider client={adminClient} locale="en">
+        <BannerSlot path={path} refreshKey={session?.user.id ?? ''} />
+      </AdminKitProvider>
       <main>
         <Outlet />
       </main>

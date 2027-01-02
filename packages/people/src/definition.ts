@@ -378,7 +378,9 @@ export function peopleDefinition<
     api: {
       isInvited: service.isInvited,
       // Absent without tags, so whoever asks through `wire` finds no provider.
-      ...(tagsEnabled ? { isInSegment: audiences.isInSegment } : {}),
+      ...(tagsEnabled
+        ? { isInSegment: audiences.isInSegment, getSegment: audiences.getSegment }
+        : {}),
     },
     /** Reads the history of whichever siblings are installed. */
     wire(siblings: ReadonlyMap<string, AddonDefinition<Ctx>>) {

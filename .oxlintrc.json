@@ -16,7 +16,8 @@
         "packages/waitlist/src/**",
         "packages/early-access/src/**",
         "packages/features/src/**",
-        "packages/people/src/**"
+        "packages/people/src/**",
+        "packages/banners/src/**"
       ],
       "rules": {
         "no-restricted-imports": [

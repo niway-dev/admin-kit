@@ -293,6 +293,8 @@ export type RouteDefinition<Ctx, Input = unknown, Output = unknown> = {
   /** When true and a captcha provider is configured, the token is verified before the handler. */
   captcha?: boolean
   rateLimit?: RateLimitSpec | null
+  /** The answer depends on who asks: the transport sends `Cache-Control: private, no-store`. */
+  noStore?: boolean
   /**
    * What an `admin` route needs when the runtime has `permissions`, checked on
    * the validated input. With a map, an `admin` route without one is denied.

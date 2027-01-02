@@ -42,7 +42,7 @@ import type {
   SchemaPort,
   StorePort,
 } from '../ports'
-import { executeRoute } from '../router'
+import { executeRoute, NO_STORE } from '../router'
 import { inputOf, rejectingInput, STATUS } from './http'
 
 // --- Structural Convex types ------------------------------------------------
@@ -839,7 +839,7 @@ function prepare<ActionCtx extends object>(options: ConvexHttpOptions<ActionCtx>
       const input = await inputOf(request, route, query)
       const target = input.ok ? route : rejectingInput(route, input.error)
       const output = await executeRoute(target, runtime, ctx, input.ok ? input.value : {})
-      return json(output ?? null)
+      return json(output ?? null, 200, route.noStore ? { 'cache-control': NO_STORE } : {})
     } catch (error) {
       if (error instanceof KitError) {
         const retryAfter = error.details?.retryAfter
