@@ -16,8 +16,9 @@ export const USAGE = `admin-kit
 Usage: admin-kit <command> [options]
 
 Commands:
-  init                Detect the framework, ORM and Better Auth config; write admin-kit.json
-  add <addon>         Install an add-on (${ADDON_IDS.join(', ')}): plugins, schema, admin route
+  init                Detect the framework, ORM, Better Auth config or Convex; write admin-kit.json
+  add <addon>         Install an add-on (${ADDON_IDS.join(', ')}): plugins, schema, admin route.
+                      In a Convex app (also: features): registers the component, prints the wiring
   doctor              Check versions, tables and that the admin endpoints require an admin
   up                  Serve a throwaway admin panel and API on a SQLite file (needs Bun)
 
@@ -44,7 +45,7 @@ Setup options:
 Operator options:
   --url <origin>      The app (or ADMIN_KIT_URL). Required
   --base-path <path>  Where the kit is mounted (or ADMIN_KIT_BASE_PATH). Default:
-                      /api/auth (Better Auth); the Hono adapter uses /api/admin-kit
+                      /api/auth (Better Auth); Hono and Convex use /api/admin-kit
   --token <token>     Bearer token (or ADMIN_KIT_TOKEN). Prefer the variable: an
                       argument shows in \`ps\` and in your shell history
   --json              Print one JSON document on stdout; errors are JSON on stderr

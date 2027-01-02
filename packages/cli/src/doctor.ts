@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, parse } from 'node:path'
-import { getAddon } from './addons'
+import { CONVEX_BASE_PATH, getAddon, getConvexAddon } from './addons'
 import { readIfExists } from './changes'
 import { CONFIG_FILE, readConfig } from './config'
-import { dependencyNames, readPackageJson } from './detect'
-import { callsFunction, hasPluginCall } from './edits'
+import { convexConfigCandidates, dependencyNames, readPackageJson } from './detect'
+import { callsFunction, hasPluginCall, useComponent } from './edits'
 import { checkSchema, migrationCreatesTable, tableNameCandidates } from './schema'
-import type { Io } from './types'
+import { CONVEX_COMPONENT } from './templates'
+import type { ConvexProject, Io, KitConfig } from './types'
 
 type Status = 'ok' | 'fail' | 'warn' | 'skip'
 export type Check = {
@@ -52,6 +53,12 @@ function installedManifest(root: string, name: string): Record<string, unknown> 
   }
 }
 
+const notProbed = (origin: string): Check => ({
+  status: 'skip',
+  name: 'admin endpoint protected',
+  detail: `pass --url ${origin} to probe a running server`,
+})
+
 const triple = (version: string) => /(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1, 4).map(Number)
 
 /** `^x.y.z` against a version. Only the caret form is understood; anything else is not judged. */
@@ -62,6 +69,132 @@ function satisfiesCaret(version: string, range: string): boolean | null {
   if (!have || !want) return null
   if (have[0] !== want[0]) return false
   return have[1]! > want[1]! || (have[1] === want[1] && have[2]! >= want[2]!)
+}
+
+/** Whether an admin endpoint of a running server refuses a request without a session. */
+async function probeAdmin(
+  io: Io,
+  label: string,
+  url: string,
+  path: string,
+  /** What a 404 means is missing there. */
+  unit: 'plugin' | 'add-on',
+): Promise<Check> {
+  const name = `${label}: admin endpoint protected`
+  if (!/^https?:\/\//i.test(url)) return fail(name, `--url must be http(s)://..., got ${url}`)
+  const target = `${url.replace(/\/$/, '')}${path}`
+  try {
+    const { status } = await io.fetch(target)
+    if (status === 401 || status === 403) {
+      return ok(name, `${target} answers ${status} without a session`)
+    }
+    return fail(
+      name,
+      `${target} answered ${status} without a session`,
+      status === 404
+        ? `The ${unit} is not mounted on that server.`
+        : 'Admin endpoints must require the admin role.',
+    )
+  } catch (error) {
+    return fail(name, `cannot reach ${target} (${(error as Error).message})`)
+  }
+}
+
+/**
+ * The checks of a Convex app: the packages, the component in `convex.config.ts`
+ * and the routes. No SQL schema or Better Auth checks: the tables are the
+ * component's, and the admin check is in `http.ts`.
+ */
+async function convexChecks(
+  io: Io,
+  config: KitConfig & { convex: ConvexProject },
+  url: string | undefined,
+): Promise<Check[]> {
+  const checks: Check[] = []
+  const deps = dependencyNames(readPackageJson(io.cwd) ?? {})
+  for (const name of ['niway-admin-kit', 'niway-admin-kit-convex']) {
+    if (!deps.has(name)) {
+      checks.push(fail(name, 'not in package.json', `Add it from npm: bun add ${name}`))
+      continue
+    }
+    const manifest = installedManifest(io.cwd, name)
+    checks.push(
+      manifest
+        ? ok(name, String(manifest.version))
+        : {
+            status: 'warn',
+            name,
+            detail: 'declared but not installed',
+            fix: 'Run your package manager install.',
+          },
+    )
+  }
+
+  const { dir } = config.convex
+  const readFirst = (files: string[]) => {
+    for (const file of files) {
+      const source = readIfExists(io.cwd, file)
+      if (source !== null) return { file, source }
+    }
+    return null
+  }
+  const app = readFirst([
+    ...(config.convex.configFile ? [config.convex.configFile] : []),
+    ...convexConfigCandidates(dir),
+  ])
+  // Registered means that the edit `add` would make changes nothing.
+  const edit = app ? useComponent(app.source, CONVEX_COMPONENT) : null
+  checks.push(
+    app && edit?.ok && !edit.changed
+      ? ok('convex component', `${app.file} registers ${CONVEX_COMPONENT.name}`)
+      : fail(
+          'convex component',
+          app
+            ? `${app.file} does not register ${CONVEX_COMPONENT.from} with app.use(...)`
+            : `no ${dir}/convex.config.ts`,
+          `Run \`admin-kit add ${config.addons[0] ?? 'waitlist'}\`.`,
+        ),
+  )
+
+  const http = readFirst([
+    ...(config.convex.httpFile ? [config.convex.httpFile] : []),
+    `${dir}/http.ts`,
+    `${dir}/http.js`,
+  ])
+  const mounted =
+    http !== null &&
+    (callsFunction(http.source, 'mountConvexHttpRoutes') ||
+      callsFunction(http.source, 'createConvexHttpHandler'))
+  for (const id of config.addons) {
+    const addon = getConvexAddon(id)
+    if (!addon) {
+      checks.push(fail(`add-on ${id}`, 'unknown to this CLI version'))
+      continue
+    }
+    const name = `${addon.label}: routes`
+    // A warning: the definitions may live in another module that `http.ts` imports.
+    checks.push(
+      mounted && callsFunction(http.source, addon.definition.name)
+        ? ok(name, http.file)
+        : {
+            status: 'warn',
+            name,
+            detail: `${addon.definition.name}() is not mounted in ${http?.file ?? config.convex.httpFile ?? `${dir}/http.ts`}; \`admin-kit add ${id}\` prints the wiring`,
+          },
+    )
+    if (url) {
+      checks.push(
+        await probeAdmin(
+          io,
+          addon.label,
+          url,
+          `${CONVEX_BASE_PATH}${addon.adminEndpoint}`,
+          'add-on',
+        ),
+      )
+    }
+  }
+  return checks
 }
 
 /**
@@ -81,7 +214,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
   if (!config) {
     return [fail(CONFIG_FILE, 'not found or not valid JSON', 'Run `admin-kit init`.')]
   }
-  checks.push(ok(CONFIG_FILE, `${config.framework}, ${config.orm}`))
+  checks.push(ok(CONFIG_FILE, `${config.framework}, ${config.convex ? 'convex' : config.orm}`))
   if (config.addons.length === 0) {
     checks.push({
       status: 'warn',
@@ -89,6 +222,21 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
       detail: 'none installed',
       fix: 'Run `admin-kit add waitlist`.',
     })
+  }
+
+  const token = tokenProblem(io.env.ADMIN_KIT_TOKEN)
+  if (token) {
+    checks.push({
+      status: 'warn',
+      name: 'ADMIN_KIT_TOKEN',
+      detail: `${token}; a server configured with it refuses to start, so requests to it fail`,
+    })
+  }
+
+  if (config.convex) {
+    checks.push(...(await convexChecks(io, { ...config, convex: config.convex }, url)))
+    if (config.addons.length > 0 && !url) checks.push(notProbed('https://<deployment>.convex.site'))
+    return checks
   }
 
   // Versions: the package is declared, and the installed Better Auth is one it supports.
@@ -133,15 +281,6 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
         )
       }
     }
-  }
-
-  const token = tokenProblem(io.env.ADMIN_KIT_TOKEN)
-  if (token) {
-    checks.push({
-      status: 'warn',
-      name: 'ADMIN_KIT_TOKEN',
-      detail: `${token}; a server configured with it refuses to start, so requests to it fail`,
-    })
   }
 
   const authSource = config.authFile ? readIfExists(io.cwd, config.authFile) : null
@@ -230,36 +369,8 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
             'Add the Better Auth admin() plugin.',
           ),
     )
-    if (url && !/^https?:\/\//i.test(url)) {
-      checks.push(
-        fail(`${label}: admin endpoint protected`, `--url must be http(s)://..., got ${url}`),
-      )
-    } else if (url) {
-      const target = `${url.replace(/\/$/, '')}/api/auth${addon.adminEndpoint}`
-      try {
-        const { status } = await io.fetch(target)
-        checks.push(
-          status === 401 || status === 403
-            ? ok(
-                `${label}: admin endpoint protected`,
-                `${target} answers ${status} without a session`,
-              )
-            : fail(
-                `${label}: admin endpoint protected`,
-                `${target} answered ${status} without a session`,
-                status === 404
-                  ? 'The plugin is not mounted on that server.'
-                  : 'Admin endpoints must require the admin role.',
-              ),
-        )
-      } catch (error) {
-        checks.push(
-          fail(
-            `${label}: admin endpoint protected`,
-            `cannot reach ${target} (${(error as Error).message})`,
-          ),
-        )
-      }
+    if (url) {
+      checks.push(await probeAdmin(io, label, url, `/api/auth${addon.adminEndpoint}`, 'plugin'))
     }
   }
 
@@ -283,13 +394,7 @@ export async function runChecks(io: Io, url: string | undefined): Promise<Check[
       detail: `${config.framework} has no route template; mount <AdminPanel /> yourself`,
     })
   }
-  if (config.addons.length > 0 && !url) {
-    checks.push({
-      status: 'skip',
-      name: 'admin endpoint protected',
-      detail: 'pass --url http://localhost:3000 to probe a running server',
-    })
-  }
+  if (config.addons.length > 0 && !url) checks.push(notProbed('http://localhost:3000'))
   return checks
 }
 

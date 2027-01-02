@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, parse, relative, sep } from 'node:path'
-import type { Detection, Framework, Orm } from './types'
+import { isSafeRelativePath } from './paths'
+import type { ConvexProject, Detection, Framework, Orm } from './types'
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -49,6 +50,35 @@ export function detectOrm(deps: Set<string>): Orm {
   if (deps.has('prisma') || deps.has('@prisma/client')) return 'prisma'
   if (deps.has('kysely')) return 'kysely'
   return 'unknown'
+}
+
+const firstExisting = (root: string, files: string[]) =>
+  files.find((file) => existsSync(join(root, file))) ?? null
+
+/** The Convex functions directory: `functions` of `convex.json` when it is a safe path. */
+function convexDir(root: string): string {
+  try {
+    const { functions } = JSON.parse(readFileSync(join(root, 'convex.json'), 'utf8')) as {
+      functions?: unknown
+    }
+    if (isSafeRelativePath(functions)) return functions.replace(/^(\.\/)+|\/+$/g, '') || 'convex'
+  } catch {
+    // No `convex.json`, or not JSON: the default directory.
+  }
+  return 'convex'
+}
+
+export const convexConfigCandidates = (dir: string) => [
+  `${dir}/convex.config.ts`,
+  `${dir}/convex.config.js`,
+]
+
+/** The app's Convex project, or null when it does not use Convex. */
+export function detectConvex(root: string, deps: Set<string>): ConvexProject | null {
+  const dir = convexDir(root)
+  const configFile = firstExisting(root, convexConfigCandidates(dir))
+  if (!deps.has('convex') && configFile === null) return null
+  return { dir, configFile, httpFile: firstExisting(root, [`${dir}/http.ts`, `${dir}/http.js`]) }
 }
 
 function* walk(root: string, dir = root, depth = 0): Generator<string> {
@@ -105,12 +135,20 @@ export function detect(root: string): Detection | null {
   if (!pkg) return null
   const deps = dependencyNames(pkg)
   const framework = detectFramework(deps)
+  const orm = detectOrm(deps)
+  const authFile = findFileCalling(root, 'betterAuth')
+  const convex = detectConvex(root, deps)
+  // Better Auth on a SQL database outside the Convex functions: the app uses
+  // Convex for something else, and the kit belongs with its Better Auth.
+  const sqlBetterAuth =
+    orm !== 'unknown' && authFile !== null && !authFile.startsWith(`${convex?.dir}/`)
   return {
     framework,
-    orm: detectOrm(deps),
-    authFile: findFileCalling(root, 'betterAuth'),
+    orm,
+    authFile,
     authClientFile: findFileCalling(root, 'createAuthClient'),
     srcDir: detectSrcDir(root, framework),
+    ...(convex && !sqlBetterAuth ? { convex } : {}),
   }
 }
 

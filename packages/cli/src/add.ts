@@ -1,14 +1,37 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
-import { ADDON_IDS, getAddon, type Addon } from './addons'
+import {
+  ADDON_IDS,
+  CONVEX_ADDON_IDS,
+  CONVEX_BASE_PATH,
+  getAddon,
+  getConvexAddon,
+  type Addon,
+  type ConvexAddon,
+} from './addons'
 import { readIfExists, review, type FileChange } from './changes'
 import { configChange, CONFIG_FILE, readConfig } from './config'
-import { addPlugin, type ImportSpec } from './edits'
-import { installedVersion } from './detect'
+import { addPlugin, useComponent, type ImportSpec } from './edits'
+import {
+  convexConfigCandidates,
+  dependencyNames,
+  installedVersion,
+  readPackageJson,
+} from './detect'
 import { checkSchema, drizzleSchemaDir, hostDeclaresAuthTables } from './schema'
-import { adminClientFile, adminRouteFile, waitlistExampleFile, type Scaffold } from './templates'
-import type { Io, KitConfig } from './types'
+import {
+  adminClientFile,
+  adminRouteFile,
+  CONVEX_COMPONENT,
+  convexConfigSource,
+  convexHttpSnippet,
+  convexIdentitySnippet,
+  convexPanelSnippet,
+  waitlistExampleFile,
+  type Scaffold,
+} from './templates'
+import type { ConvexProject, Io, KitConfig } from './types'
 
 /** The command that runs a package binary without installing it, picked from the lockfile. */
 export function packageRunner(root: string): string[] {
@@ -16,6 +39,16 @@ export function packageRunner(root: string): string[] {
   if (existsSync(join(root, 'pnpm-lock.yaml'))) return ['pnpm', 'dlx']
   if (existsSync(join(root, 'yarn.lock'))) return ['yarn', 'dlx']
   return ['npx', '--yes']
+}
+
+/** The command that installs the Convex packages the app does not declare yet, or null. */
+export function convexInstallCommand(root: string): string | null {
+  const deps = dependencyNames(readPackageJson(root) ?? {})
+  const missing = ['niway-admin-kit', 'niway-admin-kit-convex'].filter((name) => !deps.has(name))
+  if (missing.length === 0) return null
+  const [runner] = packageRunner(root)
+  const install = { bunx: 'bun add', pnpm: 'pnpm add', yarn: 'yarn add', npx: 'npm install' }
+  return `${install[runner as keyof typeof install]} ${missing.join(' ')}`
 }
 
 /**
@@ -185,18 +218,97 @@ async function migrate(io: Io, config: KitConfig, addon: Addon): Promise<boolean
   return true
 }
 
+/** Prints code for the app's own files, which the CLI does not write. */
+function printFile(io: Io, title: string, code: string) {
+  io.write(`\n${title}\n`)
+  io.write(code.replace(/^(?=.)/gm, '  ').trimEnd())
+}
+
+/**
+ * `add <addon>` in a Convex app: registers the component in `convex.config.ts`
+ * and prints the wiring of the routes and the panel. There is no SQL schema to
+ * generate or migrate: the tables belong to the component.
+ */
+async function addConvex(
+  io: Io,
+  config: KitConfig & { convex: ConvexProject },
+  addon: ConvexAddon,
+): Promise<number> {
+  const { dir } = config.convex
+  const candidates = convexConfigCandidates(dir)
+  const file =
+    config.convex.configFile ??
+    candidates.find((candidate) => readIfExists(io.cwd, candidate) !== null) ??
+    candidates[0]!
+  const before = readIfExists(io.cwd, file)
+  const changes: FileChange[] = []
+  if (before === null) changes.push({ file, before, after: convexConfigSource })
+  else {
+    const edit = useComponent(before, CONVEX_COMPONENT)
+    if (!edit.ok) {
+      io.write(`Could not edit ${file}: ${edit.reason}.`)
+      manual(
+        io,
+        file,
+        'register the component',
+        `import ${CONVEX_COMPONENT.name} from '${CONVEX_COMPONENT.from}'\n\napp.use(${CONVEX_COMPONENT.name})`,
+      )
+    } else if (edit.changed) changes.push({ file, before, after: edit.code })
+    else io.write(`${file} already registers ${CONVEX_COMPONENT.name}.`)
+  }
+
+  const addons = [...new Set([...config.addons, addon.id])]
+  changes.push(
+    configChange(io.cwd, { ...config, addons, convex: { ...config.convex, configFile: file } }),
+  )
+  const { declined } = await review(io, changes)
+  if (declined.length > 0) {
+    io.write(
+      `\nNot written: ${declined.join(', ')}. ${addon.label} is not fully installed until they are.`,
+    )
+    return 1
+  }
+
+  const installed = addons.map(getConvexAddon).filter((entry) => entry !== undefined)
+  const install = convexInstallCommand(io.cwd)
+  if (install) io.write(`\nInstall the packages: ${install}`)
+  printFile(io, `${dir}/identity.ts (skip it if you already have one):`, convexIdentitySnippet)
+  printFile(
+    io,
+    `${dir}/http.ts (keep your own routes on the same router):`,
+    convexHttpSnippet(installed),
+  )
+  printFile(io, 'The admin panel, on a route of your app:', convexPanelSnippet)
+  io.write(`\nSet the secrets on the deployment (32 random characters or more each):
+  npx convex env set ADMIN_KIT_SECRET <secret>
+  npx convex env set ADMIN_KIT_TOKEN <token>   # only for the operator CLI
+
+The operator commands then reach the deployment with:
+  ADMIN_KIT_URL=https://<deployment>.convex.site ADMIN_KIT_BASE_PATH=${CONVEX_BASE_PATH} ADMIN_KIT_TOKEN=<token>
+
+Then check the setup: admin-kit doctor`)
+  return 0
+}
+
 /** `add <addon>`: server and client plugin, schema, admin route and an example form. */
 export async function add(io: Io, addonId: string | undefined): Promise<number> {
   const addon = getAddon(addonId)
-  if (!addon) {
-    io.writeError(`Usage: admin-kit add <${ADDON_IDS.join(' | ')}>`)
+  const convexAddon = getConvexAddon(addonId)
+  const usage = (ids: string[]) => {
+    io.writeError(`Usage: admin-kit add <${ids.join(' | ')}>`)
     return 2
   }
   const config = readConfig(io.cwd)
+  if (!addon && !convexAddon) return usage(config?.convex ? CONVEX_ADDON_IDS : ADDON_IDS)
   if (!config) {
     io.write(`No ${CONFIG_FILE} here. Run \`admin-kit init\` first.`)
     return 1
   }
+  if (config.convex) {
+    if (!convexAddon) return usage(CONVEX_ADDON_IDS)
+    return addConvex(io, { ...config, convex: config.convex }, convexAddon)
+  }
+  if (!addon) return usage(ADDON_IDS)
 
   const pending: Pending = { changes: [], manualSteps: 0 }
   const serverReady = planPluginEdit(io, pending, config.authFile, 'betterAuth', addon.server)

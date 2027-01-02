@@ -1,11 +1,15 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { CONVEX_ADDONS } from './addons'
 import { run } from './index'
 import { detect } from './detect'
+import { convexHttpSnippet } from './templates'
 import {
   AUTH_SOURCE,
+  CONVEX_CONFIG_SOURCE,
   cleanupTempDirs,
+  convexApp,
   fakeIo,
   nextPrismaApp,
   read,
@@ -467,5 +471,181 @@ describe('doctor', () => {
     const io = fakeIo(tanstackDrizzleApp())
     expect(await run(['doctor'], io)).toBe(1)
     expect(text(io)).toContain('admin-kit init')
+  })
+})
+
+/** The host's own steps after `add`: install the packages and paste the routes. */
+const wire = (root: string, ...ids: string[]) => {
+  const manifest = JSON.parse(read(root, 'package.json'))
+  Object.assign(manifest.dependencies, {
+    'niway-admin-kit': '1.4.0',
+    'niway-admin-kit-convex': '1.4.0',
+  })
+  writeFiles(root, {
+    'package.json': JSON.stringify(manifest),
+    'convex/http.ts': convexHttpSnippet(ids.map((id) => CONVEX_ADDONS[id]!)),
+  })
+}
+
+describe('a Convex app', () => {
+  const REGISTERED = CONVEX_CONFIG_SOURCE.replace(
+    "static-hosting/convex.config'\n",
+    "static-hosting/convex.config'\nimport adminKit from 'niway-admin-kit-convex/convex.config'\n",
+  ).replace('app.use(staticHosting)\n', 'app.use(staticHosting)\napp.use(adminKit)\n')
+
+  it('is detected beside its frontend framework', () => {
+    expect(detect(convexApp())).toEqual({
+      framework: 'tanstack-start',
+      orm: 'unknown',
+      authFile: 'convex/auth.ts',
+      authClientFile: 'src/lib/auth-client.ts',
+      srcDir: 'src',
+      convex: { dir: 'convex', configFile: 'convex/convex.config.ts', httpFile: null },
+    })
+  })
+
+  it('takes the functions directory from convex.json, when it stays inside the project', () => {
+    const root = convexApp()
+    writeFiles(root, {
+      'convex.json': JSON.stringify({ functions: 'backend/' }),
+      'backend/http.ts': '',
+    })
+    expect(detect(root)?.convex).toEqual({
+      dir: 'backend',
+      configFile: null,
+      httpFile: 'backend/http.ts',
+    })
+    writeFiles(root, { 'convex.json': JSON.stringify({ functions: '../elsewhere' }) })
+    expect(detect(root)?.convex?.dir).toBe('convex')
+  })
+
+  it('stays a Better Auth app when Better Auth runs on SQL beside Convex', () => {
+    const root = tanstackDrizzleApp()
+    const manifest = JSON.parse(read(root, 'package.json'))
+    manifest.dependencies.convex = '^1.52.0'
+    writeFiles(root, { 'package.json': JSON.stringify(manifest) })
+    expect(detect(root)).not.toHaveProperty('convex')
+  })
+
+  it('init records it, without asking for Better Auth first', async () => {
+    const root = convexApp()
+    rmSync(join(root, 'convex/auth.ts'))
+    const io = fakeIo(root)
+    expect(await run(['init', '--yes'], io)).toBe(0)
+    expect(text(io)).toContain('convex             detected (convex/convex.config.ts)')
+    expect(text(io)).toContain('bun add niway-admin-kit niway-admin-kit-convex')
+    expect(text(io)).not.toContain('Set up Better Auth first')
+    expect(JSON.parse(read(root, 'admin-kit.json')).convex).toEqual({
+      dir: 'convex',
+      configFile: 'convex/convex.config.ts',
+      httpFile: null,
+    })
+  })
+
+  it('add registers the component once, beside the others, and prints the wiring', async () => {
+    const root = convexApp()
+    await run(['init', '-y'], fakeIo(root))
+
+    const io = fakeIo(root)
+    expect(await run(['add', 'features', '--yes'], io)).toBe(0)
+    expect(read(root, 'convex/convex.config.ts')).toBe(REGISTERED)
+    expect(text(io)).toContain('+++ b/convex/convex.config.ts')
+    expect(text(io)).toContain('+app.use(adminKit)')
+    expect(text(io)).toContain('store: createConvexComponentStore(components.adminKit)')
+    expect(text(io)).toContain("from 'niway-admin-kit/features/definition'")
+    expect(text(io)).toContain("createAdminKitClient({ basePath: '/api/admin-kit' })")
+    // No SQL schema, no route files, no edit of the app's own Better Auth.
+    expect(io.calls).toEqual([])
+    expect(existsSync(join(root, 'src/routes'))).toBe(false)
+    expect(existsSync(join(root, 'convex/http.ts'))).toBe(false)
+    expect(read(root, 'convex/auth.ts')).toContain('plugins: []')
+
+    const second = fakeIo(root)
+    expect(await run(['add', 'waitlist', '--yes'], second)).toBe(0)
+    // The config diff holds the new add-on, not a reshuffle of `init`'s keys.
+    expect(text(second)).not.toContain('-  "convex"')
+    expect(read(root, 'convex/convex.config.ts')).toBe(REGISTERED)
+    expect(text(second)).toContain('convex/convex.config.ts already registers adminKit.')
+    // The routes snippet always holds every installed add-on.
+    expect(text(second)).toContain('featuresDefinition({ host')
+    expect(text(second)).toContain('waitlistDefinition({ host })')
+    expect(JSON.parse(read(root, 'admin-kit.json')).addons).toEqual(['features', 'waitlist'])
+  })
+
+  it('add creates convex.config.ts after showing it, and writes nothing when declined', async () => {
+    const root = convexApp()
+    rmSync(join(root, 'convex/convex.config.ts'))
+    await run(['init', '-y'], fakeIo(root))
+
+    const declined = fakeIo(root)
+    expect(await run(['add', 'waitlist'], declined)).toBe(1)
+    expect(text(declined)).toContain('+++ b/convex/convex.config.ts')
+    expect(existsSync(join(root, 'convex/convex.config.ts'))).toBe(false)
+
+    expect(await run(['add', 'waitlist', '-y'], fakeIo(root))).toBe(0)
+    expect(read(root, 'convex/convex.config.ts')).toContain(
+      'const app = defineApp()\napp.use(adminKit)',
+    )
+  })
+
+  it('add leaves a config it does not understand, and says what to write', async () => {
+    const root = convexApp()
+    const custom = "import { defineApp } from 'convex/server'\n\nexport default defineApp()\n"
+    writeFiles(root, { 'convex/convex.config.ts': custom })
+    await run(['init', '-y'], fakeIo(root))
+    const io = fakeIo(root)
+    expect(await run(['add', 'waitlist', '-y'], io)).toBe(0)
+    expect(read(root, 'convex/convex.config.ts')).toBe(custom)
+    expect(text(io)).toContain('Manual step: register the component in convex/convex.config.ts')
+
+    const doctor = fakeIo(root)
+    expect(await run(['doctor'], doctor)).toBe(1)
+    expect(text(doctor)).toContain('✗ convex component')
+  })
+
+  it('doctor checks the packages, the component and the routes, and probes them', async () => {
+    const root = convexApp()
+    await run(['init', '-y'], fakeIo(root))
+    await run(['add', 'features', '-y'], fakeIo(root))
+
+    const before = fakeIo(root)
+    expect(await run(['doctor'], before)).toBe(1)
+    expect(text(before)).toContain('✗ niway-admin-kit-convex: not in package.json')
+    expect(text(before)).toContain('✓ convex component')
+    expect(text(before)).toContain('! Feature flags: routes')
+
+    wire(root, 'features')
+    const after = fakeIo(root)
+    expect(await run(['doctor'], after)).toBe(0)
+    expect(text(after)).toContain('✓ Feature flags: routes: convex/http.ts')
+    // No SQL or Better Auth checks apply.
+    expect(text(after)).not.toMatch(/table|admin role|CSRF|better-auth/)
+
+    const live = fakeIo(root)
+    expect(await run(['doctor', '--url', 'https://app.convex.site'], live)).toBe(0)
+    expect(text(live)).toContain(
+      'https://app.convex.site/api/admin-kit/features/stats answers 401 without a session',
+    )
+    const unmounted = fakeIo(root, { fetch: async () => ({ status: 404 }) })
+    expect(await run(['doctor', '--url', 'https://app.convex.site'], unmounted)).toBe(1)
+    expect(text(unmounted)).toContain('✗ Feature flags: admin endpoint protected')
+  })
+
+  it('offers features only here', async () => {
+    const root = tanstackDrizzleApp()
+    await run(['init', '-y'], fakeIo(root))
+    const io = fakeIo(root)
+    expect(await run(['add', 'features', '-y'], io)).toBe(2)
+    expect(text(io)).toContain('Usage: admin-kit add <waitlist | early-access>')
+  })
+
+  it('refuses an admin-kit.json that points outside the project', async () => {
+    const root = convexApp()
+    writeFiles(root, {
+      'admin-kit.json': JSON.stringify({ convex: { dir: 'convex', configFile: '../x.ts' } }),
+    })
+    const io = fakeIo(root)
+    expect(await run(['add', 'waitlist', '-y'], io)).toBe(1)
+    expect(text(io)).toContain('"convex.configFile" must be a relative path')
   })
 })

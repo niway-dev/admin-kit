@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPlugin, callsFunction, hasPluginCall } from './edits'
+import { addPlugin, callsFunction, hasPluginCall, useComponent } from './edits'
 
 const waitlist = { from: 'niway-admin-kit/waitlist', name: 'waitlist' }
 const code = (result: ReturnType<typeof addPlugin>) => {
@@ -139,5 +139,58 @@ export const auth = betterAuth({ plugins: [admin(), earlyAccessPlugin] })
       code: source,
       changed: false,
     })
+  })
+})
+
+describe('useComponent', () => {
+  const spec = { from: 'niway-admin-kit-convex/convex.config', name: 'adminKit' }
+  const head = "import { defineApp } from 'convex/server'\n"
+
+  it('registers after defineApp(), keeping the file style', () => {
+    const source = `import { defineApp } from "convex/server";
+
+const app = defineApp();
+
+export default app;
+`
+    const result = useComponent(source, spec)
+    expect(result).toEqual({
+      ok: true,
+      changed: true,
+      code: `import { defineApp } from "convex/server";
+import adminKit from "niway-admin-kit-convex/convex.config";
+
+const app = defineApp();
+app.use(adminKit);
+
+export default app;
+`,
+    })
+    expect(result.ok && useComponent(result.code, spec)).toMatchObject({ changed: false })
+  })
+
+  it('reuses an existing import, with or without .js', () => {
+    const source = `${head}import kit from 'niway-admin-kit-convex/convex.config.js'
+
+const app = defineApp()
+app.use(kit)
+export default app
+`
+    expect(useComponent(source, spec)).toEqual({ ok: true, code: source, changed: false })
+
+    const unused = source.replace('app.use(kit)\n', '')
+    const result = useComponent(unused, spec)
+    expect(result.ok && result.code).toBe(source)
+  })
+
+  it('refuses what it does not understand', () => {
+    for (const source of [
+      `${head}export default defineApp()\n`,
+      `${head}import adminKit from './mine'\nconst app = defineApp()\nexport default app\n`,
+      `${head}const adminKit = 1\nconst app = defineApp()\n`,
+      'const app = (\n',
+    ]) {
+      expect(useComponent(source, spec).ok, source).toBe(false)
+    }
   })
 })

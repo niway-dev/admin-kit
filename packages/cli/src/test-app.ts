@@ -95,6 +95,39 @@ export function nextPrismaApp(): string {
   return root
 }
 
+export const CONVEX_CONFIG_SOURCE = `import { defineApp } from 'convex/server'
+import betterAuth from '@convex-dev/better-auth/convex.config'
+import staticHosting from '@convex-dev/static-hosting/convex.config'
+
+const app = defineApp()
+app.use(betterAuth)
+app.use(staticHosting)
+
+export default app
+`
+
+/** A TanStack Start app on Convex, with Better Auth running as a Convex component. */
+export function convexApp(): string {
+  const root = makeTempDir('admin-kit-app-')
+  writeFiles(root, {
+    'package.json': pkg({
+      '@tanstack/react-start': '^1.0.0',
+      '@convex-dev/better-auth': '^0.10.0',
+      '@convex-dev/static-hosting': '^0.1.0',
+      'better-auth': '^1.7.7',
+      convex: '^1.52.0',
+    }),
+    'bun.lock': '',
+    'convex/convex.config.ts': CONVEX_CONFIG_SOURCE,
+    'convex/auth.ts': `import { betterAuth } from 'better-auth'
+
+export const createAuth = (database: never) => betterAuth({ database, plugins: [] })
+`,
+    'src/lib/auth-client.ts': AUTH_CLIENT_SOURCE,
+  })
+  return root
+}
+
 export type FakeIo = Io & { output: string[]; calls: string[][] }
 
 /**

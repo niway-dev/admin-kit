@@ -235,6 +235,97 @@ export function addPlugin(source: string, factory: string, plugin: ImportSpec): 
   return { ok: true, code, changed: true }
 }
 
+const isAppUse = (app: string, component?: string) => (statement: Node) => {
+  if (statement.type !== 'ExpressionStatement') return false
+  const call = statement.expression as Node
+  if (call.type !== 'CallExpression') return false
+  const callee = call.callee as Node
+  if (callee.type !== 'MemberExpression') return false
+  if ((callee.object as Node).name !== app || (callee.property as Node).name !== 'use') return false
+  const [first] = call.arguments as Node[]
+  return component === undefined || first?.name === component
+}
+
+/** True when a top-level statement binds `name` (an import, a variable or a function). */
+const binds = (statement: Node, name: string): boolean => {
+  const declaration =
+    statement.type === 'ExportNamedDeclaration' && isNode(statement.declaration)
+      ? statement.declaration
+      : statement
+  const declared =
+    declaration.type === 'ImportDeclaration'
+      ? (declaration.specifiers as Node[]).map((s) => s.local as Node)
+      : declaration.type === 'VariableDeclaration'
+        ? (declaration.declarations as Node[]).map((d) => d.id as Node)
+        : [declaration.id as Node | undefined]
+  return declared.some((id) => id?.name === name)
+}
+
+/**
+ * Registers a Convex component in `convex.config.ts`: the default import of
+ * `from` and `app.use(name)` on the `defineApp()` variable. A specifier with or
+ * without `.js` counts as the same module. Running it twice changes nothing the
+ * second time.
+ */
+export function useComponent(source: string, spec: { from: string; name: string }): EditResult {
+  let program: Node
+  try {
+    program = parseModule(source).$ast as Node
+  } catch (error) {
+    return { ok: false, reason: `the file does not parse (${(error as Error).message})` }
+  }
+  const body = program.body as Node[]
+  const declaration = body
+    .flatMap((statement) =>
+      statement.type === 'VariableDeclaration' ? (statement.declarations as Node[]) : [],
+    )
+    .find((d) => isNode(d.init) && isCallTo('defineApp')(d.init))
+  const app = (declaration?.id as Node | undefined)?.name as string | undefined
+  if (!app) return { ok: false, reason: 'no `const app = defineApp()` at the top level' }
+
+  const imports = body.filter((node) => node.type === 'ImportDeclaration')
+  const existing = imports
+    .filter(
+      (node) =>
+        node.importKind !== 'type' &&
+        String((node.source as Node).value).replace(/\.js$/, '') === spec.from,
+    )
+    .flatMap((node) => node.specifiers as Node[])
+    .find((s) => s.type === 'ImportDefaultSpecifier')
+  const name = existing ? ((existing.local as Node).name as string) : spec.name
+  if (!existing && body.some((statement) => binds(statement, name))) {
+    return { ok: false, reason: `\`${name}\` is already used for something else` }
+  }
+  if (existing && body.some(isAppUse(app, name))) {
+    return { ok: true, code: source, changed: false }
+  }
+
+  const style = detectStyle(source)
+  const quote = style.quote === 'single' ? "'" : '"'
+  const semi = style.useSemi ? ';' : ''
+  // After the last `app.use(...)`, or after `defineApp()` when there is none.
+  const anchor =
+    body.findLast(isAppUse(app)) ??
+    body.find((statement) =>
+      (statement.declarations as Node[] | undefined)?.includes(declaration!),
+    )!
+  const splices: Splice[] = [{ pos: num(anchor, 'end'), text: `\n${app}.use(${name})${semi}` }]
+  if (!existing) {
+    const line = `import ${name} from ${quote}${spec.from}${quote}${semi}`
+    const lastImport = imports[imports.length - 1]
+    splices.push(
+      lastImport
+        ? { pos: num(lastImport, 'end'), text: `\n${line}` }
+        : { pos: 0, text: `${line}\n\n` },
+    )
+  }
+  let code = source
+  for (const splice of splices.toSorted((a, b) => b.pos - a.pos)) {
+    code = code.slice(0, splice.pos) + splice.text + code.slice(splice.pos)
+  }
+  return { ok: true, code, changed: true }
+}
+
 /** Quote and semicolon style of the file, so an inserted line looks like its neighbours. */
 export function detectStyle(source: string): {
   quote: 'single' | 'double'

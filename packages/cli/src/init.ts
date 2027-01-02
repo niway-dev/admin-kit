@@ -1,3 +1,4 @@
+import { convexInstallCommand } from './add'
 import { review } from './changes'
 import { configChange, CONFIG_FILE, readConfig } from './config'
 import { detect } from './detect'
@@ -16,25 +17,41 @@ export async function init(io: Io): Promise<number> {
   io.write('Detected:')
   io.write(`  framework          ${detection.framework}`)
   io.write(`  orm                ${detection.orm}`)
-  io.write(`  Better Auth config ${describe(detection.authFile)}`)
-  io.write(`  Better Auth client ${describe(detection.authClientFile)}\n`)
-  if (detection.authFile === null) {
+  const { convex } = detection
+  if (convex) {
     io.write(
-      'No file calls betterAuth(...). Set up Better Auth first: https://better-auth.com/docs/installation\n',
+      `  convex             detected (${convex.configFile ?? `missing ${convex.dir}/convex.config.ts`})`,
     )
   }
-  if (detection.framework === 'unknown') {
-    io.write(
-      'The framework is not TanStack Start, Next.js or Hono: `add` will print manual steps.\n',
-    )
+  io.write(`  Better Auth config ${describe(detection.authFile)}`)
+  io.write(`  Better Auth client ${describe(detection.authClientFile)}\n`)
+  // A Convex app brings its own auth (Convex Auth, Clerk, Access, Better Auth)
+  // and gets no route files, so neither hint applies.
+  if (convex) {
+    const install = convexInstallCommand(io.cwd)
+    if (install) io.write(`Install the Convex component: ${install}\n`)
+  } else {
+    if (detection.authFile === null) {
+      io.write(
+        'No file calls betterAuth(...). Set up Better Auth first: https://better-auth.com/docs/installation\n',
+      )
+    }
+    if (detection.framework === 'unknown') {
+      io.write(
+        'The framework is not TanStack Start, Next.js or Hono: `add` will print manual steps.\n',
+      )
+    }
   }
 
   const existing = readConfig(io.cwd)
+  // `convex` goes last, as `readConfig` orders it, so a later diff shows only what changed.
+  const { convex: project, ...found } = detection
   const config: KitConfig = {
-    ...detection,
+    ...found,
     addons: existing?.addons ?? [],
     adminRoute: existing?.adminRoute ?? null,
     ...(existing?.tableNames ? { tableNames: existing.tableNames } : {}),
+    ...(project ? { convex: project } : {}),
   }
   const { declined } = await review(io, [configChange(io.cwd, config)])
   if (declined.length > 0) {

@@ -1,4 +1,5 @@
 import { posix } from 'node:path'
+import { CONVEX_BASE_PATH, type ConvexAddon } from './addons'
 import type { Framework } from './types'
 
 export type Scaffold = { file: string; content: string }
@@ -124,3 +125,100 @@ export default function WaitlistPage() {
   }
   return null
 }
+
+/** The component's module, and the name `convex.config.ts` imports it as. */
+export const CONVEX_COMPONENT = { from: 'niway-admin-kit-convex/convex.config', name: 'adminKit' }
+
+/** A `convex.config.ts` for an app that has none. */
+export const convexConfigSource = `import { defineApp } from 'convex/server'
+import ${CONVEX_COMPONENT.name} from '${CONVEX_COMPONENT.from}'
+
+const app = defineApp()
+app.use(${CONVEX_COMPONENT.name})
+
+export default app
+`
+
+/**
+ * `identity.ts`: the app's own users, and a token for the operator CLI. Printed,
+ * never written: only the app knows how it signs people in and who is an admin.
+ */
+export const convexIdentitySnippet = `import { composeIdentity } from 'niway-admin-kit'
+import { tokenIdentity } from 'niway-admin-kit/adapters/token'
+import { type ConvexKitCtx, convexIdentity } from 'niway-admin-kit-convex'
+import type { ActionCtx } from './_generated/server'
+
+type Ctx = ConvexKitCtx<ActionCtx>
+
+// Adapt to your auth. \`role\` must be 'admin' only for the people who run the panel.
+const people = convexIdentity<Ctx>({
+  getUser: async (ctx) => {
+    const user = await ctx.auth.getUserIdentity()
+    if (!user) return null
+    return {
+      id: user.subject,
+      email: user.email ?? '',
+      emailVerified: user.emailVerified === true,
+      role: typeof user.role === 'string' ? user.role : null,
+    }
+  },
+})
+
+// The operator CLI signs in with ADMIN_KIT_TOKEN (32 characters or more).
+const token = process.env.ADMIN_KIT_TOKEN
+
+export const identity = composeIdentity<Ctx>([
+  ...(token
+    ? [tokenIdentity<Ctx>({ tokens: [{ name: 'operator', token }], request: (ctx) => ctx.request })]
+    : []),
+  people,
+])
+`
+
+/** `http.ts` with every installed add-on. Printed, never written. */
+export function convexHttpSnippet(addons: ConvexAddon[]): string {
+  const imports = addons
+    .map(({ definition }) => `import { ${definition.name} } from '${definition.from}'`)
+    .join('\n')
+  return `import { httpRouter } from 'convex/server'
+import { roleAdminCheck } from 'niway-admin-kit'
+${imports}
+import {
+  convexHost,
+  createConvexComponentStore,
+  mountConvexHttpRoutes,
+} from 'niway-admin-kit-convex'
+import { components } from './_generated/api'
+import { httpAction } from './_generated/server'
+import { identity } from './identity'
+
+const host = convexHost({
+  store: createConvexComponentStore(components.adminKit),
+  identity,
+  secret: process.env.ADMIN_KIT_SECRET!, // 32 characters or more
+})
+
+const http = httpRouter()
+mountConvexHttpRoutes(http, {
+  addons: [
+${addons.map(({ call }) => `    ${call},`).join('\n')}
+  ],
+  runtime: { identity: host, admin: roleAdminCheck(), request: host.request, logger: host.logger },
+  httpAction,
+})
+export default http
+`
+}
+
+export const convexPanelSnippet = `import { AdminPanel } from 'niway-admin-kit/admin'
+import { createAdminKitClient } from 'niway-admin-kit/client'
+import 'niway-admin-kit/admin.css'
+
+// The routes set no CORS headers: proxy ${CONVEX_BASE_PATH}/* from your app to
+// https://<deployment>.convex.site, so the panel calls its own origin.
+const client = createAdminKitClient({ basePath: '${CONVEX_BASE_PATH}' })
+
+export function Admin() {
+  return <AdminPanel client={client} />
+}
+`

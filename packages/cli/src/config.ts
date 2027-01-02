@@ -1,6 +1,6 @@
 import { readIfExists, type FileChange } from './changes'
 import { isSafeDir, isSafeRelativePath } from './paths'
-import type { KitConfig } from './types'
+import type { ConvexProject, KitConfig } from './types'
 
 export const CONFIG_FILE = 'admin-kit.json'
 
@@ -38,6 +38,15 @@ export function readConfig(root: string): KitConfig | null {
     }
     tableNames[model] = name
   }
+  let convex: ConvexProject | undefined
+  if (typeof parsed.convex === 'object' && parsed.convex !== null) {
+    const dir = optionalPath('convex.dir', parsed.convex.dir) ?? 'convex'
+    convex = {
+      dir,
+      configFile: optionalPath('convex.configFile', parsed.convex.configFile),
+      httpFile: optionalPath('convex.httpFile', parsed.convex.httpFile),
+    }
+  }
   return {
     framework: parsed.framework ?? 'unknown',
     orm: parsed.orm ?? 'unknown',
@@ -49,6 +58,7 @@ export function readConfig(root: string): KitConfig | null {
       : [],
     adminRoute: optionalPath('adminRoute', parsed.adminRoute),
     ...(Object.keys(tableNames).length > 0 ? { tableNames } : {}),
+    ...(convex ? { convex } : {}),
   }
 }
 
