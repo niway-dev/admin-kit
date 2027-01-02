@@ -13,7 +13,9 @@ export const p1 = (
     sections={[{ id: 'invites', title: 'I', render: () => null }]}
     section="invites"
     onSectionChange={(id) =>
-      eq<'invites' | 'waitlist' | 'earlyAccess' | 'features' | 'people' | 'banners' | 'feedback'>(id)
+      eq<'invites' | 'waitlist' | 'earlyAccess' | 'features' | 'people' | 'banners' | 'feedback'>(
+        id,
+      )
     }
   />
 )

@@ -9,6 +9,7 @@ import {
 import {
   assertEndpointsMatchRoutes,
   betterAuthHost,
+  betterAuthNoStoreHooks,
   betterAuthRateLimitRules,
   betterAuthRouteRunner,
   betterAuthRuntime,
@@ -75,6 +76,7 @@ export const feedback = (options: FeedbackOptions = {}) => {
     definition,
     schema: betterAuthSchemaPort.emit(buildModels(), options.schema),
     rateLimit: betterAuthRateLimitRules(definition.routes),
+    hooks: betterAuthNoStoreHooks(definition.routes),
 
     init(context: Parameters<typeof fromAuthContext>[0]) {
       warnUnsafeRateLimitConfig(context)

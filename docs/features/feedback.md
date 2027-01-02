@@ -36,6 +36,8 @@ vote per published idea. There are no comments, uploads or anonymous submissions
   caller's own `voted`. Never the submitted text, the submitter or who voted.
 - Submitting and voting need a signed-in person; a machine token gets 401 there.
 - Missing or unpublished idea: 404, also when withdrawing a vote. Closed idea: 409.
+- `/feedback/submit`, `/public`, `/vote`, `/config` and `/list` are `private, no-store`, refusals
+  included.
 - Default limits per address: submit 5, vote 30, public list 60 per minute (`rateLimit` option). On
   Better Auth they apply when Better Auth's rate limiting is on.
 - Install: generate the schema (`npx auth generate`) and migrate; the migration only adds the two

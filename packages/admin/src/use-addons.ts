@@ -70,7 +70,14 @@ async function probe<C>(
   return { kind: 'error', addon: { id, error: result.error } }
 }
 
-const ADDON_IDS: readonly AddonId[] = ['waitlist', 'earlyAccess', 'features', 'people', 'banners', 'feedback']
+const ADDON_IDS: readonly AddonId[] = [
+  'waitlist',
+  'earlyAccess',
+  'features',
+  'people',
+  'banners',
+  'feedback',
+]
 
 /** Asks one add-on; `null` when the client has no API for it. */
 function probeAddon(client: AdminKitClient, id: AddonId): Promise<Probe> | null {

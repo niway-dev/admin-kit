@@ -90,6 +90,7 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
       input: schemas.submit,
       captcha: true,
       rateLimit: limit('submit'),
+      noStore: true,
       handler: ({ ctx, input, user }) =>
         service.submit(ctx, signedIn(user), {
           title: input.title,
@@ -106,6 +107,7 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
       auth: 'optional-user',
       input: schemas.publicList,
       rateLimit: limit('list'),
+      noStore: true,
       handler: ({ ctx, input, user }) => service.listPublic(ctx, user, input),
     }),
 
@@ -116,6 +118,7 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
       auth: 'user',
       input: schemas.vote,
       rateLimit: limit('vote'),
+      noStore: true,
       handler: ({ ctx, input, user }) => service.vote(ctx, signedIn(user), input),
     }),
 
@@ -125,6 +128,8 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
       path: '/feedback/config',
       auth: 'admin',
       operation: 'feedback.read',
+      // `operations` differs per caller.
+      noStore: true,
       handler: async ({ ctx, can }) => ({
         contractVersion: FEEDBACK_CONTRACT_VERSION,
         models: { item: FEEDBACK_ITEM_MODEL, vote: FEEDBACK_VOTE_MODEL },
@@ -143,6 +148,7 @@ export function feedbackDefinition<Ctx = unknown>(options: FeedbackDefinitionOpt
       auth: 'admin',
       operation: 'feedback.read',
       input: schemas.list,
+      noStore: true,
       handler: ({ ctx, input }) => service.list(ctx, input),
     }),
 

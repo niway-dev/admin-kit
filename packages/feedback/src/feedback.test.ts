@@ -25,7 +25,12 @@ async function setup(options: FeedbackOptions = {}, { authOptions }: Harness = {
       }),
     )
     const text = await response.text()
-    return { status: response.status, body: text ? JSON.parse(text) : null, text }
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: text ? JSON.parse(text) : null,
+      text,
+    }
   }
   const moderator = await h.sessionFor('boss@example.com', 'admin')
   const ada = await h.sessionFor('ada@example.com')
@@ -66,6 +71,26 @@ const from = (headers: Headers) => {
 }
 
 describe('feedback inbox', () => {
+  it('is not cacheable where the answer depends on who asks, refusals included', async () => {
+    const t = await setup()
+    const id = await t.shared()
+    const answers = [
+      await t.submit(t.ada),
+      await t.publicList(t.ada),
+      await t.vote(t.bob, id),
+      await t.call('/feedback/config', t.moderator),
+      await t.call('/feedback/list', t.moderator),
+      await t.call('/feedback/config', t.ada),
+      await t.call('/feedback/list'),
+      await t.call('/feedback/submit', t.ada, {}),
+      await t.publicList(t.ada, '?limit=nope'),
+      await t.call('/feedback/vote', t.ada, {}),
+    ]
+    for (const [index, answer] of answers.entries()) {
+      expect(answer.headers.get('cache-control'), String(index)).toBe('private, no-store')
+    }
+  })
+
   it('keeps a submission private until a moderator publishes it, and counts one vote each', async () => {
     const t = await setup()
 
