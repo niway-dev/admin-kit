@@ -34,18 +34,29 @@ const styles = stylex.create({
     borderColor: color.borderStrong,
     borderRadius: radius.md,
   },
+  boxError: { borderColor: color.danger },
   value: {
     flexGrow: 1,
     minWidth: 0,
+    width: '100%',
+    margin: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: radius.xs,
+    backgroundColor: 'transparent',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    // One click selects it all, for when the clipboard is not available.
-    userSelect: 'all',
+    fontFamily: 'inherit',
     fontSize: typeScale.bodySmSize,
     color: color.textPrimary,
   },
   mono: { fontFamily: font.mono, fontSize: typeScale.captionSize },
+  error: {
+    fontSize: typeScale.captionSize,
+    lineHeight: typeScale.captionLine,
+    color: color.dangerText,
+  },
 })
 
 /** @experimental */
@@ -71,6 +82,7 @@ const SHOWN_MS = 2000
 export function CopyField({ value, label, copyLabel, copiedLabel, mono }: CopyFieldProps) {
   const { t } = useAdminKit()
   const labelId = useId()
+  const inputId = useId()
   const [result, setResult] = useState<{ value: string; ok: boolean } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const mounted = useRef(false)
@@ -105,26 +117,48 @@ export function CopyField({ value, label, copyLabel, copiedLabel, mono }: CopyFi
       ? (copiedLabel ?? t('common.copied'))
       : t('common.copyFailed')
 
+  const failed = Boolean(current && !current.ok)
+  const copyButtonLabel = copyLabel ?? t('common.copy')
+
   return (
     <div {...stylex.props(styles.root)}>
       {label ? (
-        <span id={labelId} {...stylex.props(styles.label)}>
+        <label id={labelId} htmlFor={inputId} {...stylex.props(styles.label)}>
           {label}
-        </span>
+        </label>
       ) : null}
-      <div {...stylex.props(styles.box, shared.transition, shared.glassCard)}>
-        <span title={value} {...stylex.props(styles.value, mono && styles.mono)}>
-          {value}
-        </span>
+      <div
+        {...stylex.props(
+          styles.box,
+          shared.transition,
+          shared.glassCard,
+          failed && styles.boxError,
+        )}
+      >
+        <input
+          id={inputId}
+          type="text"
+          readOnly
+          value={value}
+          title={value}
+          aria-label={label ? undefined : copyButtonLabel}
+          onFocus={(event) => event.currentTarget.select()}
+          {...stylex.props(styles.value, shared.focusRing, mono && styles.mono)}
+        />
         <IconButton
           icon={current ? (current.ok ? 'check' : 'circle-alert') : 'copy'}
-          label={copyLabel ?? t('common.copy')}
+          label={copyButtonLabel}
           aria-describedby={label ? labelId : undefined}
           size="sm"
           tooltip={false}
           onClick={() => void copy()}
         />
       </div>
+      {failed ? (
+        <span aria-hidden="true" {...stylex.props(styles.error)}>
+          {status}
+        </span>
+      ) : null}
       <span role="status" {...stylex.props(shared.hidden)}>
         {status}
       </span>

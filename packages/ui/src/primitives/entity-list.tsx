@@ -133,9 +133,18 @@ const styles = stylex.create({
     fontSize: typeScale.captionSize,
     color: color.textSecondary,
   },
-  actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: space.s2 },
+  actions: {
+    display: 'flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: space.s2,
+    marginInlineStart: 'auto',
+  },
   skeletonText: { display: 'grid', flexGrow: 1, gap: space.sm, maxWidth: 260 },
 })
+
+const hasContent = (node: ReactNode) =>
+  node !== null && node !== undefined && node !== false && node !== ''
 
 /** @experimental */
 export type ActionBannerProps = {
@@ -160,12 +169,12 @@ export function ActionBanner({ title, description, actions, tone = 'neutral' }: 
       )}
     >
       <div {...stylex.props(styles.bannerText)}>
-        {title ? <span {...stylex.props(styles.bannerTitle)}>{title}</span> : null}
-        {description ? (
+        {hasContent(title) ? <span {...stylex.props(styles.bannerTitle)}>{title}</span> : null}
+        {hasContent(description) ? (
           <span {...stylex.props(styles.bannerDescription)}>{description}</span>
         ) : null}
       </div>
-      {actions ? <div {...stylex.props(styles.bannerActions)}>{actions}</div> : null}
+      {hasContent(actions) ? <div {...stylex.props(styles.bannerActions)}>{actions}</div> : null}
     </div>
   )
 }
@@ -215,7 +224,7 @@ export function EntityList({ children, 'aria-label': ariaLabel, empty, loading }
       {none && empty ? (
         empty
       ) : (
-        <ul aria-label={ariaLabel} {...stylex.props(styles.list)}>
+        <ul role="list" aria-label={ariaLabel} {...stylex.props(styles.list)}>
           {children}
         </ul>
       )}
@@ -261,7 +270,7 @@ export function EntityRow({
   const text = (
     <>
       <span {...stylex.props(styles.title)}>{title}</span>
-      {subtitle ? <span {...stylex.props(styles.subtitle)}>{subtitle}</span> : null}
+      {hasContent(subtitle) ? <span {...stylex.props(styles.subtitle)}>{subtitle}</span> : null}
     </>
   )
   const current = selected ? true : undefined
@@ -284,12 +293,12 @@ export function EntityRow({
         selected && styles.selected,
       )}
     >
-      {leading ? <div {...stylex.props(styles.leading)}>{leading}</div> : null}
+      {hasContent(leading) ? <div {...stylex.props(styles.leading)}>{leading}</div> : null}
       <div {...stylex.props(styles.main)}>
         {onClick ? (
           <button
             type="button"
-            onClick={onClick}
+            onClick={() => onClick()}
             aria-current={current}
             {...stylex.props(styles.titles, styles.button, shared.focusRing)}
           >
@@ -300,8 +309,8 @@ export function EntityRow({
         )}
         {badge}
       </div>
-      {meta ? <div {...stylex.props(styles.meta)}>{meta}</div> : null}
-      {actions ? (
+      {hasContent(meta) ? <div {...stylex.props(styles.meta)}>{meta}</div> : null}
+      {hasContent(actions) ? (
         <div data-row-ignore="" {...stylex.props(styles.actions)}>
           {actions}
         </div>

@@ -2,18 +2,18 @@
 title: People and host database adapters
 description: One Admin Kit over the host's own database (relational or Convex), interface-first adapters, and the People add-on (accounts, invitations, and open host slots for plans and business data).
 lastVerified: 2027-01-01
-status: proposed
 paths:
   - packages/core/src/ports.ts
   - packages/core/src/host.ts
   - packages/core/src/router.ts
   - packages/core/src/actions.ts
   - packages/core/src/adapters/convex.ts
+  - packages/people/src
   - packages/admin/src/panel.tsx
+  - packages/admin/src/people-section.tsx
   - packages/ui/src/public.ts
+  - packages/ui/src/primitives/entity-list.tsx
 ---
-
-> **Status: partially implemented.** The port foundation (`IdentityPort`, `StorePort`, `SchemaPort`, `executeRoute`, Better Auth, Drizzle/Hono, and Convex adapters, `AdminPanel`, and `niway-admin-kit/ui`) exists in the paths above. `UserDirectoryPort`, the `people` add-on, and any remaining UI primitives below are the agreed target design.
 
 ## What it does
 
