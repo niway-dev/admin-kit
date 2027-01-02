@@ -1236,3 +1236,321 @@ describe('batch size', () => {
     expect(result.updated).toHaveLength(2)
   })
 })
+
+describe('referrals', () => {
+  /** A referral-enabled harness that remembers each entry's status token. */
+  async function withReferrals(
+    options: NonNullable<Parameters<typeof waitlist>[0]> = {},
+    authOptions?: Parameters<typeof createHarness>[1],
+  ) {
+    const tokens: Record<string, string> = {}
+    const h = await withAdmin(
+      waitlist({
+        referrals: true,
+        hooks: { onJoin: ({ entry, statusToken }) => void (tokens[entry.email] = statusToken) },
+        ...options,
+      }),
+      authOptions,
+    )
+    const join = (email: string, referral?: unknown) =>
+      h.post('/waitlist/join', { email, ...(referral === undefined ? {} : { referral }) })
+    const status = (email: string) =>
+      h.auth.api.waitlistStatus({ query: { token: tokens[email]! } })
+    const referralOf = async (email: string) => (await status(email)).referral!
+    const codeOf = async (email: string) => (await referralOf(email)).code
+    const list = (query: Record<string, unknown> = {}) =>
+      h.auth.api.waitlistList({ headers: h.adminHeaders, query })
+    const row = (email: string) =>
+      h.sqlite.prepare('SELECT * FROM waitlistEntry WHERE email = ?').get(email) as Record<
+        string,
+        unknown
+      >
+    return { ...h, join, status, referralOf, codeOf, list, row }
+  }
+
+  it('moves a referrer up once the referred person verifies, without moving positions', async () => {
+    const h = await withReferrals()
+    await h.join('cyd@example.com')
+    await h.join('ada@example.com')
+    expect((await h.status('ada@example.com')).referral).toMatchObject({
+      verifiedReferrals: 0,
+      rank: 2,
+    })
+
+    await h.join('bob@example.com', await h.codeOf('ada@example.com'))
+    expect((await h.referralOf('ada@example.com')).verifiedReferrals).toBe(0)
+    await h.sessionFor('bob@example.com')
+    // An account is not enough: the email has to be proven.
+    expect((await h.referralOf('ada@example.com')).verifiedReferrals).toBe(0)
+    await h.verifyEmail('bob@example.com')
+
+    expect(await h.status('ada@example.com')).toMatchObject({
+      position: 2,
+      referral: { verifiedReferrals: 1, rank: 1 },
+    })
+    expect(await h.status('cyd@example.com')).toMatchObject({
+      position: 1,
+      referral: { verifiedReferrals: 0, rank: 2 },
+    })
+    // Bob is still pending: the credit needs no approval.
+    expect(await h.status('bob@example.com')).toMatchObject({ status: 'pending' })
+
+    // The default order is the queue's, not the ranking's.
+    const queue = await h.list()
+    expect(queue.entries.map((entry) => entry.email)).toEqual([
+      'cyd@example.com',
+      'ada@example.com',
+      'bob@example.com',
+    ])
+    const ranked = await h.list({ sortBy: 'rank' })
+    expect(
+      ranked.entries.map((entry) => [entry.email, entry.referralRank, entry.position]),
+    ).toEqual([
+      ['ada@example.com', 1, 2],
+      ['cyd@example.com', 2, 1],
+      ['bob@example.com', 3, 3],
+    ])
+  })
+
+  it('ignores repeat, self, unknown, malformed and bot referrals with the same answer', async () => {
+    const h = await withReferrals()
+    await h.join('ada@example.com')
+    await h.join('eve@example.com')
+    await h.join('bob@example.com')
+    const ada = await h.codeOf('ada@example.com')
+    const eve = await h.codeOf('eve@example.com')
+
+    const attempts = [
+      // Someone already on the list cannot be claimed by a later join.
+      await h.join('bob@example.com', ada),
+      // Self-referral: the same email again, with its own code.
+      await h.join('ADA@example.com', ada),
+      await h.join('unknown@example.com', 'AAAAAAAAAAAAAAAA'),
+      await h.join('long@example.com', 'x'.repeat(5000)),
+      await h.join('number@example.com', 42),
+      await h.join('object@example.com', { $ne: null }),
+      await h.post('/waitlist/join', {
+        email: 'bot@example.com',
+        referral: ada,
+        website: 'spam',
+      }),
+      await h.join('first@example.com', ada),
+      // The first join decides; a second one with another code changes nothing.
+      await h.join('first@example.com', eve),
+    ]
+    for (const response of attempts) {
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ ok: true })
+    }
+
+    expect(h.row('bot@example.com')).toBeUndefined()
+    for (const email of [
+      'bob@example.com',
+      'ada@example.com',
+      'unknown@example.com',
+      'long@example.com',
+      'number@example.com',
+      'object@example.com',
+    ]) {
+      expect(h.row(email).referrerId, email).toBeNull()
+    }
+    expect(h.row('first@example.com').referrerId).toBe(h.row('ada@example.com').id)
+  })
+
+  it('refuses the credit when the account already owns the referring entry', async () => {
+    const h = await withReferrals()
+    await h.join('ada@example.com')
+    await h.verifiedSessionFor('ada@example.com')
+    await h.join('ada.other@example.com', await h.codeOf('ada@example.com'))
+
+    const context = await h.auth.$context
+    const user = await context.internalAdapter.findUserByEmail('ada@example.com')
+    await context.internalAdapter.updateUser(user!.user.id, {
+      email: 'ada.other@example.com',
+      emailVerified: true,
+    })
+
+    expect(h.row('ada@example.com').referralCount).toBe(0)
+    expect(h.row('ada.other@example.com').referralCreditedAt).toBeNull()
+  })
+
+  it('counts every credit once under concurrent and repeated verified links', async () => {
+    const h = await withReferrals()
+    await h.join('ada@example.com')
+    const code = await h.codeOf('ada@example.com')
+    const friends = Array.from({ length: 6 }, (_, i) => `friend${i}@example.com`)
+    for (const email of friends) {
+      await h.join(email, code)
+      await h.sessionFor(email)
+    }
+
+    await Promise.all(friends.map((email) => h.verifyEmail(email)))
+    expect(h.row('ada@example.com').referralCount).toBe(6)
+
+    // Account updates run the trigger again.
+    await Promise.all([...friends, ...friends].map((email) => h.verifyEmail(email)))
+    expect((await h.referralOf('ada@example.com')).verifiedReferrals).toBe(6)
+  })
+
+  it('recounts from the credits after a failed or lost write', async () => {
+    const h = await withReferrals()
+    await h.join('ada@example.com')
+    await h.join('bob@example.com', await h.codeOf('ada@example.com'))
+    await h.sessionFor('bob@example.com')
+    h.sqlite.exec(
+      `CREATE TRIGGER no_credit BEFORE UPDATE OF referralCreditedAt ON waitlistEntry
+       BEGIN SELECT RAISE(ABORT, 'disk full'); END`,
+    )
+    await h.verifyEmail('bob@example.com')
+    // The link itself still happened.
+    expect(h.row('bob@example.com').userId).toEqual(expect.any(String))
+    expect(h.row('ada@example.com').referralCount).toBe(0)
+
+    h.sqlite.exec('DROP TRIGGER no_credit')
+    await h.verifyEmail('bob@example.com')
+    expect(h.row('ada@example.com').referralCount).toBe(1)
+
+    h.sqlite.exec('UPDATE waitlistEntry SET referralCount = 0')
+    expect((await h.referralOf('ada@example.com')).verifiedReferrals).toBe(1)
+  })
+
+  it('never credits an unverified account, also with requireVerifiedEmail off', async () => {
+    const h = await withReferrals({ requireVerifiedEmail: false })
+    await h.join('ada@example.com')
+    await h.join('bob@example.com', await h.codeOf('ada@example.com'))
+    await h.sessionFor('bob@example.com')
+    expect(h.row('bob@example.com').userId).toEqual(expect.any(String))
+    expect(h.row('ada@example.com').referralCount).toBe(0)
+    await h.verifyEmail('bob@example.com')
+    expect(h.row('ada@example.com').referralCount).toBe(1)
+  })
+
+  it('shares a rank between ties and ranks only pending entries', async () => {
+    const h = await withReferrals()
+    for (const name of ['a', 'b', 'c', 'd']) await h.join(`${name}@example.com`)
+    // Concurrent joins can leave two entries with one position.
+    h.sqlite.exec(`UPDATE waitlistEntry SET position = 2 WHERE email = 'c@example.com'`)
+    const rankOf = async (email: string) => (await h.referralOf(email)).rank
+
+    expect(await rankOf('a@example.com')).toBe(1)
+    expect(await rankOf('b@example.com')).toBe(2)
+    expect(await rankOf('c@example.com')).toBe(2)
+    expect(await rankOf('d@example.com')).toBe(4)
+
+    await h.auth.api.waitlistApprove({
+      headers: h.adminHeaders,
+      body: { id: h.row('a@example.com').id as string },
+    })
+    expect(await rankOf('a@example.com')).toBeNull()
+    expect(await rankOf('b@example.com')).toBe(1)
+    expect((await h.list({ sortBy: 'rank' })).total).toBe(3)
+  })
+
+  it('pages the ranking across credit levels and keeps ranks under a search', async () => {
+    const h = await withReferrals()
+    for (let i = 1; i <= 7; i++) await h.join(`p${i}@example.com`)
+    h.sqlite.exec(`UPDATE waitlistEntry SET referralCount = 5 WHERE email = 'p6@example.com'`)
+    h.sqlite.exec(
+      `UPDATE waitlistEntry SET referralCount = 2 WHERE email IN ('p3@example.com', 'p7@example.com')`,
+    )
+    const order = ['p6', 'p3', 'p7', 'p1', 'p2', 'p4', 'p5']
+    for (const size of [1, 2, 3, 10]) {
+      const seen: string[] = []
+      for (let offset = 0; offset < order.length; offset += size) {
+        const page = await h.list({ sortBy: 'rank', limit: size, offset })
+        expect(page.total).toBe(7)
+        seen.push(...page.entries.map((entry) => entry.email.split('@')[0]!))
+      }
+      expect(seen, `page size ${size}`).toEqual(order)
+    }
+    expect((await h.list({ sortBy: 'rank', offset: 7 })).entries).toEqual([])
+    const found = await h.list({ sortBy: 'rank', search: 'p4@' })
+    expect(found.entries.map((entry) => entry.referralRank)).toEqual([6])
+  })
+
+  it('shows the code only to its owner', async () => {
+    const h = await withReferrals()
+    const joined = await h.join('ada@example.com')
+    const code = await h.codeOf('ada@example.com')
+    expect(code).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    expect(await joined.text()).not.toContain(code)
+
+    const listed = await h.list()
+    const ranked = await h.list({ sortBy: 'rank' })
+    const approved = await h.auth.api.waitlistBulkApprove({
+      headers: h.adminHeaders,
+      body: { ids: [listed.entries[0]!.id] },
+    })
+    for (const response of [listed, ranked, approved]) {
+      expect(JSON.stringify(response)).not.toContain(code)
+    }
+    expect(await statusOf(h.list({ sortBy: 'referralCode' }))).toBe(400)
+    expect((await h.auth.api.waitlistConfig({ headers: h.adminHeaders })).referrals).toBe(true)
+
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: { token: 'forged' } }))).toBe(400)
+    expect(await statusOf(h.auth.api.waitlistStatus({ query: {} }))).toBe(401)
+    const unverified = await h.sessionFor('ada@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: unverified, query: {} }))).toBe(403)
+    const stranger = await h.verifiedSessionFor('stranger@example.com')
+    expect(await statusOf(h.auth.api.waitlistStatus({ headers: stranger, query: {} }))).toBe(404)
+  })
+
+  it('adds the columns to a list that has rows, and gives old rows a code and a zero', async () => {
+    const tokens: string[] = []
+    const hooks = {
+      onJoin: ({ statusToken }: { statusToken: string }) => void tokens.push(statusToken),
+    }
+    const before = await createHarness(waitlist({ hooks }))
+    await before.post('/waitlist/join', { email: 'old@example.com' })
+    await before.post('/waitlist/join', { email: 'older@example.com' })
+
+    const after = await createHarness(waitlist({ referrals: true, hooks }), {
+      database: before.sqlite,
+    })
+    const rows = () =>
+      before.sqlite.prepare('SELECT * FROM waitlistEntry ORDER BY position').all() as Record<
+        string,
+        unknown
+      >[]
+    expect(rows().map((row) => [row.referralCount, row.referralCode])).toEqual([
+      [0, null],
+      [0, null],
+    ])
+    // A store without column defaults (Convex) leaves the count empty.
+    before.sqlite.exec('UPDATE waitlistEntry SET referralCount = NULL')
+
+    const both = await Promise.all(
+      [0, 0].map(() => after.auth.api.waitlistStatus({ query: { token: tokens[1]! } })),
+    )
+    expect(both[0]!.referral).toEqual(both[1]!.referral)
+    expect(both[0]).toMatchObject({ position: 2, referral: { verifiedReferrals: 0, rank: 2 } })
+    expect(rows().map((row) => row.referralCount)).toEqual([0, 0])
+  })
+
+  it('changes nothing when off', async () => {
+    const tokens: string[] = []
+    const h = await withAdmin(
+      waitlist({ hooks: { onJoin: ({ statusToken }) => void tokens.push(statusToken) } }),
+    )
+    await h.post('/waitlist/join', { email: 'ada@example.com', referral: 'AAAAAAAAAAAAAAAA' })
+
+    const columns = h.sqlite.prepare('PRAGMA table_info(waitlistEntry)').all() as { name: string }[]
+    expect(columns.filter((column) => column.name.startsWith('referr'))).toEqual([])
+    const status = await h.auth.api.waitlistStatus({ query: { token: tokens[0]! } })
+    expect(Object.keys(status).sort()).toEqual(['email', 'position', 'status'])
+    const config = await h.auth.api.waitlistConfig({ headers: h.adminHeaders })
+    expect(config).not.toHaveProperty('referrals')
+    expect(
+      await statusOf(
+        h.auth.api.waitlistList({ headers: h.adminHeaders, query: { sortBy: 'rank' } }),
+      ),
+    ).toBe(400)
+  })
+
+  it('reserves the referral field names only when on', () => {
+    const additionalFields = { referral: { type: 'string' as const } }
+    expect(() => waitlist({ additionalFields })).not.toThrow()
+    expect(() => waitlist({ referrals: true, additionalFields })).toThrow(/referral/)
+    expect(() => waitlist({ referrals: true, honeypotField: 'referralCode' })).toThrow(/collides/)
+  })
+})

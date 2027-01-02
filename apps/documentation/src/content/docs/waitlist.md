@@ -284,6 +284,80 @@ whatever addresses a stranger types. Keep it a double opt-in confirmation, never
   own data if you need it, and only then send anything else.
 - Keep the rate limits below on, and see the production checklist for the proxy setup they need.
 
+## Referrals with ranking (experimental)
+
+Off by default. Turned on, every entry gets an opaque share code, and a person who gets someone to
+join through their link and verify their email earns one credit.
+
+```ts
+waitlist({ referrals: true })
+```
+
+### Migrate first
+
+The option adds four optional columns to `waitlistEntry` (`referralCode`, `referrerId`,
+`referralCount`, `referralCreditedAt`), unique on `referralCode`, with indexes on `referrerId` and
+`(status, referralCount, position)`. Run `npx auth migrate`, or `npx auth generate` and your own
+migration, **before** deploying with the option on. The playground's
+`drizzle/0012_waitlist_referrals.sql` is an example. A host that maintains its schema by hand, such
+as one on Hono and Drizzle, copies them from `buildModels(additionalFields, { referrals: true })`.
+
+Existing rows keep their position and count as zero. Each gets its code the first time its owner
+asks for their status.
+
+With the option on, `referralCode`, `referrerId`, `referralCount`, `referralCreditedAt` and
+`referral` can no longer be names of `additionalFields` or of the honeypot field.
+
+**Rollback:** turn the option off. The columns stay and nothing reads them. To remove them, drop the
+three indexes and then the columns; the recorded referrals are lost.
+
+### The join link and the status page
+
+Build the link from the code, read `ref` on your join page and pass it to the form:
+
+```tsx
+import { WaitlistForm, WaitlistReferral } from 'niway-admin-kit/react'
+
+// /waitlist?ref=<code>
+<WaitlistForm referral={ref} />
+
+// The page the confirmation email links to: /waitlist?token=<statusToken>
+<WaitlistReferral token={token} shareUrl={(code) => `https://example.com/waitlist?ref=${code}`} />
+```
+
+Both go inside the kit's provider, like the other React components. Without `token`,
+`WaitlistReferral` asks for the signed-in user's own status. With your own client, send
+`join({ email, referral })` and read `referral: { code, verifiedReferrals, rank }` from `status`.
+
+### What counts
+
+- Only the join that puts an email on the list can name a referrer. Joining again changes nothing.
+- The credit is given when an account with the referred email is **verified**, whether or not the
+  entry is approved, and even with `requireVerifiedEmail: false`. It is given once per referred
+  entry.
+- A code that is unknown or malformed, your own email, and your own account under another address
+  earn nothing. `join` answers `{ ok: true }` in every case.
+
+### Rank
+
+The eligible population is the **pending** entries. They are ordered by verified referrals, most
+first, then by position, and entries with the same of both share a rank. Approved, rejected and
+completed entries have no rank. `position` never changes.
+
+The panel shows a **Referral rank** tab beside the queue. The same data is
+`GET /waitlist/list?sortBy=rank`, admin only: each row carries `referralRank`, search, source and
+locale filter the rows without changing the ranks, and a `status` other than `pending` returns
+nothing. There is no public leaderboard.
+
+### Limits
+
+- A second address of the same person, plus-addresses included, looks like another person.
+- Someone can join another person's address with their own code first, and is credited if the owner
+  later verifies it. Treat a rank as a signal to order invites, not as proof worth paying for.
+- Credits are given when a user is created or updated. Someone whose account was already verified
+  when they joined through a link counts at their account's next update.
+- The Convex component package does not support referrals.
+
 ## Anti-abuse
 
 - **Honeypot:** a hidden form field (`website` by default, `honeypotField` to rename). A request

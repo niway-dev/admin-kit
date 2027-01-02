@@ -21,7 +21,12 @@ import {
 import { createAuthEndpoint } from 'better-auth/api'
 import { mergeSchema } from 'better-auth/db'
 import { waitlistDefinition } from '../definition'
-import { buildSchema, type BaseFieldName, type WaitlistCoreOptions } from '../model'
+import {
+  buildSchema,
+  type BaseFieldName,
+  type ReferralFieldName,
+  type WaitlistCoreOptions,
+} from '../model'
 
 export type WaitlistOptions<F extends AdditionalFields = {}> = WaitlistCoreOptions<F> & {
   /**
@@ -31,7 +36,7 @@ export type WaitlistOptions<F extends AdditionalFields = {}> = WaitlistCoreOptio
   schema?: {
     waitlistEntry?: {
       modelName?: string
-      fields?: Partial<Record<BaseFieldName | (keyof F & string), string>>
+      fields?: Partial<Record<BaseFieldName | ReferralFieldName | (keyof F & string), string>>
     }
   }
   /** Replaces the default admin check (the `admin` role). Not combinable with `access`. */
@@ -109,7 +114,9 @@ export const waitlist = <const F extends AdditionalFields = {}>(
     /** Whether the caller may read this add-on, for People's history. @experimental */
     canRead: betterAuthAllows(runtime, 'waitlist.read'),
     schema: mergeSchema(
-      buildSchema((options.additionalFields ?? {}) as AdditionalFields),
+      buildSchema((options.additionalFields ?? {}) as AdditionalFields, {
+        referrals: options.referrals === true,
+      }),
       options.schema as Parameters<typeof mergeSchema>[1],
     ),
     rateLimit: rateLimitRules,

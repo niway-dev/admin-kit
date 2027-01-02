@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createDb, schema, type Db } from '../db'
 import { createApp } from './app'
 import { createAuth } from './auth'
@@ -117,5 +117,65 @@ describe('playground waitlist, end to end', () => {
       .from(schema.user)
       .where(eq(schema.user.email, 'ada@example.com'))
     expect(row).toMatchObject({ status: 'completed', userId: ada!.id })
+  })
+})
+
+describe('playground waitlist referrals, end to end', () => {
+  /** The playground over HTTP, keeping the status links its onJoin logs. */
+  async function start(waitlistReferrals?: boolean) {
+    const links = new Map<string, string>()
+    let last = ''
+    vi.spyOn(console, 'info').mockImplementation((line: string) => {
+      last = /waitlist: (\S+) joined/.exec(line)?.[1] ?? last
+      const token = /status page \/waitlist\?token=(\S+)/.exec(line)?.[1]
+      if (token) links.set(last, token)
+    })
+    const db = await createDb('file::memory:')
+    const auth = createAuth(db, {
+      baseURL: ORIGIN,
+      secret: 'test-secret-test-secret-test-secret',
+      waitlistReferrals,
+    })
+    const app = createApp(auth)
+    const join = async (email: string, referral?: string) =>
+      (await call(app, 'POST', '/waitlist/join', { email, referral })).json()
+    const status = async (email: string) =>
+      (await call(app, 'GET', `/waitlist/status?token=${links.get(email)}`)).json() as Promise<{
+        position: number
+        referral?: { code: string; verifiedReferrals: number; rank: number | null }
+      }>
+    const verifiedSignUp = async (email: string) => {
+      await call(app, 'POST', '/sign-up/email', { name: 'Friend', email, password: PASSWORD })
+      const context = await auth.$context
+      await context.internalAdapter.updateUserByEmail(email, { emailVerified: true })
+    }
+    return { join, status, verifiedSignUp }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('ranks Ada first once the person Ada referred verifies', async () => {
+    const h = await start()
+    await h.join('cyd@example.com')
+    await h.join('ada@example.com')
+    const { code } = (await h.status('ada@example.com')).referral!
+
+    expect(await h.join('bob@example.com', code)).toEqual({ ok: true })
+    expect(await h.join('bob@example.com', code)).toEqual({ ok: true })
+    expect(await h.join('ada@example.com', code)).toEqual({ ok: true })
+    await h.verifiedSignUp('bob@example.com')
+
+    expect(await h.status('ada@example.com')).toMatchObject({
+      position: 2,
+      referral: { verifiedReferrals: 1, rank: 1 },
+    })
+  })
+
+  it('serves the same app with referrals off', async () => {
+    const h = await start(false)
+    expect(await h.join('ada@example.com', 'AAAAAAAAAAAAAAAA')).toEqual({ ok: true })
+    const status = await h.status('ada@example.com')
+    expect(status.position).toBe(1)
+    expect(status).not.toHaveProperty('referral')
   })
 })

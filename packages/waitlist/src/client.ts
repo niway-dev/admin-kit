@@ -45,6 +45,8 @@ export type WaitlistConfig = {
   maxBatchSize: number
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
+  /** Present when the server has `referrals`: `list` then accepts `sortBy: 'rank'`. */
+  referrals?: boolean
 }
 
 /** What a join form needs to render its inputs. */
@@ -66,7 +68,13 @@ export function createWaitlistApi<E = WaitlistEntry>(http: HttpClient) {
      * (`captchaToken` is experimental.)
      */
     join: (
-      body: { email: string; source?: string; locale?: string } & Record<string, unknown>,
+      body: {
+        email: string
+        source?: string
+        locale?: string
+        /** Someone's share code, with `referrals`. */
+        referral?: string
+      } & Record<string, unknown>,
       options: { captchaToken?: string; headers?: Record<string, string> } = {},
     ) =>
       http.post<JoinResult>('/waitlist/join', body, {

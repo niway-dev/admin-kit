@@ -23,6 +23,8 @@ export type AuthOptions = {
   secret: string
   /** Lets the operator CLI in with `Authorization: Bearer`. At least 32 characters. */
   adminToken?: string
+  /** Waitlist share codes and ranking. Default: on. The columns are there either way. */
+  waitlistReferrals?: boolean
 }
 
 type Identity = IdentityPort<BetterAuthCtx> | undefined
@@ -73,13 +75,22 @@ export function adminIdentity(adminToken: string | undefined): Identity {
  * stands in for "send the invite email", and one admin action the panel shows
  * as a button.
  */
-export const waitlistPlugin = (log: (line: string) => void = console.info, identity?: Identity) =>
+export const waitlistPlugin = (
+  log: (line: string) => void = console.info,
+  identity?: Identity,
+  referrals = true,
+) =>
   waitlist({
     ...access,
     identity,
+    referrals,
     additionalFields: { company: { type: 'string', label: 'Company' } },
     hooks: {
-      onJoin: ({ entry }) => log(`waitlist: ${entry.email} joined at #${entry.position}`),
+      onJoin: ({ entry, statusToken }) => {
+        log(`waitlist: ${entry.email} joined at #${entry.position}`)
+        // Stands in for the email that carries the status link.
+        log(`waitlist: status page /waitlist?token=${statusToken}`)
+      },
       onApprove: ({ entry }) => log(`waitlist: send invite to ${entry.email}`),
       onComplete: ({ entry }) => log(`waitlist: ${entry.email} signed up`),
     },
@@ -230,7 +241,10 @@ export const feedbackPlugin = (identity?: Identity) =>
  * `isFeatureEnabled` are the kit's server flags, kept next to the auth instance
  * they belong to.
  */
-export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions) {
+export function createAuth(
+  db: Db,
+  { baseURL, secret, adminToken, waitlistReferrals }: AuthOptions,
+) {
   const identity = adminIdentity(adminToken)
   const earlyAccessInstance = earlyAccessPlugin(console.info, identity)
   const featuresInstance = featuresPlugin(identity)
@@ -241,7 +255,7 @@ export function createAuth(db: Db, { baseURL, secret, adminToken }: AuthOptions)
     emailAndPassword: { enabled: true },
     plugins: [
       admin(),
-      waitlistPlugin(console.info, identity),
+      waitlistPlugin(console.info, identity, waitlistReferrals),
       earlyAccessInstance,
       featuresInstance,
       peoplePlugin(baseURL, console.info, identity),

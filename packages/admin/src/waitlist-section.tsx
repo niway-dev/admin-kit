@@ -22,6 +22,7 @@ import {
   SectionHeader,
   Select,
   StatTile,
+  Tabs,
   TileRow,
   Toolbar,
   ToolbarCount,
@@ -48,6 +49,7 @@ import {
   unique,
   type Selecting,
 } from './helpers'
+import { WaitlistRanking } from './waitlist-ranking'
 
 const PAGE_SIZE = 25
 const EXPORT_PAGE = 200
@@ -99,6 +101,7 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
   const toast = useToast()
   const api = baseApi as unknown as WaitlistApi<Row>
 
+  const [view, setView] = useState<'queue' | 'ranking'>('queue')
   const [status, setStatus] = useState(ALL)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -628,19 +631,39 @@ export function WaitlistSection({ api: baseApi, config, onPendingChange }: Waitl
         title={t('waitlist.title')}
         meta={meta}
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            iconLeft="download"
-            loading={exporting}
-            onClick={() => void exportCsv()}
-          >
-            {t('waitlist.export')}
-          </Button>
+          view === 'queue' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              iconLeft="download"
+              loading={exporting}
+              onClick={() => void exportCsv()}
+            >
+              {t('waitlist.export')}
+            </Button>
+          ) : undefined
         }
       />
 
-      {error ? (
+      {config.referrals ? (
+        <Tabs
+          value={view}
+          onValueChange={(next) => {
+            setView(next)
+            setSelected(new Map())
+            setDetailId(null)
+          }}
+          items={[
+            { value: 'queue', label: t('waitlist.view.queue') },
+            { value: 'ranking', label: t('waitlist.view.ranking') },
+          ]}
+          aria-label={t('waitlist.view')}
+        />
+      ) : null}
+
+      {view === 'ranking' ? (
+        <WaitlistRanking api={baseApi} />
+      ) : error ? (
         <Card>
           <EmptyState
             icon="cloud-off"

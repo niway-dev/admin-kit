@@ -94,7 +94,7 @@ const identity = composeIdentity([
 | `niway-admin-kit/adapters/token`             | Named bearer tokens for machines (experimental): `tokenIdentity`, read-only tokens         |
 | `niway-admin-kit/providers/captcha`          | Captcha providers (experimental): Turnstile, Better Auth passthrough, test                 |
 | `niway-admin-kit/providers/email`            | Email providers (experimental): Resend, Cloudflare, SMTP, memory                           |
-| `niway-admin-kit/react`                      | Provider, `WaitlistForm`, `EarlyAccessButton`, `FeedbackWidget`, `useFeature`              |
+| `niway-admin-kit/react`                      | Provider, `WaitlistForm`, `WaitlistReferral`, `EarlyAccessButton`, `FeedbackWidget`, `useFeature` |
 | `niway-admin-kit/admin`                      | Admin panel `AdminPanel`, which also takes your own sections                               |
 | `niway-admin-kit/ui`                         | Table, form controls, dialogs and layout for those sections (experimental)                 |
 | `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                               |

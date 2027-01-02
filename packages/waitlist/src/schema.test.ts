@@ -9,6 +9,7 @@ import { waitlist } from './plugin'
 
 const variants = {
   default: waitlist(),
+  referrals: waitlist({ referrals: true }),
   custom: waitlist({
     schema: {
       waitlistEntry: {

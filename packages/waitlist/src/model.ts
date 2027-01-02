@@ -32,6 +32,15 @@ export const BASE_FIELDS = [
 ] as const
 export type BaseFieldName = (typeof BASE_FIELDS)[number]
 
+/** The fields `referrals: true` adds. An `additionalFields` entry may not reuse them then. */
+export const REFERRAL_FIELDS = [
+  'referralCode',
+  'referrerId',
+  'referralCount',
+  'referralCreditedAt',
+] as const
+export type ReferralFieldName = (typeof REFERRAL_FIELDS)[number]
+
 export type WaitlistEntryBase = {
   id: string
   email: string
@@ -44,6 +53,14 @@ export type WaitlistEntryBase = {
   userId: string | null
   createdAt: Date
   decidedAt: Date | null
+  /** With `referrals`: the entry's opaque share code. Never in admin lists. */
+  referralCode?: string | null
+  /** With `referrals`: the entry whose code this one joined with. */
+  referrerId?: string | null
+  /** With `referrals`: how many entries referred by this one linked a verified account. */
+  referralCount?: number | null
+  /** With `referrals`: when this entry earned its referrer one credit. */
+  referralCreditedAt?: Date | null
 } & HookState
 
 export type WaitlistEntry<F extends AdditionalFields = {}> = WaitlistEntryBase & InferFields<F>
@@ -76,6 +93,15 @@ export type WaitlistCoreOptions<F extends AdditionalFields = {}> = {
    * gets a default idempotency key from `ctx.event.id`. @experimental
    */
   email?: EmailPort
+  /**
+   * Rewards verified referrals. Every entry gets an opaque share code, a join
+   * that carries it records its referrer, and the referrer gets one credit when
+   * that person links an account with a verified email. `status` returns the
+   * code, the credits and the rank; the panel gets a ranking view. It adds four
+   * columns to the model, so run your migration before turning it on. Default:
+   * `false`. @experimental
+   */
+  referrals?: boolean
   /** Extra typed fields: validated on join, stored, passed to hooks, listed in the panel. */
   additionalFields?: F
   hooks?: WaitlistHooks<WaitlistEntry<F>>
@@ -117,14 +143,37 @@ export const DEFAULT_RATE_LIMIT = {
   status: { window: 60, max: 30 },
 } as const
 
+/** @experimental */
+export type WaitlistModelOptions = {
+  /** Adds the referral columns. Pass what the add-on itself got. */
+  referrals?: boolean
+}
+
+// None of them is required: rows written before `referrals` was turned on have
+// no value, and a column that may be empty can be added to a table with rows.
+const referralFields = {
+  // Unique once set; rows from before referrals get theirs on first `status`.
+  referralCode: { type: 'string' as const, required: false, unique: true, input: false },
+  referrerId: { type: 'string' as const, required: false, input: false, index: true },
+  referralCount: { type: 'number' as const, required: false, input: false, defaultValue: 0 },
+  // The durable credit: at most one per referred entry, because it is a column of it.
+  referralCreditedAt: { type: 'date' as const, required: false, input: false },
+}
+
 /** The model as a host-neutral definition, for any schema port. @experimental */
-export function buildModels(additionalFields: AdditionalFields): ModelDefinition[] {
-  const { modelName, fields, indexes } = buildSchema(additionalFields)[WAITLIST_MODEL]
+export function buildModels(
+  additionalFields: AdditionalFields,
+  options: WaitlistModelOptions = {},
+): ModelDefinition[] {
+  const { modelName, fields, indexes } = buildSchema(additionalFields, options)[WAITLIST_MODEL]
   return [{ key: WAITLIST_MODEL, defaultName: modelName, fields, indexes }]
 }
 
 /** The schema contribution of the plugin, before the host's renames are applied. */
-export function buildSchema(additionalFields: AdditionalFields) {
+export function buildSchema(
+  additionalFields: AdditionalFields,
+  { referrals = false }: WaitlistModelOptions = {},
+) {
   assertDistinctReferences(additionalFields, ['user'])
   const extra = Object.fromEntries(
     Object.entries(additionalFields).map(([name, def]) => [name, toDbField(def)]),
@@ -160,10 +209,18 @@ export function buildSchema(additionalFields: AdditionalFields) {
         },
         decidedAt: { type: 'date' as const, required: false, input: false, index: true },
         ...hookStateSchema,
+        // Typed as always absent, so the plugin's types do not change with the option.
+        ...((referrals ? referralFields : {}) as {}),
       },
       // The panel filters by status and sorts by position: one index serves the
       // filtered list, and its `status` prefix serves the per-status counts.
-      indexes: [{ fields: ['status', 'position'] as [string, ...string[]] }],
+      indexes: [
+        { fields: ['status', 'position'] as [string, ...string[]] },
+        // The ranking counts pending entries by credits, then by position.
+        ...(referrals
+          ? [{ fields: ['status', 'referralCount', 'position'] as [string, ...string[]] }]
+          : []),
+      ],
     },
   }
 }
