@@ -244,6 +244,42 @@ as written in your database, so do not put passwords or card numbers in it.
 
 To roll back, remove `notes: true` and drop `peopleNote`. The notes are lost with the table.
 
+## Active sessions
+
+End one device's session without blocking the account. Opt in; there is no table and no migration:
+
+```ts
+people({ sessions: true })
+```
+
+A person's drawer gets a **Sessions** tab. Each session shows a device label such as
+"Chrome · macOS", when it started and when it expires. Your own session is marked **This session**.
+**End session** ends one; **End all sessions** ends every one. Both ask you to confirm the account,
+and warn you when you are about to sign yourself out. The person can sign in again.
+
+| To               | A role needs                                   |
+| ---------------- | ---------------------------------------------- |
+| see sessions     | `people.read` and `people.sessions.read`       |
+| end one session  | `people.read` and `people.sessions.revoke`     |
+| end all sessions | `people.read` and `people.sessions.revoke-all` |
+
+Without a [`permissions` map](/action-permissions/), every admin can do all three. The routes are
+`GET /people/sessions`, `POST /people/sessions/revoke` and `POST /people/sessions/revoke-all`.
+
+- The browser never receives a session token, IP address, user agent or cookie.
+- Up to 50 sessions are listed, newest first. The panel says when there are more, and **End all
+  sessions** ends those too.
+- Sessions are ended where Better Auth keeps them, `secondaryStorage` included.
+- With Better Auth's `session.cookieCache`, a route of your app that reads the session may accept an
+  ended one until the cached cookie expires. The panel says for how long. The kit's own admin checks
+  do not use that cache.
+
+With your own `UserDirectoryPort`, implement any of `listUserSessions`, `revokeUserSession` and
+`revokeAllUserSessions`. The panel offers only what you implement. Implement them with your auth
+system's own revocation: deleting rows from a session table can leave a cached session signed in.
+
+To roll back, remove `sessions: true`.
+
 ## Activity
 
 Opening a person shows two tabs. **Overview** is the account, your `renderUserDetail` included.

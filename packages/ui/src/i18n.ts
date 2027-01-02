@@ -321,6 +321,39 @@ const en = {
   'people.tabs.overview': 'Overview',
   'people.tabs.activity': 'Activity',
   'people.tabs.notes': 'Notes',
+  'people.tabs.sessions': 'Sessions',
+  'people.sessions.title': 'Active sessions',
+  'people.sessions.empty': 'No active sessions.',
+  'people.sessions.loadError': 'Couldn’t load sessions',
+  'people.sessions.unknownDevice': 'Unknown device',
+  'people.sessions.current': 'This session',
+  'people.sessions.started': 'Started {time}',
+  'people.sessions.expires': 'Expires {time}',
+  'people.sessions.end': 'End session',
+  'people.sessions.endFor': 'End session: {device}, started {time}',
+  'people.sessions.endAll': 'End all sessions',
+  'people.sessions.endTitle': 'End this session of {name}?',
+  'people.sessions.endBody':
+    '{device}, started {time}, is signed out. Other sessions of {name} stay signed in.',
+  'people.sessions.endCurrentBody':
+    'This is the session you are using now. You will be signed out of this browser.',
+  'people.sessions.endAllTitle': 'End all sessions of {name}?',
+  'people.sessions.endAllBody':
+    'Every device signed in to {email} is signed out. The account is not blocked and can sign in again.',
+  'people.sessions.endAllOwnBody':
+    'This is your own account. Every session ends, including the one you are using now, and you will have to sign in again.',
+  'people.sessions.endAllMaybeOwn':
+    'If this is your own account, you are signed out too and will have to sign in again.',
+  'people.sessions.ended': 'Session of {name} ended',
+  'people.sessions.allEnded': 'All sessions of {name} ended',
+  'people.sessions.alreadyEnded': 'That session had already ended',
+  'people.sessions.signedOut': 'You ended your own session. Sign in again to continue.',
+  'people.sessions.delay':
+    'A device can keep some access for up to {minutes} min after its session ends.',
+  'people.sessions.truncated':
+    'Showing the newest {count} sessions. End all sessions also ends the others.',
+  'people.sessions.truncatedOnly': 'Showing the newest {count} sessions.',
+  'people.sessions.noList': 'Your role does not show the list of sessions.',
   'people.notes.label': 'Add internal note',
   'people.notes.visibility': 'Only team members with access to notes can see this.',
   'people.notes.add': 'Add note',
@@ -878,6 +911,39 @@ const es: Record<MessageKey, string> = {
   'people.tabs.overview': 'Resumen',
   'people.tabs.activity': 'Actividad',
   'people.tabs.notes': 'Notas',
+  'people.tabs.sessions': 'Sesiones',
+  'people.sessions.title': 'Sesiones activas',
+  'people.sessions.empty': 'No hay sesiones activas.',
+  'people.sessions.loadError': 'No se pudieron cargar las sesiones',
+  'people.sessions.unknownDevice': 'Dispositivo desconocido',
+  'people.sessions.current': 'Esta sesión',
+  'people.sessions.started': 'Iniciada {time}',
+  'people.sessions.expires': 'Vence {time}',
+  'people.sessions.end': 'Cerrar sesión',
+  'people.sessions.endFor': 'Cerrar sesión: {device}, iniciada {time}',
+  'people.sessions.endAll': 'Cerrar todas las sesiones',
+  'people.sessions.endTitle': '¿Cerrar esta sesión de {name}?',
+  'people.sessions.endBody':
+    'Se cierra {device}, iniciada {time}. Las demás sesiones de {name} siguen abiertas.',
+  'people.sessions.endCurrentBody':
+    'Es la sesión que estás usando ahora. Se cerrará en este navegador.',
+  'people.sessions.endAllTitle': '¿Cerrar todas las sesiones de {name}?',
+  'people.sessions.endAllBody':
+    'Se cierran todos los dispositivos conectados a {email}. La cuenta no se bloquea y puede volver a entrar.',
+  'people.sessions.endAllOwnBody':
+    'Es tu propia cuenta. Se cierran todas las sesiones, incluida la que estás usando, y tendrás que volver a entrar.',
+  'people.sessions.endAllMaybeOwn':
+    'Si es tu propia cuenta, también se cierra tu sesión y tendrás que volver a entrar.',
+  'people.sessions.ended': 'Se cerró la sesión de {name}',
+  'people.sessions.allEnded': 'Se cerraron todas las sesiones de {name}',
+  'people.sessions.alreadyEnded': 'Esa sesión ya estaba cerrada',
+  'people.sessions.signedOut': 'Cerraste tu propia sesión. Vuelve a entrar para continuar.',
+  'people.sessions.delay':
+    'Un dispositivo puede conservar algo de acceso hasta {minutes} min después de cerrar su sesión.',
+  'people.sessions.truncated':
+    'Se muestran las {count} sesiones más recientes. Cerrar todas también cierra las demás.',
+  'people.sessions.truncatedOnly': 'Se muestran las {count} sesiones más recientes.',
+  'people.sessions.noList': 'Tu rol no muestra la lista de sesiones.',
   'people.notes.label': 'Añadir nota interna',
   'people.notes.visibility': 'Solo los miembros del equipo con acceso a las notas pueden ver esto.',
   'people.notes.add': 'Añadir nota',

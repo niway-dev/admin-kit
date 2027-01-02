@@ -125,6 +125,30 @@ export type UserDirectoryPage = {
   nextCursor?: string | null
 }
 
+/** One place an account is signed in, as the host still holds it. @experimental */
+export type DirectorySession = {
+  /** Opaque: names the session to `revokeUserSession`. Never its token. */
+  id: string
+  /** What signed in, e.g. `Chrome · macOS`. No IP address and no raw user agent. */
+  device: string | null
+  createdAt: Date
+  expiresAt: Date
+  /** The session making this request. */
+  current?: boolean
+}
+
+/** An account's live sessions, newest first. @experimental */
+export type UserSessions = {
+  sessions: DirectorySession[]
+  /** There are more live sessions than `limit`. */
+  truncated?: boolean
+  /**
+   * For how many seconds a device may still pass a check that trusts a cached copy
+   * of its ended session.
+   */
+  revocationDelaySeconds?: number
+}
+
 /**
  * The host's user accounts, read page by page. The kit never copies them into a
  * table of its own.
@@ -148,6 +172,18 @@ export interface UserDirectoryPort<Ctx> {
    * at that instant. Without it a timed block is refused, never made permanent.
    */
   supportsBlockExpiry?: boolean
+  /**
+   * The account's sessions that have not expired or been ended, at most `limit`.
+   * Without it the panel lists none.
+   */
+  listUserSessions?(ctx: Ctx, userId: string, options: { limit: number }): Promise<UserSessions>
+  /**
+   * Ends one session of one account, everywhere the host holds it. `false` when
+   * that account has no live session with that id.
+   */
+  revokeUserSession?(ctx: Ctx, input: { userId: string; sessionId: string }): Promise<boolean>
+  /** Ends every session of the account, everywhere the host holds them. */
+  revokeAllUserSessions?(ctx: Ctx, userId: string): Promise<void>
   countByStatus?(ctx: Ctx): Promise<Partial<Record<UserStatus, number>> & { total?: number }>
 }
 

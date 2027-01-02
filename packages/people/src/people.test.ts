@@ -2,6 +2,7 @@ import { earlyAccess } from '@admin-kit/early-access'
 import { features } from '@admin-kit/features'
 import { waitlist } from '@admin-kit/waitlist'
 import { organization } from 'better-auth/plugins'
+import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthUserDirectory, people } from './adapters/better-auth'
 import { createHarness } from './test-harness'
@@ -885,5 +886,343 @@ describe('internal notes on Better Auth', () => {
     expect(
       off.sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'peopleNote'").all(),
     ).toEqual([])
+  })
+})
+
+const MAC_CHROME =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
+const IPHONE_SAFARI =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+
+/** A secondary storage in memory, as a host's Redis or KV would be. */
+function memoryStorage() {
+  const values = new Map<string, string>()
+  return {
+    values,
+    get: async (key: string) => values.get(key) ?? null,
+    set: async (key: string, value: string) => void values.set(key, value),
+    delete: async (key: string) => void values.delete(key),
+  }
+}
+
+/** Two sessions for Ada, one for Bob, and the admin's. */
+async function withSessions(authOptions: Record<string, unknown> = {}, options = {}) {
+  const harness = await setup({ sessions: true, ...options }, authOptions)
+  const signIn = async (email: string, userAgent: string) => {
+    const response = await harness.post(
+      '/sign-in/email',
+      { email, password: harness.PASSWORD },
+      { 'user-agent': userAgent },
+    )
+    const body = (await response.json()) as { token: string }
+    const cookie = response.headers
+      .getSetCookie()
+      .map((c: string) => c.split(';')[0])
+      .join('; ')
+    return { token: body.token, headers: new Headers({ cookie }) }
+  }
+  const laptop = await signIn('ada@example.com', MAC_CHROME)
+  const phone = await signIn('ada@example.com', IPHONE_SAFARI)
+  const bob = await signIn('bob@example.com', MAC_CHROME)
+  // Signing up signed each of them in once already, with no user agent.
+  const ada = harness.idOf('ada@example.com')
+  const bobId = harness.idOf('bob@example.com')
+  /** Whether a real request with this cookie is still signed in. */
+  const signedIn = async (headers: Headers) =>
+    (await harness.call('/get-session', undefined, headers)).body !== null
+  return { ...harness, signIn, laptop, phone, bob, ada, bobId, signedIn }
+}
+
+type Listed = { id: string; device: string | null; current: boolean }
+
+describe.each([
+  ['the database', () => ({})],
+  ['a secondary storage only', () => ({ secondaryStorage: memoryStorage() })],
+  [
+    'a secondary storage and the database',
+    () => ({ secondaryStorage: memoryStorage(), session: { storeSessionInDatabase: true } }),
+  ],
+  [
+    'a secondary storage that preserves rows',
+    () => ({
+      secondaryStorage: memoryStorage(),
+      session: { storeSessionInDatabase: true, preserveSessionInDatabase: true },
+    }),
+  ],
+])('people sessions with sessions in %s', (_name, authOptions) => {
+  it('ends one session and leaves the others signed in', async () => {
+    const { call, ada, laptop, phone, bob, signedIn } = await withSessions(authOptions())
+
+    const listed = await call(`/people/sessions?userId=${ada}`)
+    expect(listed.status).toBe(200)
+    const sessions = listed.body.sessions as Listed[]
+    // The sign-up session, then the two sign-ins, newest first.
+    expect(sessions.map((s) => s.device)).toEqual(['Safari · iOS', 'Chrome · macOS', null])
+    expect(Object.keys(sessions[0]!).toSorted()).toEqual([
+      'createdAt',
+      'current',
+      'device',
+      'expiresAt',
+      'id',
+    ])
+    for (const { token } of [laptop, phone, bob]) {
+      expect(JSON.stringify(listed.body)).not.toContain(token)
+    }
+
+    const target = { userId: ada, sessionId: sessions[0]!.id }
+    const ended = await call('/people/sessions/revoke', target)
+    expect(ended).toMatchObject({ status: 200, body: { revoked: true } })
+    expect(await signedIn(phone.headers)).toBe(false)
+    expect(await signedIn(laptop.headers)).toBe(true)
+    expect(await signedIn(bob.headers)).toBe(true)
+
+    // A repeat is safe.
+    expect(await call('/people/sessions/revoke', target)).toMatchObject({
+      status: 200,
+      body: { revoked: false },
+    })
+    expect((await call(`/people/sessions?userId=${ada}`)).body.sessions).toHaveLength(2)
+  })
+
+  it('ends a session only of the account it is named with', async () => {
+    const { call, ada, bobId, bob, signedIn } = await withSessions(authOptions())
+    const [bobs] = (await call(`/people/sessions?userId=${bobId}`)).body.sessions as Listed[]
+
+    const result = await call('/people/sessions/revoke', { userId: ada, sessionId: bobs!.id })
+
+    expect(result).toMatchObject({ status: 200, body: { revoked: false } })
+    expect(await signedIn(bob.headers)).toBe(true)
+  })
+
+  it('ends every session of one account without blocking it', async () => {
+    const { call, ada, laptop, phone, bob, signedIn, signIn } = await withSessions(authOptions())
+
+    const ended = await call('/people/sessions/revoke-all', { userId: ada })
+
+    expect(ended).toMatchObject({ status: 200, body: { userId: ada, ownAccount: false } })
+    expect(await signedIn(laptop.headers)).toBe(false)
+    expect(await signedIn(phone.headers)).toBe(false)
+    expect(await signedIn(bob.headers)).toBe(true)
+    expect((await call(`/people/sessions?userId=${ada}`)).body.sessions).toEqual([])
+    // Again, with nothing left.
+    expect((await call('/people/sessions/revoke-all', { userId: ada })).status).toBe(200)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const again = await signIn('ada@example.com', MAC_CHROME)
+    expect(await signedIn(again.headers)).toBe(true)
+  })
+
+  it('marks the session of the caller, and says when the account is their own', async () => {
+    const { call, idOf, admin, signedIn } = await withSessions(authOptions())
+    const boss = idOf('boss@example.com')
+
+    const listed = await call(`/people/sessions?userId=${boss}`)
+
+    expect(listed.body.ownAccount).toBe(true)
+    const [mine] = listed.body.sessions as Listed[]
+    expect(mine!.current).toBe(true)
+    const ended = await call('/people/sessions/revoke', { userId: boss, sessionId: mine!.id })
+    expect(ended.body).toEqual({ revoked: true })
+    expect(await signedIn(admin)).toBe(false)
+    expect((await call(`/people/sessions?userId=${boss}`)).status).toBe(401)
+  })
+})
+
+describe('people sessions', () => {
+  it('neither lists nor ends an expired session', async () => {
+    const { call, ada, sqlite, laptop } = await withSessions()
+    const id = (
+      sqlite.prepare('SELECT id FROM session WHERE token = ?').get(laptop.token) as { id: string }
+    ).id
+    sqlite.prepare("UPDATE session SET expiresAt = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(id)
+
+    const listed = await call(`/people/sessions?userId=${ada}`)
+
+    expect((listed.body.sessions as Listed[]).map((s) => s.id)).not.toContain(id)
+    const ended = await call('/people/sessions/revoke', { userId: ada, sessionId: id })
+    expect(ended.body).toEqual({ revoked: false })
+  })
+
+  it('lists the newest 50 and says there are more', async () => {
+    const { call, ada, sqlite } = await withSessions()
+    const insert = sqlite.prepare(
+      'INSERT INTO session (id, token, userId, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    const at = '2026-11-01T00:00:00.000Z'
+    for (let n = 0; n < 60; n++) {
+      insert.run(`old${n}`, `tok${n}`, ada, '2999-01-01T00:00:00.000Z', at, at)
+    }
+
+    const listed = await call(`/people/sessions?userId=${ada}`)
+
+    expect(listed.body.sessions).toHaveLength(50)
+    expect(listed.body.truncated).toBe(true)
+    // One past the first page is still found by its id.
+    const ended = await call('/people/sessions/revoke', { userId: ada, sessionId: 'old0' })
+    expect(ended.body).toEqual({ revoked: true })
+    await call('/people/sessions/revoke-all', { userId: ada })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM session WHERE userId = ?').get(ada)).toEqual({
+      n: 0,
+    })
+  })
+
+  it('says how long a cached session cookie can outlive its session', async () => {
+    const { call, ada } = await withSessions({
+      session: { cookieCache: { enabled: true, maxAge: 120 } },
+    })
+
+    expect((await call(`/people/sessions?userId=${ada}`)).body.revocationDelaySeconds).toBe(120)
+  })
+
+  it('answers 404 for an account that does not exist', async () => {
+    const { call } = await withSessions()
+
+    expect((await call('/people/sessions?userId=ghost')).status).toBe(404)
+    expect((await call('/people/sessions/revoke-all', { userId: 'ghost' })).status).toBe(404)
+  })
+
+  it('checks the role on every route, and never lets an answer be cached', async () => {
+    const { auth, ORIGIN, ada, admin, sessionFor, signedIn, laptop } = await withSessions(
+      {},
+      {
+        adminRoles: ['admin', 'support'],
+        permissions: {
+          admin: ['*'],
+          support: ['people.read', 'people.sessions.read', 'people.sessions.revoke'],
+        },
+      },
+    )
+    const support = await sessionFor('sam@example.com', 'support')
+    const nobody = await sessionFor('eve@example.com')
+    const send = (path: string, headers: Headers, body?: unknown) =>
+      auth.handler(
+        new Request(`${ORIGIN}/api/auth${path}`, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            cookie: headers.get('cookie') ?? '',
+            origin: ORIGIN,
+            'content-type': 'application/json',
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        }),
+      )
+    const routes: [string, unknown?][] = [
+      [`/people/sessions?userId=${ada}`],
+      ['/people/sessions/revoke', { userId: ada, sessionId: 'none' }],
+      ['/people/sessions/revoke-all', { userId: ada }],
+    ]
+    const expectations: [Headers, number[]][] = [
+      [new Headers(), [401, 401, 401]],
+      [nobody, [403, 403, 403]],
+      [support, [200, 200, 403]],
+      [admin, [200, 200, 200]],
+    ]
+    for (const [headers, statuses] of expectations) {
+      for (const [index, [path, body]] of routes.entries()) {
+        if (headers === support && index === 2) expect(await signedIn(laptop.headers)).toBe(true)
+        const response = await send(path, headers, body)
+        expect(response.status, `${path} ${statuses[index]}`).toBe(statuses[index])
+        expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+      }
+    }
+    const config = await send('/people/config', support)
+    expect(await config.json()).toMatchObject({
+      sessionsEnabled: true,
+      canListSessions: true,
+      canRevokeSession: true,
+      canRevokeAllSessions: false,
+    })
+  })
+
+  it('has no route, config field or operation without the opt-in', async () => {
+    const { call, auth, ORIGIN, admin, idOf } = await setup({ permissions: { admin: ['*'] } })
+    const userId = idOf('ada@example.com')
+
+    for (const path of ['/people/sessions/revoke', '/people/sessions/revoke-all']) {
+      const response = await auth.handler(
+        new Request(`${ORIGIN}/api/auth${path}`, {
+          method: 'POST',
+          headers: {
+            cookie: admin.get('cookie') ?? '',
+            origin: ORIGIN,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ userId, sessionId: 'any' }),
+        }),
+      )
+      expect(response.status).toBe(404)
+    }
+    const config = (await call('/people/config')).body
+    expect(Object.keys(config).filter((key) => /session/i.test(key))).toEqual([])
+    expect(config.operations.filter((id: string) => id.startsWith('people.sessions'))).toEqual([])
+  })
+
+  it('keeps a token out of the log and the answer when the host fails', async () => {
+    const storage = memoryStorage()
+    let failing = false
+    const log = vi.fn()
+    const { call, ada, laptop, phone, signedIn } = await withSessions({
+      logger: { disabled: false, log },
+      secondaryStorage: {
+        ...storage,
+        delete: async (key: string) => {
+          if (failing) throw new Error(`could not delete ${key}`)
+          await storage.delete(key)
+        },
+      },
+    })
+    const [newest] = (await call(`/people/sessions?userId=${ada}`)).body.sessions as Listed[]
+    failing = true
+
+    const one = await call('/people/sessions/revoke', { userId: ada, sessionId: newest!.id })
+    const all = await call('/people/sessions/revoke-all', { userId: ada })
+
+    expect([one.status, all.status]).toEqual([409, 409])
+    expect(one.body.code).toBe('SESSIONS_FAILED')
+    expect(log).toHaveBeenCalled()
+    const said = JSON.stringify([one.body, all.body, log.mock.calls.flat().map((x) => inspect(x))])
+    for (const token of [laptop.token, phone.token]) expect(said).not.toContain(token)
+    failing = false
+    expect(await signedIn(phone.headers)).toBe(false)
+  })
+
+  it('keeps a session that could not be ended listed, so a retry ends it', async () => {
+    const storage = memoryStorage()
+    let failing = false
+    const { call, ada, phone, signedIn } = await withSessions({
+      secondaryStorage: {
+        ...storage,
+        delete: async (key: string) => {
+          if (failing) throw new Error('storage is down')
+          await storage.delete(key)
+        },
+      },
+    })
+    const [newest] = (await call(`/people/sessions?userId=${ada}`)).body.sessions as Listed[]
+    const target = { userId: ada, sessionId: newest!.id }
+    failing = true
+    expect((await call('/people/sessions/revoke', target)).status).toBe(409)
+    failing = false
+
+    expect(await signedIn(phone.headers)).toBe(true)
+    expect((await call(`/people/sessions?userId=${ada}`)).body.sessions).toHaveLength(3)
+    expect((await call('/people/sessions/revoke', target)).body).toEqual({ revoked: true })
+    expect(await signedIn(phone.headers)).toBe(false)
+  })
+
+  it('says so when the host refuses to delete a session', async () => {
+    const { call, ada, laptop, signedIn } = await withSessions({
+      databaseHooks: { session: { delete: { before: async () => false } } },
+    })
+    const sessions = (await call(`/people/sessions?userId=${ada}`)).body.sessions as Listed[]
+
+    const one = await call('/people/sessions/revoke', {
+      userId: ada,
+      sessionId: sessions[0]!.id,
+    })
+    const all = await call('/people/sessions/revoke-all', { userId: ada })
+
+    expect(one).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+    expect(all).toMatchObject({ status: 409, body: { code: 'SESSIONS_NOT_ENDED' } })
+    expect(await signedIn(laptop.headers)).toBe(true)
   })
 })

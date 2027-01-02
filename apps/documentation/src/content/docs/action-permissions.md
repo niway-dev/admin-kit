@@ -44,31 +44,34 @@ On the Hono adapter, pass `permissions` to `createHonoAdapter`. On Convex, set `
 
 A single action and its bulk version share one operation.
 
-| Add-on       | Operation               | Allows                                   |
-| ------------ | ----------------------- | ---------------------------------------- |
-| People       | `people.read`           | list accounts and invitations            |
-|              | `people.invite`         | send invitations                         |
-|              | `people.revoke`         | revoke invitations                       |
-|              | `people.status`         | block, activate or deactivate an account |
-|              | `people.tags`           | edit tags and saved segments (`tags`)    |
-|              | `people.notes.read`     | read internal notes (`notes`)            |
-|              | `people.notes.write`    | add notes, edit and delete your own      |
-|              | `people.notes.moderate` | delete anyone's note                     |
-| Waitlist     | `waitlist.read`         | list entries and counts                  |
-|              | `waitlist.decide`       | approve and reject                       |
-|              | `waitlist.retry`        | retry a failed hook                      |
-| Early access | `early-access.read`     | list requests and counts                 |
-|              | `early-access.decide`   | approve and reject                       |
-|              | `early-access.grant`    | grant access directly                    |
-|              | `early-access.revoke`   | revoke access                            |
-|              | `early-access.retry`    | retry a failed hook                      |
-| Features     | `features.read`         | list flags, counts and who has each one  |
-|              | `features.configure`    | change a flag's mode and opt-in          |
-|              | `features.grant`        | search people and grant them a flag      |
-|              | `features.revoke`       | revoke a grant                           |
-| Banners      | `banners.read`          | list announcements                       |
-|              | `banners.edit`          | create and edit drafts                   |
-|              | `banners.publish`       | publish, withdraw and archive            |
+| Add-on       | Operation                    | Allows                                   |
+| ------------ | ---------------------------- | ---------------------------------------- |
+| People       | `people.read`                | list accounts and invitations            |
+|              | `people.invite`              | send invitations                         |
+|              | `people.revoke`              | revoke invitations                       |
+|              | `people.status`              | block, activate or deactivate an account |
+|              | `people.tags`                | edit tags and saved segments (`tags`)    |
+|              | `people.notes.read`          | read internal notes (`notes`)            |
+|              | `people.notes.write`         | add notes, edit and delete your own      |
+|              | `people.notes.moderate`      | delete anyone's note                     |
+|              | `people.sessions.read`       | list active sessions (`sessions`)        |
+|              | `people.sessions.revoke`     | end one session                          |
+|              | `people.sessions.revoke-all` | end all of a person's sessions           |
+| Waitlist     | `waitlist.read`              | list entries and counts                  |
+|              | `waitlist.decide`            | approve and reject                       |
+|              | `waitlist.retry`             | retry a failed hook                      |
+| Early access | `early-access.read`          | list requests and counts                 |
+|              | `early-access.decide`        | approve and reject                       |
+|              | `early-access.grant`         | grant access directly                    |
+|              | `early-access.revoke`        | revoke access                            |
+|              | `early-access.retry`         | retry a failed hook                      |
+| Features     | `features.read`              | list flags, counts and who has each one  |
+|              | `features.configure`         | change a flag's mode and opt-in          |
+|              | `features.grant`             | search people and grant them a flag      |
+|              | `features.revoke`            | revoke a grant                           |
+| Banners      | `banners.read`               | list announcements                       |
+|              | `banners.edit`               | create and edit drafts                   |
+|              | `banners.publish`            | publish, withdraw and archive            |
 
 **Your own actions** are `<add-on>.action.<id>`, with `waitlist`, `early-access` or `people` as the add-on. An action with the id `gift-credits` on People is `people.action.gift-credits`.
 

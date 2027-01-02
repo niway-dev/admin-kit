@@ -609,3 +609,114 @@ describe('peopleDefinition notes', () => {
     await expect(call('peopleNotes', { userId: 'ada' })).resolves.toEqual({ notes: [], total: 0 })
   })
 })
+
+describe('peopleDefinition sessions', () => {
+  const soon = new Date(Date.now() + 60_000)
+  const held = {
+    id: 's1',
+    device: 'Chrome · macOS',
+    createdAt: new Date('2026-12-01'),
+    expiresAt: soon,
+    token: 'secret-token',
+    ipAddress: '203.0.113.7',
+  }
+  const full = () =>
+    fakeDirectory(undefined, {
+      listUserSessions: vi.fn(async () => ({
+        sessions: [held, { ...held, id: 's2', expiresAt: new Date('2020-01-01') }],
+      })),
+      revokeUserSession: vi.fn(async () => true),
+      revokeAllUserSessions: vi.fn(async () => {}),
+    })
+
+  it('returns only its own fields of the live sessions a directory holds', async () => {
+    const { call } = setup({ directory: full(), sessions: true })
+
+    const result = await call('peopleSessions', { userId: 'ada' })
+
+    expect(result).toEqual({
+      sessions: [
+        {
+          id: 's1',
+          device: 'Chrome · macOS',
+          createdAt: held.createdAt,
+          expiresAt: soon,
+          current: false,
+        },
+      ],
+      truncated: false,
+      ownAccount: false,
+      revocationDelaySeconds: 0,
+    })
+  })
+
+  it('offers only what the directory can do', async () => {
+    const directory = fakeDirectory(undefined, {
+      revokeAllUserSessions: vi.fn(async () => {}),
+    })
+    const { call } = setup({ directory, sessions: true })
+
+    await expect(call('peopleConfig')).resolves.toMatchObject({
+      sessionsEnabled: true,
+      canListSessions: false,
+      canRevokeSession: false,
+      canRevokeAllSessions: true,
+    })
+    for (const [route, input] of [
+      ['peopleSessions', { userId: 'ada' }],
+      ['peopleRevokeSession', { userId: 'ada', sessionId: 's1' }],
+    ] as const) {
+      await expect(call(route, input)).rejects.toMatchObject({ code: 'SESSIONS_UNAVAILABLE' })
+    }
+    await expect(call('peopleRevokeAllSessions', { userId: 'ada' })).resolves.toEqual({
+      userId: 'ada',
+      ownAccount: false,
+    })
+  })
+
+  it.each([
+    ['peopleSessions', 'people.sessions.read'],
+    ['peopleRevokeSession', 'people.sessions.revoke'],
+    ['peopleRevokeAllSessions', 'people.sessions.revoke-all'],
+  ] as const)('%s takes people.read and %s', async (route, operation) => {
+    const input = { userId: 'ada', sessionId: 's1' }
+    const others = [
+      'people.sessions.read',
+      'people.sessions.revoke',
+      'people.sessions.revoke-all',
+    ].filter((id) => id !== operation) as Permissions[string]
+    for (const grants of [['people.read', ...others], [operation]] as const) {
+      const directory = full()
+      const { call } = setup({ directory, sessions: true }, { admin: grants })
+      await expect(call(route, input)).rejects.toMatchObject({ code: 'OPERATION_DENIED' })
+      expect(directory.listUserSessions).not.toHaveBeenCalled()
+      expect(directory.revokeUserSession).not.toHaveBeenCalled()
+      expect(directory.revokeAllUserSessions).not.toHaveBeenCalled()
+    }
+    const granted = setup(
+      { directory: full(), sessions: true },
+      { admin: ['people.read', operation] },
+    )
+    await expect(granted.call(route, input)).resolves.toBeDefined()
+  })
+
+  it('answers and logs a directory failure without its text', async () => {
+    const directory = fakeDirectory(undefined, {
+      revokeUserSession: vi.fn(async () => {
+        throw new Error('no key secret-token')
+      }),
+    })
+    const { call, errors } = setup({ directory, sessions: true })
+
+    const failure = await call('peopleRevokeSession', { userId: 'ada', sessionId: 's1' }).catch(
+      (error: Error) => error,
+    )
+
+    expect(failure).toMatchObject({ status: 'CONFLICT', code: 'SESSIONS_FAILED' })
+    expect(errors).toHaveBeenCalledWith('admin-kit: could not end the session', {
+      userId: 'ada',
+      error: 'Error',
+    })
+    expect(JSON.stringify([failure.message, errors.mock.calls])).not.toContain('secret-token')
+  })
+})

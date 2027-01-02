@@ -31,6 +31,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
    ([tags and segments](tags-and-segments.md)).
 9. With `notes: true`, the drawer has a Notes tab for the team
    ([internal notes](internal-notes.md)).
+10. With `sessions: true`, the drawer lists an account's sessions and ends them
+    ([active sessions](active-sessions.md)).
 
 ## Decisions
 

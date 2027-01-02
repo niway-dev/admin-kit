@@ -1,6 +1,7 @@
 import {
   type AccessConfig,
   type AdminCheck,
+  type DirectorySession,
   type DirectoryUser,
   type Filter,
   type IdentityPort,
@@ -21,7 +22,8 @@ import {
   betterAuthHost,
   fromAuthContext,
 } from '@admin-kit/core/adapters/better-auth'
-import { createAuthEndpoint } from 'better-auth/api'
+import { createAuthEndpoint, getSessionFromCtx } from 'better-auth/api'
+import { deviceLabel } from '../device'
 import { peopleDefinition } from '../definition'
 import { buildModels, resolveInvitations, type PeopleCoreOptions } from '../model'
 
@@ -70,6 +72,69 @@ type Where = Omit<Filter, 'operator'> & { operator?: Filter['operator'] | 'not_i
 
 /** How many banned rows are read at a time. */
 const BANNED_PAGE = 500
+
+type SessionRow = {
+  id: string
+  userId: string
+  token: string
+  userAgent?: string | null
+  createdAt: Date | string | number
+  expiresAt: Date | string | number
+}
+
+/** Better Auth's default for `session.cookieCache.maxAge`. */
+const COOKIE_CACHE_SECONDS = 300
+
+/**
+ * Whether the session table is the record of who is signed in. With a secondary
+ * storage it is only when rows are written there and deleted when a session ends,
+ * which is Better Auth's own rule.
+ */
+function sessionsInDatabase({ secondaryStorage, session }: BetterAuthCtx['options']) {
+  return (
+    !secondaryStorage ||
+    (session?.storeSessionInDatabase === true && session.preserveSessionInDatabase !== true)
+  )
+}
+
+/** Better Auth's session store, which knows every place a session is kept. */
+function sessionStore(ctx: BetterAuthCtx) {
+  if (!ctx.endpoint) throw new Error('admin-kit: sessions need a request')
+  return ctx.endpoint.context.internalAdapter
+}
+
+const isLive = (row: { expiresAt: Date | string | number }) =>
+  new Date(row.expiresAt).getTime() > Date.now()
+
+const liveRowsOf = (userId: string) => [
+  { field: 'userId', value: userId },
+  { field: 'expiresAt', operator: 'gt' as const, value: new Date() },
+]
+
+/** One live session of that account, and of no other. */
+async function findSessionRow(ctx: BetterAuthCtx, userId: string, sessionId: string) {
+  if (sessionsInDatabase(ctx.options)) {
+    return ctx.adapter.findOne<SessionRow>({
+      model: 'session',
+      where: [{ field: 'id', value: sessionId }, ...liveRowsOf(userId)],
+    })
+  }
+  const rows = (await sessionStore(ctx).listSessions(userId)) as SessionRow[]
+  return rows.find((row) => String(row.id) === sessionId && isLive(row)) ?? null
+}
+
+async function currentSessionId(ctx: BetterAuthCtx): Promise<string | null> {
+  if (!ctx.endpoint) return null
+  try {
+    const current = await getSessionFromCtx(ctx.endpoint)
+    return current ? String(current.session.id) : null
+  } catch {
+    return null
+  }
+}
+
+const sessionsNotEnded = () =>
+  new KitError('CONFLICT', 'SESSIONS_NOT_ENDED', 'The session could not be ended. Try again.')
 
 /** Whether each directory built here may change a status under the host's options. */
 const statusWritable = new WeakMap<object, (options: BetterAuthCtx['options']) => boolean>()
@@ -192,6 +257,66 @@ export function betterAuthUserDirectory(
         limit: ids.length,
       })
       return rows.map(toUser)
+    },
+
+    async listUserSessions(ctx, userId, { limit }) {
+      let rows: SessionRow[]
+      if (sessionsInDatabase(ctx.options)) {
+        rows = await ctx.adapter.findMany<SessionRow>({
+          model: 'session',
+          where: liveRowsOf(userId),
+          sortBy: { field: 'createdAt', direction: 'desc' },
+          limit: limit + 1,
+        })
+      } else {
+        const stored = (await sessionStore(ctx).listSessions(userId)) as SessionRow[]
+        rows = stored
+          .filter(isLive)
+          .toSorted((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      }
+      const current = await currentSessionId(ctx)
+      const cache = ctx.options.session?.cookieCache
+      return {
+        sessions: rows.slice(0, limit).map((row): DirectorySession => {
+          const id = String(row.id)
+          return {
+            id,
+            device: deviceLabel(row.userAgent),
+            createdAt: new Date(row.createdAt),
+            expiresAt: new Date(row.expiresAt),
+            current: id === current,
+          }
+        }),
+        truncated: rows.length > limit,
+        ...(cache?.enabled ? { revocationDelaySeconds: cache.maxAge ?? COOKIE_CACHE_SECONDS } : {}),
+      }
+    },
+
+    async revokeUserSession(ctx, { userId, sessionId }) {
+      const row = await findSessionRow(ctx, userId, sessionId)
+      if (!row) return false
+      const store = sessionStore(ctx)
+      // First the cached copy, which is what signs requests in. Better Auth unlists a
+      // session before it deletes it, so a failure between the two would leave one
+      // that still works and no retry finds.
+      await ctx.options.secondaryStorage?.delete(row.token)
+      // Then the row, and the account's list of sessions.
+      await store.deleteSession(row.token)
+      // A delete hook of the host's can refuse, without throwing.
+      const left = await store.findSession(row.token)
+      if (left && isLive(left.session)) throw sessionsNotEnded()
+      return true
+    },
+
+    async revokeAllUserSessions(ctx, userId) {
+      const startedAt = Date.now()
+      const store = sessionStore(ctx)
+      await store.deleteUserSessions(userId)
+      // Only what was there before: a sign-in made meanwhile is a new session.
+      const left = (await store.listSessions(userId, { onlyActiveSessions: true })) as SessionRow[]
+      if (left.some((row) => isLive(row) && new Date(row.createdAt).getTime() < startedAt)) {
+        throw sessionsNotEnded()
+      }
     },
 
     async countByStatus(ctx) {
@@ -340,6 +465,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
   const invitationsEnabled = resolveInvitations(options.invitations).enabled
   const tagsEnabled = options.tags === true
   const notesEnabled = options.notes === true
+  const sessionsEnabled = options.sessions === true
 
   const run = betterAuthRouteRunner(
     betterAuthRuntime({
@@ -449,6 +575,24 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
     ),
   }
 
+  const sessionEndpoints = {
+    peopleSessions: createAuthEndpoint(
+      '/people/sessions',
+      { method: 'GET', query: schemas.sessions },
+      (c) => run(c, route.peopleSessions, c.query, (out) => c.json(out)),
+    ),
+    peopleRevokeSession: createAuthEndpoint(
+      '/people/sessions/revoke',
+      { method: 'POST', body: schemas.revokeSession },
+      (c) => run(c, route.peopleRevokeSession, c.body, (out) => c.json(out)),
+    ),
+    peopleRevokeAllSessions: createAuthEndpoint(
+      '/people/sessions/revoke-all',
+      { method: 'POST', body: schemas.sessions },
+      (c) => run(c, route.peopleRevokeAllSessions, c.body, (out) => c.json(out)),
+    ),
+  }
+
   return {
     id: 'people' as const,
     /** The host-neutral definition this plugin mounts. @experimental */
@@ -535,6 +679,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       ...((invitationsEnabled ? invitationEndpoints : {}) as typeof invitationEndpoints),
       ...((tagsEnabled ? tagEndpoints : {}) as typeof tagEndpoints),
       ...((notesEnabled ? noteEndpoints : {}) as typeof noteEndpoints),
+      ...((sessionsEnabled ? sessionEndpoints : {}) as typeof sessionEndpoints),
     }),
   }
 }
