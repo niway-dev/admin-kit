@@ -90,6 +90,18 @@ describe('banners: drafts and publication', () => {
     }
   })
 
+  it('marks a request refused by validation as private too', async () => {
+    const h = await setup()
+    for (const [path, body] of [
+      [`/banners/active?path=${'x'.repeat(5000)}`, undefined],
+      ['/banners/dismiss', {}],
+    ] as const) {
+      const response = await h.call(path, body)
+      expect(response.status, path).toBe(400)
+      expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+    }
+  })
+
   it('refuses links that are not a local path or HTTPS, and bodies over 500 characters', async () => {
     const h = await setup()
     const unsafe = [

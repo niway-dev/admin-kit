@@ -25,6 +25,10 @@ import { formatInstant } from './format'
 
 const PAGE = 25
 
+/** An instant as a `datetime-local` value: the admin's own time, to the minute. */
+const localInput = (at: Date) =>
+  new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+
 /** A dropped connection rejects instead of answering with an error. */
 const settle = <T,>(call: Promise<T>) => call.catch(() => null)
 
@@ -44,13 +48,21 @@ const stateOf = (code: ListedInviteCode) =>
 type InviteCodesProps = {
   api: PeopleApi
   maxUses: number
+  maxExpiry: string | undefined
   canList: boolean
   canCreate: boolean
   canRevoke: boolean
 }
 
 /** Limited sign-up codes: a banner, the list of codes in a drawer and the create dialog. */
-export function InviteCodes({ api, maxUses, canList, canCreate, canRevoke }: InviteCodesProps) {
+export function InviteCodes({
+  api,
+  maxUses,
+  maxExpiry,
+  canList,
+  canCreate,
+  canRevoke,
+}: InviteCodesProps) {
   const { t, locale } = useAdminKit()
   const toast = useToast()
   const [open, setOpen] = useState(false)
@@ -250,6 +262,7 @@ export function InviteCodes({ api, maxUses, canList, canCreate, canRevoke }: Inv
         api={api}
         open={creation.open}
         maxUses={maxUses}
+        maxExpiry={maxExpiry}
         onClose={() => setCreation((value) => ({ ...value, open: false }))}
         onChanged={reload}
       />
@@ -261,22 +274,32 @@ function CreateInviteCode({
   api,
   open,
   maxUses,
+  maxExpiry,
   onClose,
   onChanged,
 }: {
   api: PeopleApi
   open: boolean
   maxUses: number
+  maxExpiry: string | undefined
   onClose: () => void
   onChanged: () => void
 }) {
-  const { t } = useAdminKit()
+  const { t, locale } = useAdminKit()
   const [label, setLabel] = useState('')
   const [uses, setUses] = useState('1')
   const [expires, setExpires] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ field?: 'uses' | 'expires'; message: string } | null>(null)
   const [created, setCreated] = useState<{ code: string; link: string | null } | null>(null)
+
+  const latest = maxExpiry ? new Date(maxExpiry) : null
+
+  /** The plaintext code leaves state with the dialog, which stays mounted while closed. */
+  function close() {
+    setCreated((shown) => shown && { code: '', link: shown.link === null ? null : '' })
+    onClose()
+  }
 
   async function submit() {
     const count = Number(uses)
@@ -287,6 +310,10 @@ function CreateInviteCode({
     const at = expires ? new Date(expires) : null
     if (at && !(at.getTime() > Date.now())) {
       return setError({ field: 'expires', message: t('people.codes.expiresError') })
+    }
+    if (at && latest && at > latest) {
+      const time = formatInstant(latest, locale)
+      return setError({ field: 'expires', message: t('people.codes.expiresTooLate', { time }) })
     }
     setBusy(true)
     setError(null)
@@ -309,17 +336,17 @@ function CreateInviteCode({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => !next && !busy && onClose()}
+      onOpenChange={(next) => !next && !busy && close()}
       title={t(created ? 'people.codes.createdTitle' : 'people.codes.create')}
       description={created ? t('people.codes.createdBody') : undefined}
       footer={
         created ? (
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" onClick={close}>
             {t('people.codes.done')}
           </Button>
         ) : (
           <>
-            <Button variant="ghost" disabled={busy} onClick={onClose}>
+            <Button variant="ghost" disabled={busy} onClick={close}>
               {t('common.cancel')}
             </Button>
             <Button variant="primary" loading={busy} onClick={() => void submit()}>
@@ -331,9 +358,9 @@ function CreateInviteCode({
     >
       {created ? (
         <CopyField
-          label={t(created.link ? 'people.codes.link' : 'people.codes.code')}
+          label={t(created.link !== null ? 'people.codes.link' : 'people.codes.code')}
           value={created.link ?? created.code}
-          copyLabel={t(created.link ? 'people.codes.copyLink' : 'people.codes.copyCode')}
+          copyLabel={t(created.link !== null ? 'people.codes.copyLink' : 'people.codes.copyCode')}
           mono
         />
       ) : (
@@ -361,6 +388,7 @@ function CreateInviteCode({
           >
             <Input
               type="datetime-local"
+              max={latest ? localInput(latest) : undefined}
               value={expires}
               onChange={(e) => setExpires(e.target.value)}
             />

@@ -14,6 +14,7 @@ import {
 } from '@admin-kit/core'
 import {
   assertEndpointsMatchRoutes,
+  betterAuthNoStoreHooks,
   betterAuthRouteRunner,
   betterAuthRuntime,
   betterAuthSchemaPort,
@@ -22,7 +23,7 @@ import {
   betterAuthHost,
   fromAuthContext,
 } from '@admin-kit/core/adapters/better-auth'
-import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
+import { createAuthEndpoint, getSessionFromCtx } from 'better-auth/api'
 import { deviceLabel } from '../device'
 import type { InviteClaim } from '../invite-codes'
 import { peopleDefinition } from '../definition'
@@ -243,7 +244,9 @@ const ATOMIC_ADAPTERS: ReadonlySet<string> = new Set([
 
 /** Invite codes' atomic write on Better Auth's own adapter. */
 export const betterAuthInviteCodeAtomic: InviteCodeAtomic<BetterAuthCtx> = {
-  supports: (ctx) => ATOMIC_ADAPTERS.has(ctx.adapter.id),
+  // An older Better Auth has no `incrementOne` at all.
+  supports: (ctx) =>
+    ATOMIC_ADAPTERS.has(ctx.adapter.id) && typeof ctx.adapter.incrementOne === 'function',
   async compareAndSet(ctx, { id, version, values }) {
     const row = await ctx.adapter.incrementOne({
       model: INVITE_CODE_MODEL,
@@ -775,19 +778,7 @@ export const people = <Extra extends Record<string, unknown> = Record<string, un
       options.schema,
     ),
 
-    // Better Auth refuses bad input before a route runs, where the runner's
-    // no-store header is never set.
-    hooks: {
-      after: [
-        {
-          matcher: (context: { path?: string }) =>
-            inviteCodesEnabled && (context.path?.startsWith('/people/invite-codes') ?? false),
-          handler: createAuthMiddleware(async (c) => {
-            c.setHeader('cache-control', 'private, no-store')
-          }),
-        },
-      ],
-    },
+    hooks: betterAuthNoStoreHooks(definition.routes),
 
     init(context: AuthContextArg) {
       if (writable) {

@@ -136,7 +136,8 @@ const unavailable = () =>
   new KitError(
     'BAD_REQUEST',
     'INVITE_CODES_UNAVAILABLE',
-    'This database adapter cannot enforce a usage cap',
+    'Invite codes cannot enforce a usage cap here: no atomic write is configured, or this ' +
+      'database adapter has no confirmed one',
   )
 const busy = () =>
   new KitError('CONFLICT', 'INVITE_CODE_BUSY', 'The invite code is busy. Try again.')

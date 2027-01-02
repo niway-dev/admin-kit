@@ -127,6 +127,8 @@ export type PeopleConfig = {
   inviteCodesEnabled?: boolean
   /** The most uses one invite code may have. */
   maxCodeUses?: number
+  /** The latest expiry a code may have, as an ISO instant. */
+  maxCodeExpiry?: string
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }

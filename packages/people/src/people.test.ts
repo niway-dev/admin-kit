@@ -1,12 +1,11 @@
 import { earlyAccess } from '@admin-kit/early-access'
 import { features } from '@admin-kit/features'
 import { waitlist } from '@admin-kit/waitlist'
-import { organization } from 'better-auth/plugins'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
-import { admin as adminPlugin } from 'better-auth/plugins'
+import { admin as adminPlugin, organization } from 'better-auth/plugins'
 import { betterAuthInviteCodeAtomic, betterAuthUserDirectory, people } from './adapters/better-auth'
 import { deviceLabel } from './device'
 import { createHarness } from './test-harness'
@@ -1137,6 +1136,17 @@ describe('people sessions', () => {
         expect(response.headers.get('cache-control'), path).toBe('private, no-store')
       }
     }
+    // Refused by validation, before any route runs.
+    const invalid: [string, unknown?][] = [
+      ['/people/sessions'],
+      ['/people/sessions/revoke', { userId: ada }],
+      ['/people/sessions/revoke-all', {}],
+    ]
+    for (const [path, body] of invalid) {
+      const response = await send(path, admin, body)
+      expect(response.status, path).toBe(400)
+      expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+    }
     const config = await send('/people/config', support)
     expect(await config.json()).toMatchObject({
       sessionsEnabled: true,
@@ -1648,6 +1658,7 @@ describe('invite codes', () => {
     expect((await bare.call('/people/config')).body.inviteCodesEnabled).toBeUndefined()
     const refused = await bare.call(CREATE, { maxUses: 1 })
     expect(refused).toMatchObject({ status: 400, body: { code: 'INVITE_CODES_UNAVAILABLE' } })
+    expect(refused.body.message).toMatch(/no atomic write is configured.*database adapter/)
     const claim = attempt('a'.repeat(22), 1)
     expect(await bare.codes.reserve(claim)).toEqual({ ok: false })
 
@@ -1657,6 +1668,31 @@ describe('invite codes', () => {
     ;(await own.auth.$context).adapter.id = 'prisma'
     const { code } = await own.create()
     expect((await own.codes.reserve(attempt(code, 1))).ok).toBe(true)
+  })
+
+  it('stays off on a Better Auth without incrementOne', async () => {
+    const bare = await withCodes({ inviteCodes: true })
+    const context = await bare.auth.$context
+    ;(context.adapter as { incrementOne?: unknown }).incrementOne = undefined
+    expect((await bare.call('/people/config')).body.inviteCodesEnabled).toBeUndefined()
+    expect(await bare.call(CREATE, { maxUses: 1 })).toMatchObject({
+      status: 400,
+      body: { code: 'INVITE_CODES_UNAVAILABLE' },
+    })
+    expect(await bare.codes.reserve(attempt('a'.repeat(22), 1))).toEqual({ ok: false })
+  })
+
+  it('leaves the model and operations out of the config when it cannot enforce a cap', async () => {
+    const bare = await withCodes({ inviteCodes: true, permissions: { admin: ['*'] } })
+    const config = async () => (await bare.call('/people/config')).body
+    expect((await config()).models.inviteCode).toBe('peopleInviteCode')
+    expect((await config()).operations).toContain('people.invite-codes.create')
+
+    ;(await bare.auth.$context).adapter.id = 'prisma'
+    expect((await config()).models).not.toHaveProperty('inviteCode')
+    expect(
+      (await config()).operations.filter((id: string) => id.startsWith('people.invite-codes.')),
+    ).toEqual([])
   })
 
   it('holds the cap on the memory adapter', async () => {

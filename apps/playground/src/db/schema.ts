@@ -202,9 +202,8 @@ export const peopleNote = sqliteTable(
   (table) => [index('peopleNote_userId_createdAt_idx').on(table.userId, table.createdAt)],
 )
 
-// The kit's features models, as `auth generate` writes them for this host. A
-// key has a state row only once an admin touches it; `featureGrant` holds one
-// row per person and key, an admin grant or the person's own Labs opt-in.
+// Limited sign-up codes (`people({ inviteCodes: true })`). Only the code's digest
+// is stored; `claims` holds its holds and redemptions, guarded by `version`.
 export const peopleInviteCode = sqliteTable(
   'peopleInviteCode',
   {
@@ -223,6 +222,9 @@ export const peopleInviteCode = sqliteTable(
   (table) => [index('peopleInviteCode_createdAt_idx').on(table.createdAt)],
 )
 
+// The kit's features models, as `auth generate` writes them for this host. A
+// key has a state row only once an admin touches it; `featureGrant` holds one
+// row per person and key, an admin grant or the person's own Labs opt-in.
 export const featureState = sqliteTable('featureState', {
   id: text('id').primaryKey(),
   key: text('key').notNull().unique(),

@@ -1089,6 +1089,36 @@ describe('invite codes', () => {
     expect(screen.queryByDisplayValue(link)).toBeNull()
   })
 
+  it('drops the code from the dialog as soon as it closes', async () => {
+    // An exit animation that never ends keeps the closed dialog mounted.
+    const proto = Element.prototype as { getAnimations?: () => unknown[] }
+    const original = proto.getAnimations
+    proto.getAnimations = () => [{ finished: new Promise(() => {}) }]
+    try {
+      await renderPanel(codesApi())
+      await press('Create invite code')
+      await press('Create code')
+      await screen.findByDisplayValue(link)
+      await press('Done')
+      expect(screen.queryByDisplayValue(link)).toBeNull()
+    } finally {
+      proto.getAnimations = original
+    }
+  })
+
+  it('refuses an expiry past the latest the server takes, on that field', async () => {
+    const api = codesApi({}, { maxCodeExpiry: '2038-01-19T03:14:07.000Z' })
+    await renderPanel(api)
+    await press('Create invite code')
+    const expires = await screen.findByLabelText('Expires')
+    expect(expires.getAttribute('max')).toMatch(/^2038-01-(18|19)T\d{2}:\d{2}$/)
+    fireEvent.change(expires, { target: { value: '2039-01-01T00:00' } })
+    await press('Create code')
+    expect(screen.getByText(/Choose a time no later than/)).toBeDefined()
+    expect(expires.getAttribute('aria-invalid')).toBe('true')
+    expect(api.createInviteCode).not.toHaveBeenCalled()
+  })
+
   it('says why a code was not created, even when the connection drops', async () => {
     await renderPanel(
       codesApi({ createInviteCode: vi.fn(() => Promise.reject(new Error('offline'))) }),

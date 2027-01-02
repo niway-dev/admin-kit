@@ -38,8 +38,9 @@ decides what a code lets someone do: the kit intercepts no sign-up. Experimental
 - `commit` needs a live hold on a code that is neither expired nor revoked. Once made, repeating it
   stays `ok`, and `release` never gives that use back.
 - A caller that crashed retries the same call. A hold nobody finishes returns by itself.
-- An unknown, closed or full code answers `{ ok: false }`, with no reason. After 50 lost writes the
-  call throws `INVITE_CODE_BUSY` (409): retry it.
+- An unknown, closed or full code answers `{ ok: false }`, with no reason.
+- Under contention `reserve` and `commit` (and `release`) can throw `INVITE_CODE_BUSY` (409) after 50
+  lost writes. It is not a refusal and nothing was written: the host retries the same call.
 - It is on only with an atomic write: Better Auth's `kysely`, `drizzle`, `mongodb-adapter` and
   `memory` adapters, or the host's `inviteCodes.atomic.compareAndSet`.
 

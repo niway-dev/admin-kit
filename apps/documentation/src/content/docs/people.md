@@ -348,6 +348,10 @@ the code exists, expired or is full. Rate-limit the route that takes the code, a
 
 A committed use is never given back, even if you later delete the account.
 
+When many sign-ups hit one code at once, `reserve` and `commit` (and `release`) can throw
+`INVITE_CODE_BUSY` instead of answering. It is not a refusal and nothing was written: retry the same
+claim after a short pause, and do not show "This invitation is unavailable" for it.
+
 ### Which databases qualify
 
 The cap needs one atomic "write only if unchanged". Invite codes turn on with Better Auth's Kysely

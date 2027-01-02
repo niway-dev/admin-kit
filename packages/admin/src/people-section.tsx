@@ -715,6 +715,7 @@ export function PeopleSection({
           <InviteCodes
             api={api}
             maxUses={config.maxCodeUses ?? 1}
+            maxExpiry={config.maxCodeExpiry}
             canList={allows(config, 'people.invite-codes.read')}
             canCreate={allows(config, 'people.invite-codes.create')}
             canRevoke={allows(config, 'people.invite-codes.revoke')}

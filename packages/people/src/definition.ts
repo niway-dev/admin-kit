@@ -20,6 +20,7 @@ import {
   INVITATION_STATUSES,
   INVITE_CODE_MODEL,
   MAX_CODE_LABEL_LENGTH,
+  MAX_CODE_EXPIRY,
   MAX_CODE_USES,
   MAX_FILTER_TAGS,
   MAX_NAME_LENGTH,
@@ -180,7 +181,7 @@ export function peopleDefinition<
   }
 
   /** The operations this install has: without tags, `people.tags` does nothing. */
-  const peopleOperations = (can: Can | undefined) => {
+  const peopleOperations = (can: Can | undefined, codes: boolean) => {
     const { operations } = describeOperations('people', can)
     if (!operations) return {}
     return {
@@ -188,7 +189,7 @@ export function peopleDefinition<
         (id) =>
           (tagsEnabled || id !== 'people.tags') &&
           (notesEnabled || !id.startsWith('people.notes.')) &&
-          (inviteCodesEnabled || !id.startsWith('people.invite-codes.')) &&
+          (codes || !id.startsWith('people.invite-codes.')) &&
           (sessionsEnabled || !id.startsWith('people.sessions.')),
       ),
     }
@@ -201,29 +202,37 @@ export function peopleDefinition<
       path: '/people/config',
       auth: 'admin',
       operation: 'people.read',
-      handler: async ({ ctx, can }) => ({
-        contractVersion: PEOPLE_CONTRACT_VERSION,
-        models: {
-          ...(invitationOptions.enabled ? { invitation: INVITATION_MODEL } : {}),
-          ...(inviteCodesEnabled ? { inviteCode: INVITE_CODE_MODEL } : {}),
-        },
-        invitationsEnabled: invitationOptions.enabled,
-        invitationMode: invitationOptions.mode,
-        signUpUrl: invitationOptions.signUpUrl,
-        hasProfile: true,
-        canSetStatus: canSetStatus(can),
-        canSetBlockExpiry: canSetStatus(can) && options.directory.supportsBlockExpiry === true,
-        actions: describeActions(permittedActions('people', actions, can)),
-        maxBatchSize,
-        counts: await service.counts(ctx),
-        ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
-        ...(notesEnabled ? { notesEnabled: true } : {}),
-        ...(sessionsEnabled ? sessionCapabilities(can) : {}),
-        ...(inviteCodesEnabled && inviteCodes.supported(ctx)
-          ? { inviteCodesEnabled: true, maxCodeUses: MAX_CODE_USES }
-          : {}),
-        ...peopleOperations(can),
-      }),
+      handler: async ({ ctx, can }) => {
+        // Asked for but without an atomic write, invite codes are reported as absent.
+        const codes = inviteCodesEnabled && inviteCodes.supported(ctx)
+        return {
+          contractVersion: PEOPLE_CONTRACT_VERSION,
+          models: {
+            ...(invitationOptions.enabled ? { invitation: INVITATION_MODEL } : {}),
+            ...(codes ? { inviteCode: INVITE_CODE_MODEL } : {}),
+          },
+          invitationsEnabled: invitationOptions.enabled,
+          invitationMode: invitationOptions.mode,
+          signUpUrl: invitationOptions.signUpUrl,
+          hasProfile: true,
+          canSetStatus: canSetStatus(can),
+          canSetBlockExpiry: canSetStatus(can) && options.directory.supportsBlockExpiry === true,
+          actions: describeActions(permittedActions('people', actions, can)),
+          maxBatchSize,
+          counts: await service.counts(ctx),
+          ...(tagsEnabled ? { tagsEnabled: true, segmentLimit: SEGMENT_LIMIT } : {}),
+          ...(notesEnabled ? { notesEnabled: true } : {}),
+          ...(sessionsEnabled ? sessionCapabilities(can) : {}),
+          ...(codes
+            ? {
+                inviteCodesEnabled: true,
+                maxCodeUses: MAX_CODE_USES,
+                maxCodeExpiry: MAX_CODE_EXPIRY.toISOString(),
+              }
+            : {}),
+          ...peopleOperations(can, codes),
+        }
+      },
     }),
 
     peopleList: route({
