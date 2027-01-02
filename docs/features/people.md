@@ -29,6 +29,8 @@ The host adds its own plan, subscription or usage data to each row. Experimental
    ([user history](user-history.md)).
 8. With `tags: true`, accounts carry tags and filters are saved as segments
    ([tags and segments](tags-and-segments.md)).
+9. With `notes: true`, the drawer has a Notes tab for the team
+   ([internal notes](internal-notes.md)).
 
 ## Decisions
 

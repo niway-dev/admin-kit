@@ -541,3 +541,282 @@ describe('People section: activity', () => {
     expect(drawer.queryByText('No activity recorded yet.')).toBeNull()
   })
 })
+
+describe('People internal notes', () => {
+  const note = (overrides: Record<string, unknown> = {}) => ({
+    id: 'n1',
+    userId: 'u1',
+    authorId: 'boss',
+    author: { id: 'boss', name: 'Grace', email: 'grace@example.com' },
+    body: 'Called about billing',
+    createdAt: '2026-11-04T10:00:00.000Z',
+    updatedAt: '2026-11-04T10:00:00.000Z',
+    version: 1,
+    canEdit: true,
+    canDelete: true,
+    ...overrides,
+  })
+  const page = (...notes: ReturnType<typeof note>[]) => ok({ notes, total: notes.length })
+
+  function notesApi(overrides: Record<string, unknown> = {}, extra: Partial<PeopleConfig> = {}) {
+    const api = {
+      notes: vi.fn((_userId: string, _query?: unknown): unknown => page(note())),
+      createNote: vi.fn((_userId: string, _body: string): unknown => ok(note())),
+      updateNote: vi.fn((_note: unknown): unknown => ok(note())),
+      deleteNote: vi.fn((_note: unknown): unknown => ok({ deleted: true })),
+      ...overrides,
+    }
+    return Object.assign(
+      fakeApi({
+        config: vi.fn(() => ok({ ...config, hasProfile: true, notesEnabled: true, ...extra })),
+      }),
+      api,
+    )
+  }
+
+  const openPerson = async (name: string) => {
+    await userEvent.click(screen.getByText(name))
+    return within(await screen.findByRole('dialog'))
+  }
+  const openNotes = async (name = 'Ada') => {
+    const drawer = await openPerson(name)
+    await userEvent.click(drawer.getByRole('tab', { name: 'Notes' }))
+    return drawer
+  }
+  const composer = (drawer: ReturnType<typeof within>) =>
+    drawer.getByRole('textbox', { name: 'Add internal note' }) as HTMLTextAreaElement
+
+  it('reads notes only when the tab opens, with the author and time', async () => {
+    const api = notesApi()
+    await renderPanel(api)
+    const drawer = await openPerson('Ada')
+    expect(api.notes).not.toHaveBeenCalled()
+
+    await userEvent.click(drawer.getByRole('tab', { name: 'Notes' }))
+
+    expect(await drawer.findByText('Called about billing')).toBeDefined()
+    expect(drawer.getByText(/By Grace/)).toBeDefined()
+    expect(drawer.getByRole('list', { name: 'Notes' }).querySelector('time')).not.toBeNull()
+    expect(drawer.getByText('Only team members with access to notes can see this.')).toBeDefined()
+  })
+
+  it('names nobody for an author who cannot be named', async () => {
+    await renderPanel(notesApi({ notes: vi.fn(() => page(note({ author: null }))) }))
+    const drawer = await openNotes()
+    expect(await drawer.findByText(/Author unavailable/)).toBeDefined()
+  })
+
+  it('has no Notes tab without the read grant, or on a server without notes', async () => {
+    const operations = ['people.read' as const]
+    const denied = notesApi({}, { operations })
+    await renderPanel(denied)
+    const drawer = await openPerson('Ada')
+    expect(drawer.getByRole('tab', { name: 'Activity' })).toBeDefined()
+    expect(drawer.queryByRole('tab', { name: 'Notes' })).toBeNull()
+    expect(denied.notes).not.toHaveBeenCalled()
+    cleanup()
+
+    await renderPanel(notesApi({}, { notesEnabled: undefined }))
+    expect((await openPerson('Ada')).queryByRole('tab', { name: 'Notes' })).toBeNull()
+  })
+
+  it('offers no composer to a reader', async () => {
+    const operations = ['people.read' as const, 'people.notes.read' as const]
+    await renderPanel(
+      notesApi(
+        { notes: vi.fn(() => page(note({ canEdit: false, canDelete: false }))) },
+        { operations },
+      ),
+    )
+    const drawer = await openNotes()
+    expect(await drawer.findByText('Called about billing')).toBeDefined()
+    expect(drawer.queryByRole('textbox')).toBeNull()
+    expect(drawer.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+
+  it.each([
+    ['is refused', () => failure(500, 'Database is read-only'), 'Database is read-only'],
+    ['never arrives', () => Promise.reject(new TypeError('offline')), 'The request failed'],
+  ])('keeps the draft when a save %s, then clears it once saved', async (_, fail, message) => {
+    const createNote = vi.fn((_userId: string, _body: string): unknown => fail())
+    const api = notesApi({ createNote })
+    await renderPanel(api)
+    const drawer = await openNotes()
+    await userEvent.type(composer(drawer), 'Wants an invoice')
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Add note' }))
+
+    expect(await drawer.findByText(message)).toBeDefined()
+    expect(composer(drawer).value).toBe('Wants an invoice')
+    // A look at another tab does not lose it either.
+    await userEvent.click(drawer.getByRole('tab', { name: 'Overview' }))
+    await userEvent.click(drawer.getByRole('tab', { name: 'Notes' }))
+    expect(composer(drawer).value).toBe('Wants an invoice')
+
+    createNote.mockImplementation(() => ok(note()))
+    await userEvent.click(drawer.getByRole('button', { name: 'Add note' }))
+    await waitFor(() => expect(composer(drawer).value).toBe(''))
+    expect(createNote).toHaveBeenLastCalledWith('u1', 'Wants an invoice')
+    expect(api.notes.mock.calls.length).toBe(2)
+  })
+
+  it('carries no draft and no late answer over to the next account', async () => {
+    let late!: (value: unknown) => void
+    const api = notesApi({
+      notes: vi.fn((userId: string) =>
+        userId === 'u1' ? new Promise((resolve) => (late = resolve)) : page(),
+      ),
+    })
+    await renderPanel(api)
+    let drawer = await openNotes()
+    await userEvent.type(composer(drawer), 'About Ada')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    drawer = await openNotes('bob@example.com')
+    expect(composer(drawer).value).toBe('')
+    late({ data: { notes: [note()], total: 1 }, error: null })
+
+    expect(await drawer.findByText('No notes yet.')).toBeDefined()
+    expect(drawer.queryByText('Called about billing')).toBeNull()
+  })
+
+  it('offers Retry when the notes cannot be read', async () => {
+    const notes = vi.fn((): unknown => Promise.reject(new TypeError('offline')))
+    await renderPanel(notesApi({ notes }))
+    const drawer = await openNotes()
+    expect(await drawer.findByText('Couldn’t load notes')).toBeDefined()
+
+    notes.mockImplementation(() => page(note()))
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+
+    expect(await drawer.findByText('Called about billing')).toBeDefined()
+  })
+
+  it('shows the newer text after a conflict, and saves over it only on a second try', async () => {
+    const newer = note({ body: 'Changed in another tab', version: 2 })
+    const notes = vi.fn((): unknown => page(note()))
+    const updateNote = vi.fn((_note: unknown): unknown => failure(409, 'changed'))
+    const api = notesApi({
+      notes,
+      updateNote: vi.fn((input: unknown) => {
+        notes.mockImplementation(() => page(newer))
+        return Promise.resolve(updateNote(input)).then((result: any) =>
+          result.error ? { data: null, error: { ...result.error, code: 'NOTE_CONFLICT' } } : result,
+        )
+      }),
+    })
+    await renderPanel(api)
+    const drawer = await openNotes()
+    await userEvent.click(await drawer.findByRole('button', { name: 'Edit' }))
+    const field = drawer.getByRole('textbox', { name: 'Edit note' }) as HTMLTextAreaElement
+    await userEvent.clear(field)
+    await userEvent.type(field, 'My version')
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }))
+
+    expect(await drawer.findByText('Changed in another tab')).toBeDefined()
+    expect(drawer.getByText(/This note changed since you opened it/)).toBeDefined()
+    expect(field.value).toBe('My version')
+    expect(api.updateNote).toHaveBeenCalledTimes(1)
+
+    updateNote.mockImplementation(() => ok(newer))
+    await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updateNote).toHaveBeenLastCalledWith({
+        userId: 'u1',
+        id: 'n1',
+        version: 2,
+        body: 'My version',
+      }),
+    )
+  })
+
+  it('keeps the text and says so when the edited note is gone after a conflict', async () => {
+    const notes = vi.fn((): unknown => page(note()))
+    const updateNote = vi.fn((_note: unknown): unknown => {
+      notes.mockImplementation(() => page(note({ id: 'n2', body: 'Another note' })))
+      return Promise.resolve({
+        data: null,
+        error: { status: 409, code: 'NOTE_CONFLICT', message: 'changed' },
+      })
+    })
+    await renderPanel(notesApi({ notes, updateNote }))
+    const drawer = await openNotes()
+    await userEvent.click(await drawer.findByRole('button', { name: 'Edit' }))
+    const field = drawer.getByRole('textbox', { name: 'Edit note' })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'My version')
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }))
+
+    expect(await drawer.findByText(/no longer on this page/)).toBeDefined()
+    const kept = drawer.getByRole('textbox', { name: 'Edit note' }) as HTMLTextAreaElement
+    expect(kept.value).toBe('My version')
+    expect(drawer.queryByRole('button', { name: 'Save changes' })).toBeNull()
+    expect(drawer.getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', true)
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Discard my text' }))
+
+    expect(drawer.queryByRole('textbox', { name: 'Edit note' })).toBeNull()
+    expect(drawer.getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', false)
+  })
+
+  it.each(['add', 'edit'] as const)(
+    'keeps one write busy when the other finishes first: %s',
+    async (first) => {
+      const pending = () => {
+        let resolve = (_result: unknown) => {}
+        const promise = new Promise((done) => {
+          resolve = done
+        })
+        return { promise, resolve }
+      }
+      const writes = { add: pending(), edit: pending() }
+      await renderPanel(
+        notesApi({
+          createNote: vi.fn(() => writes.add.promise),
+          updateNote: vi.fn(() => writes.edit.promise),
+        }),
+      )
+      const drawer = await openNotes()
+      await userEvent.click(await drawer.findByRole('button', { name: 'Edit' }))
+      await userEvent.type(composer(drawer), 'Wants an invoice')
+      const buttons = {
+        add: drawer.getByRole('button', { name: 'Add note' }),
+        edit: drawer.getByRole('button', { name: 'Save changes' }),
+      }
+      await userEvent.click(buttons.add)
+      await userEvent.click(buttons.edit)
+
+      writes[first].resolve(await ok(note()))
+
+      const other = first === 'add' ? 'edit' : 'add'
+      if (first === 'add') await waitFor(() => expect(composer(drawer).value).toBe(''))
+      else {
+        await waitFor(() =>
+          expect(drawer.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+        )
+      }
+      expect(buttons[other]).toHaveProperty('disabled', true)
+    },
+  )
+
+  it('deletes only after confirming, and says why when it cannot', async () => {
+    const deleteNote = vi.fn((_note: unknown): unknown => Promise.reject(new TypeError('offline')))
+    const api = notesApi({ deleteNote })
+    await renderPanel(api)
+    const drawer = await openNotes()
+    await userEvent.click(await drawer.findByRole('button', { name: 'Delete' }))
+    expect(deleteNote).not.toHaveBeenCalled()
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete this note?' }))
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+    expect(await dialog.findByText('The request failed')).toBeDefined()
+
+    deleteNote.mockImplementation(() => ok({ deleted: true }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByText('Delete this note?')).toBeNull())
+    expect(deleteNote).toHaveBeenLastCalledWith({ userId: 'u1', id: 'n1', version: 1 })
+  })
+})

@@ -111,15 +111,22 @@ export function Tabs<Value extends string>({
 export function TabPanel({
   value,
   spaced,
+  keepMounted,
   children,
 }: {
   value: string
   /** Space between the tabs and the content, for a panel with no frame of its own. */
   spaced?: boolean
+  /** Keeps the content, and its state, while another tab is selected. */
+  keepMounted?: boolean
   children: ReactNode
 }) {
   return (
-    <BaseTabs.Panel value={value} {...stylex.props(styles.panel, spaced && styles.spacedPanel)}>
+    <BaseTabs.Panel
+      value={value}
+      keepMounted={keepMounted}
+      {...stylex.props(styles.panel, spaced && styles.spacedPanel)}
+    >
       {children}
     </BaseTabs.Panel>
   )

@@ -28,15 +28,18 @@ type Identity = IdentityPort<BetterAuthCtx> | undefined
 
 /**
  * Who may do what. An `admin` does everything. `support` views accounts and
- * invites people, but cannot block them or revoke an invitation. `cli` is the
- * role of the operator token: a program never gets `*`, so its operations are
- * listed. Leave both options out and every admin may do everything.
+ * invites people, but cannot block them or revoke an invitation. `agent` views
+ * accounts and writes internal notes, which `support` cannot see; only an
+ * `admin` deletes someone else's note. `cli` is the role of the operator token:
+ * a program never gets `*`, so its operations are listed. Leave both options out
+ * and every admin may do everything.
  */
 const access: { adminRoles: string[]; permissions: Permissions } = {
-  adminRoles: ['admin', 'support', 'cli'],
+  adminRoles: ['admin', 'support', 'agent', 'cli'],
   permissions: {
     admin: ['*'],
     support: ['people.read', 'people.invite'],
+    agent: ['people.read', 'people.notes.read', 'people.notes.write'],
     cli: ADMIN_OPERATIONS.filter((operation) => !operation.startsWith('people.')),
   },
 }
@@ -175,6 +178,7 @@ export const peoplePlugin = (
       Object.fromEntries(users.map((user) => [user.id, demoMeta(user.id)])),
     invitations: { signUpUrl: `${baseURL}/sign-up` },
     tags: true,
+    notes: true,
     activity: async (_ctx, { userId }) =>
       changes.filter((change) => change.userId === userId).toReversed(),
     hooks: {

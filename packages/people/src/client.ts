@@ -16,6 +16,7 @@ import type {
   PeopleProfile,
 } from './service'
 import type { Segment, SegmentInput, Tag, TagAssignResult } from './audiences'
+import type { PeopleNote } from './notes'
 
 /**
  * The Better Auth client plugin:
@@ -34,6 +35,7 @@ export const peopleClient = () =>
       '/people/tags': 'GET',
       '/people/segments': 'GET',
       '/people/segments/targets': 'GET',
+      '/people/notes': 'GET',
     },
   }) satisfies BetterAuthClientPlugin
 
@@ -70,6 +72,12 @@ export type ListedInvitation = Omit<Wire<InvitationRow>, 'createdAt'> & {
   createdAt: string | Date
 }
 
+/** One internal note as the panel receives it: dates arrive as ISO strings. */
+export type ListedNote = Omit<PeopleNote, 'createdAt' | 'updatedAt'> & {
+  createdAt: string | Date
+  updatedAt: string | Date
+}
+
 export type PeopleConfig = {
   contractVersion: number
   models: { invitation?: string }
@@ -88,6 +96,8 @@ export type PeopleConfig = {
   tagsEnabled?: boolean
   /** The most people a tag filter or a segment reads. */
   segmentLimit?: number
+  /** Whether the server has internal notes. Missing when it does not. */
+  notesEnabled?: boolean
   /** What this admin may run, when the server has `permissions`. */
   operations?: AdminOperation[]
 }
@@ -151,6 +161,16 @@ export function createPeopleClient(http: HttpClient) {
       http.post('/people/invitations/create', { emails }),
     revoke: (ids: string[]) =>
       http.post<{ revoked: ListedInvitation[] }>('/people/invitations/revoke', { ids }),
+    /** One page of a person's internal notes, newest first. */
+    notes: (userId: string, query: { limit?: number; offset?: number } = {}) =>
+      http.get<{ notes: ListedNote[]; total: number }>('/people/notes', { userId, ...query }),
+    createNote: (userId: string, body: string) =>
+      http.post<ListedNote>('/people/notes/create', { userId, body }),
+    /** `version` is the one that was read: an edit made since then is refused. */
+    updateNote: (note: { userId: string; id: string; version: number; body: string }) =>
+      http.post<ListedNote>('/people/notes/update', note),
+    deleteNote: (note: { userId: string; id: string; version: number }) =>
+      http.post<{ deleted: boolean }>('/people/notes/delete', note),
     tags: () => http.get<{ tags: Tag[] }>('/people/tags'),
     createTag: (name: string) => http.post<Tag>('/people/tags/create', { name }),
     renameTag: (id: string, name: string) => http.post<Tag>('/people/tags/rename', { id, name }),

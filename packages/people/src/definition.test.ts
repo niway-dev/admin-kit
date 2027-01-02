@@ -554,3 +554,58 @@ describe('GET /people/profile', () => {
     ])
   })
 })
+
+describe('peopleDefinition notes', () => {
+  it('adds the model and admin-only routes with notes: true, and neither without', () => {
+    const off = setup().definition
+    const on = setup({ notes: true }).definition
+
+    expect(off.models.map((model) => model.key)).not.toContain('peopleNote')
+    expect(off.routes.some((route) => route.path.startsWith('/people/notes'))).toBe(false)
+    expect(on.models.map((model) => model.key)).toContain('peopleNote')
+    const added = on.routes.filter((route) => route.path.startsWith('/people/notes'))
+    expect(added.map((route) => [route.method, route.path, route.auth])).toEqual([
+      ['GET', '/people/notes', 'admin'],
+      ['POST', '/people/notes/create', 'admin'],
+      ['POST', '/people/notes/update', 'admin'],
+      ['POST', '/people/notes/delete', 'admin'],
+    ])
+  })
+
+  it('indexes notes by account and age, and by no column alone', () => {
+    const model = setup({ notes: true }).definition.models.find(({ key }) => key === 'peopleNote')
+
+    expect(model?.indexes).toEqual([{ fields: ['userId', 'createdAt'] }])
+    expect(Object.values(model?.fields ?? {}).some((field) => field.index)).toBe(false)
+  })
+
+  it('lets a moderator without the write grant delete, and write nothing', async () => {
+    const { call } = setup(
+      { notes: true },
+      { admin: ['people.read', 'people.notes.read', 'people.notes.moderate'] },
+    )
+
+    await expect(call('peopleCreateNote', { userId: 'ada', body: 'x' })).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+    })
+    await expect(call('peopleDeleteNote', { userId: 'ada', id: 'n', version: 1 })).resolves.toEqual(
+      {
+        deleted: false,
+      },
+    )
+  })
+
+  it('refuses every write to a caller who may only read', async () => {
+    const { call } = setup({ notes: true }, { admin: ['people.read', 'people.notes.read'] })
+    const ref = { userId: 'ada', id: 'n', version: 1 }
+
+    for (const write of [
+      call('peopleCreateNote', { userId: 'ada', body: 'x' }),
+      call('peopleUpdateNote', { ...ref, body: 'x' }),
+      call('peopleDeleteNote', ref),
+    ]) {
+      await expect(write).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    }
+    await expect(call('peopleNotes', { userId: 'ada' })).resolves.toEqual({ notes: [], total: 0 })
+  })
+})

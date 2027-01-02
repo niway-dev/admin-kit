@@ -73,6 +73,7 @@ const styles = stylex.create({
   mono: { fontFamily: font.mono, fontVariantNumeric: 'tabular-nums' },
   toneSuccess: { color: color.positiveText },
   toneDanger: { color: color.dangerText },
+  preserveLines: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
 
   card: {
     boxSizing: 'border-box',
@@ -171,10 +172,13 @@ export function Text({
   small,
   mono,
   tone,
+  preserveLines,
   children,
   ...rest
 }: {
   muted?: boolean
+  /** Text somebody typed: keeps its line breaks and wraps long words. */
+  preserveLines?: boolean
   /** The 13px caption size. */
   small?: boolean
   /** Numbers, emails, IDs and keys. */
@@ -192,6 +196,7 @@ export function Text({
         mono && styles.mono,
         tone === 'success' && styles.toneSuccess,
         tone === 'danger' && styles.toneDanger,
+        preserveLines && styles.preserveLines,
       )}
     >
       {children}

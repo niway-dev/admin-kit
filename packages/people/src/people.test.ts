@@ -641,3 +641,249 @@ describe('the profile of one person on Better Auth', () => {
     })
   })
 })
+
+describe('internal notes on Better Auth', () => {
+  const access = {
+    adminRoles: ['admin', 'agent', 'support'],
+    permissions: {
+      admin: ['*' as const],
+      agent: ['people.read', 'people.notes.read', 'people.notes.write'] as const,
+      support: ['people.read'] as const,
+    },
+  }
+
+  async function install(options: Parameters<typeof people>[0] = {}) {
+    const harness = await setup({ notes: true, ...access, ...options })
+    const agent = await harness.sessionFor('agent@example.com', 'agent')
+    const support = await harness.sessionFor('support@example.com', 'support')
+    const ada = harness.idOf('ada@example.com')
+    const list = (userId = ada, headers?: Headers) =>
+      harness.call(`/people/notes?userId=${userId}`, undefined, headers)
+    const write = (body: string, headers: Headers = agent, userId = ada) =>
+      harness.call('/people/notes/create', { userId, body }, headers)
+    return { ...harness, agent, support, ada, list, write }
+  }
+
+  const SECRET = 'Refund promised on the phone'
+
+  it('lets one agent leave a note and another read its author and time', async () => {
+    const { write, list, sessionFor, idOf } = await install()
+    const second = await sessionFor('second@example.com', 'agent')
+
+    expect((await write(`  ${SECRET}\nSecond line  `)).status).toBe(200)
+    const { status, body } = await list(undefined, second)
+
+    expect(status).toBe(200)
+    expect(body.total).toBe(1)
+    expect(body.notes[0]).toMatchObject({
+      body: `${SECRET}\nSecond line`,
+      authorId: idOf('agent@example.com'),
+      author: { email: 'agent@example.com' },
+      version: 1,
+      canEdit: false,
+      canDelete: false,
+    })
+    expect(Date.parse(body.notes[0].createdAt)).toBeGreaterThan(Date.now() - 60_000)
+  })
+
+  it('stamps the author from the session, whatever the request says', async () => {
+    const { call, agent, ada, idOf } = await install()
+
+    const { body } = await call(
+      '/people/notes/create',
+      {
+        userId: ada,
+        body: SECRET,
+        authorId: idOf('boss@example.com'),
+        createdAt: '2001-01-01T00:00:00Z',
+        version: 9,
+      },
+      agent,
+    )
+
+    expect(body).toMatchObject({ authorId: idOf('agent@example.com'), version: 1 })
+    expect(new Date(body.createdAt).getFullYear()).toBeGreaterThan(2001)
+  })
+
+  it('keeps notes from an admin without the grant: direct requests, list and profile', async () => {
+    const { write, list, call, support, ada } = await install()
+    const { body: note } = await write(SECRET)
+    const ref = { userId: ada, id: note.id, version: 1 }
+
+    const refused = [
+      await list(undefined, support),
+      await write('nope', support),
+      await call('/people/notes/update', { ...ref, body: 'nope' }, support),
+      await call('/people/notes/delete', ref, support),
+    ]
+    for (const response of refused) {
+      expect(response).toMatchObject({ status: 403, body: { code: 'OPERATION_DENIED' } })
+    }
+
+    const profile = await call(`/people/profile?userId=${ada}`, undefined, support)
+    const people = await call('/people/list', undefined, support)
+    expect(profile.status).toBe(200)
+    expect(JSON.stringify([profile.body, people.body])).not.toContain(SECRET)
+  })
+
+  it('refuses a signed-in person who is not an admin, and nobody at all', async () => {
+    const { list, sessionFor } = await install()
+    const person = await sessionFor('eve@example.com')
+
+    expect((await list(undefined, person)).status).toBe(403)
+    expect((await list(undefined, new Headers())).status).toBe(401)
+  })
+
+  it('needs people.read as well as the note grants', async () => {
+    const { list, sessionFor } = await install({
+      adminRoles: ['admin', 'agent', 'support', 'narrow'],
+      permissions: {
+        ...access.permissions,
+        narrow: ['people.notes.read', 'people.notes.write'],
+      },
+    })
+    const narrow = await sessionFor('narrow@example.com', 'narrow')
+
+    expect((await list(undefined, narrow)).status).toBe(403)
+  })
+
+  it('lets only the author edit, and refuses an edit of an older version', async () => {
+    const { write, list, call, agent, admin, ada } = await install()
+    const { body: note } = await write('first')
+    const edit = (body: string, version: number, headers: Headers = agent) =>
+      call('/people/notes/update', { userId: ada, id: note.id, version, body }, headers)
+
+    // A moderator deletes; nobody rewrites another's words.
+    expect(await edit('rewritten', 1, admin)).toMatchObject({
+      status: 403,
+      body: { code: 'NOT_NOTE_AUTHOR' },
+    })
+    expect(await edit('second', 1)).toMatchObject({
+      status: 200,
+      body: { body: 'second', version: 2 },
+    })
+    expect(await edit('from an old tab', 1)).toMatchObject({
+      status: 409,
+      body: { code: 'NOTE_CONFLICT' },
+    })
+    expect((await list()).body.notes[0]).toMatchObject({ body: 'second', version: 2 })
+  })
+
+  it('keeps one of two edits sent at once', async () => {
+    const { write, call, agent, ada } = await install()
+    const { body: note } = await write('first')
+
+    const results = await Promise.all(
+      ['one', 'two'].map((body) =>
+        call('/people/notes/update', { userId: ada, id: note.id, version: 1, body }, agent),
+      ),
+    )
+
+    expect(results.map((result) => result.status).toSorted()).toEqual([200, 409])
+  })
+
+  it('deletes by author or moderator, once, and never a newer version', async () => {
+    const { write, list, call, agent, admin, ada, sessionFor } = await install()
+    const other = await sessionFor('other@example.com', 'agent')
+    const { body: note } = await write('first')
+    const remove = (version: number, headers: Headers) =>
+      call('/people/notes/delete', { userId: ada, id: note.id, version }, headers)
+    await call('/people/notes/update', { userId: ada, id: note.id, version: 1, body: 'x' }, agent)
+
+    expect((await remove(2, other)).status).toBe(403)
+    expect(await remove(1, admin)).toMatchObject({ status: 409 })
+    expect(await remove(2, admin)).toMatchObject({ status: 200, body: { deleted: true } })
+    expect(await remove(2, admin)).toMatchObject({ status: 200, body: { deleted: false } })
+    expect((await list()).body.total).toBe(0)
+  })
+
+  it('finds no note through another account, and no account that does not exist', async () => {
+    const { write, list, call, agent, admin, idOf } = await install()
+    const bob = idOf('bob@example.com')
+    const { body: note } = await write(SECRET)
+    const ref = { userId: bob, id: note.id, version: 1 }
+
+    expect((await list(bob)).body).toEqual({ notes: [], total: 0 })
+    expect(await call('/people/notes/update', { ...ref, body: 'x' }, agent)).toMatchObject({
+      status: 404,
+      body: { code: 'NOTE_NOT_FOUND' },
+    })
+    expect((await call('/people/notes/delete', ref, admin)).body).toEqual({ deleted: false })
+    expect((await list()).body.total).toBe(1)
+    const missing = { status: 404, body: { code: 'USER_NOT_FOUND' } }
+    expect(await list('nobody')).toMatchObject(missing)
+    expect(await write('x', agent, 'nobody')).toMatchObject(missing)
+  })
+
+  it('takes 1 to 4000 characters after trimming', async () => {
+    const { write, list } = await install()
+
+    expect((await write('   ')).status).toBe(400)
+    expect((await write('a'.repeat(4001))).status).toBe(400)
+    expect((await write(` ${'a'.repeat(4000)} `)).status).toBe(200)
+    expect((await list()).body.total).toBe(1)
+  })
+
+  it('pages newest first, with a bounded page size', async () => {
+    const { write, call, ada, sqlite } = await install()
+    for (const body of ['one', 'two', 'three']) await write(body)
+    for (const [index, body] of ['one', 'two', 'three'].entries()) {
+      sqlite
+        .prepare('UPDATE peopleNote SET createdAt = ? WHERE body = ?')
+        .run(new Date(Date.UTC(2026, 0, index + 1)).toISOString(), body)
+    }
+    const page = async (query: string) => (await call(`/people/notes?userId=${ada}${query}`)).body
+
+    const first = await page('&limit=2')
+    expect(first.total).toBe(3)
+    expect(first.notes.map((note: any) => note.body)).toEqual(['three', 'two'])
+    expect((await page('&limit=2&offset=2')).notes.map((note: any) => note.body)).toEqual(['one'])
+    expect((await call(`/people/notes?userId=${ada}&limit=101`)).status).toBe(400)
+  })
+
+  it('keeps a note whose author left, without a copy of who they were', async () => {
+    const { write, list, sqlite } = await install()
+    await write(SECRET)
+
+    sqlite.prepare('DELETE FROM user WHERE email = ?').run('agent@example.com')
+    const { body } = await list()
+
+    expect(body.notes[0]).toMatchObject({ body: SECRET, author: null })
+    const rows = sqlite.prepare('SELECT * FROM peopleNote').all()
+    expect(JSON.stringify(rows)).not.toContain('agent@example.com')
+  })
+
+  it('goes with the account it was about', async () => {
+    const { write, sqlite } = await install()
+    await write(SECRET)
+
+    sqlite.prepare('DELETE FROM user WHERE email = ?').run('ada@example.com')
+
+    expect(sqlite.prepare('SELECT * FROM peopleNote').all()).toEqual([])
+  })
+
+  it('says it has notes, and lists their operations, only when they are on', async () => {
+    const on = await install()
+    const config = (await on.call('/people/config', undefined, on.agent)).body
+    expect(config.notesEnabled).toBe(true)
+    expect(config.operations).toEqual(['people.read', 'people.notes.read', 'people.notes.write'])
+
+    const off = await setup()
+    const plain = (await off.call('/people/config')).body
+    expect(plain).not.toHaveProperty('notesEnabled')
+    // An unmounted path answers 404 with no body.
+    const status = async (path: string, init?: RequestInit) =>
+      (await off.auth.handler(new Request(`${off.ORIGIN}/api/auth${path}`, init))).status
+    expect(await status('/people/notes?userId=x')).toBe(404)
+    expect(
+      await status('/people/notes/create', {
+        method: 'POST',
+        headers: { origin: off.ORIGIN, 'content-type': 'application/json' },
+        body: JSON.stringify({ userId: 'x', body: 'x' }),
+      }),
+    ).toBe(404)
+    expect(
+      off.sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'peopleNote'").all(),
+    ).toEqual([])
+  })
+})
