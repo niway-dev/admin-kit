@@ -36,6 +36,8 @@ export type JoinInput = {
   locale?: string
   /** The honeypot value: any non-empty value marks the request as a bot. */
   honeypot?: string
+  /** A share code, with `referrals`. An unknown or malformed one is ignored. */
+  referral?: unknown
   /** The validated `additionalFields` values. */
   fields?: Record<string, unknown>
 }
@@ -48,7 +50,41 @@ export type JoinInput = {
 export type JoinResult = { ok: true }
 
 /** An entry's state, shown only to someone who proved they own the email. */
-export type PublicStatus = { email: string; status: AnyEntry['status']; position: number }
+export type PublicStatus = {
+  email: string
+  status: AnyEntry['status']
+  position: number
+  /** Present with `referrals`. */
+  referral?: ReferralStatus
+}
+
+/** The caller's own referral state. */
+export type ReferralStatus = {
+  /** The code to share: a join that sends it as `referral` is attributed to this entry. */
+  code: string
+  verifiedReferrals: number
+  /** Place among pending entries, credits first, then position. `null` once decided. */
+  rank: number | null
+}
+
+/** A list row; `referralRank` is set when sorted by `rank`. */
+export type ListedEntry = AnyEntry & { referralRank?: number }
+
+/** What a share code looks like: 12 random bytes, base64url. */
+const REFERRAL_CODE = /^[A-Za-z0-9_-]{16}$/
+
+function newReferralCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+}
+
+/** A share code is shown to its owner only, through `status`. */
+function withoutReferralCode(entry: AnyEntry): AnyEntry {
+  const { referralCode: _secret, ...rest } = entry
+  return rest as AnyEntry
+}
 
 /** How a caller proves they own the email whose status they ask for. */
 export type StatusProof = { token: string } | { user: HostUser }
@@ -110,6 +146,8 @@ export type ServiceConfig<Ctx> = {
   requireVerifiedEmail?: boolean
   /** Lifetime of the status token handed to `onJoin`, in seconds. */
   statusTokenExpiresIn?: number
+  /** Attribute and rank verified referrals; needs the referral columns. */
+  referrals?: boolean
 }
 
 const DEFAULT_LIMIT = 50
@@ -127,6 +165,7 @@ export function createWaitlistService<Ctx>({
   statusTokenExpiresIn = DEFAULT_STATUS_TOKEN_EXPIRES_IN,
   fields = {},
   email: emailPort,
+  referrals = false,
 }: ServiceConfig<Ctx>) {
   const store = (ctx: Ctx): RecordStore<AnyEntry> => host.store<AnyEntry>(ctx, WAITLIST_MODEL)
   /** The context a hook or action gets for one entry; `patch` writes back to that entry. */
@@ -206,6 +245,183 @@ export function createWaitlistService<Ctx>({
       : null
   }
 
+  /** The entry a share code belongs to, or null for anything that is not a known code. */
+  const referrerOf = async (ctx: Ctx, code: unknown) =>
+    typeof code === 'string' && REFERRAL_CODE.test(code)
+      ? store(ctx).findOne([{ field: 'referralCode', value: code }])
+      : null
+
+  /**
+   * Rows written before `referrals` was turned on may hold no count, which
+   * would sort unlike zero. SQL migrations backfill the default, so this
+   * normally changes nothing. It is an unindexed update of the whole table, so
+   * only the admin ranking runs it, once per service instance.
+   */
+  let countsBackfilled = false
+  async function backfillCounts(ctx: Ctx) {
+    if (countsBackfilled) return
+    await store(ctx).updateWhere([{ field: 'referralCount', value: null }], { referralCount: 0 })
+    countsBackfilled = true
+  }
+
+  /**
+   * Recounts one entry's credits and stores the number. Credits are only ever
+   * added, so writing only a higher number keeps a slower concurrent recount
+   * from overwriting a newer one.
+   */
+  async function reconcileCredits(ctx: Ctx, referrerId: string): Promise<number> {
+    const entries = store(ctx)
+    await entries.updateWhere(
+      [
+        { field: 'id', value: referrerId },
+        { field: 'referralCount', value: null },
+      ],
+      { referralCount: 0 },
+    )
+    const credits = await entries.count([
+      { field: 'referrerId', value: referrerId },
+      { field: 'referralCreditedAt', operator: 'ne', value: null },
+    ])
+    await entries.updateWhere(
+      [
+        { field: 'id', value: referrerId },
+        { field: 'referralCount', operator: 'lt', value: credits },
+      ],
+      { referralCount: credits },
+    )
+    return credits
+  }
+
+  /**
+   * One credit to the referrer, once this entry's person proved the email.
+   * Safe to repeat: the credit is set once, and the count is recounted.
+   */
+  async function creditReferrer(ctx: Ctx, entry: AnyEntry, user: HostUser) {
+    if (user.emailVerified !== true || !entry.referrerId) return
+    const entries = store(ctx)
+    const referrer = await entries.findOne([{ field: 'id', value: entry.referrerId }])
+    // The same account under another address refers itself: no credit.
+    if (!referrer || referrer.email === entry.email || referrer.userId === user.id) return
+    await entries.updateWhere(
+      [
+        { field: 'id', value: entry.id },
+        { field: 'referralCreditedAt', value: null },
+      ],
+      { referralCreditedAt: new Date() },
+    )
+    await reconcileCredits(ctx, referrer.id)
+  }
+
+  const PENDING: Filter = { field: 'status', value: 'pending' }
+
+  /** Pending entries with more credits than this. */
+  const countAbove = (ctx: Ctx, credits: number) =>
+    store(ctx).count([PENDING, { field: 'referralCount', operator: 'gt', value: credits }])
+
+  /** Pending entries with this stored count who joined before `position`. */
+  const countEarlier = (ctx: Ctx, count: number | null, position: number) =>
+    store(ctx).count([
+      PENDING,
+      { field: 'referralCount', value: count },
+      { field: 'position', operator: 'lt', value: position },
+    ])
+
+  /** Pending entries with more credits, and those with as many who joined earlier, plus one. */
+  async function rankOf(ctx: Ctx, credits: number, position: number) {
+    const counts = await Promise.all([
+      countAbove(ctx, credits),
+      countEarlier(ctx, credits, position),
+      // A row from before referrals may hold no count yet: it counts as zero.
+      ...(credits === 0 ? [countEarlier(ctx, null, position)] : []),
+    ])
+    return counts.reduce((sum, n) => sum + n, 1)
+  }
+
+  /** The code of an entry, giving one to a row that predates referrals. */
+  async function referralCodeOf(ctx: Ctx, entry: AnyEntry): Promise<string> {
+    if (entry.referralCode) return entry.referralCode
+    const entries = store(ctx)
+    const byId: Filter = { field: 'id', value: entry.id }
+    await entries.updateWhere([byId, { field: 'referralCode', value: null }], {
+      referralCode: newReferralCode(),
+    })
+    // Read back: a concurrent request may have set it first.
+    return (await entries.findOne([byId]))!.referralCode!
+  }
+
+  async function referralStatus(ctx: Ctx, entry: AnyEntry): Promise<ReferralStatus> {
+    const code = await referralCodeOf(ctx, entry)
+    const verifiedReferrals = await reconcileCredits(ctx, entry.id)
+    const rank =
+      entry.status === 'pending' ? await rankOf(ctx, verifiedReferrals, entry.position) : null
+    return { code, verifiedReferrals, rank }
+  }
+
+  /**
+   * `countEarlier` for consecutive rows of one unfiltered level, starting at
+   * `offset` in position order: a row's index, or the previous row's number
+   * when they tie. Only the first row can tie with one before the page.
+   */
+  async function earlierFromOffset(ctx: Ctx, level: number, rows: AnyEntry[], offset: number) {
+    const earlier: number[] = []
+    for (const [i, row] of rows.entries()) {
+      if (i > 0) {
+        earlier.push(row.position === rows[i - 1]!.position ? earlier[i - 1]! : offset + i)
+      } else {
+        earlier.push(offset === 0 ? 0 : await countEarlier(ctx, level, row.position))
+      }
+    }
+    return earlier
+  }
+
+  /**
+   * One page of pending entries, most credits first, then by position. The
+   * store sorts by one field, so the page is read one credit level at a time.
+   * `filters` narrow the rows shown, never the ranks.
+   */
+  async function ranking(ctx: Ctx, filters: Filter[], limit: number, offset: number) {
+    await backfillCounts(ctx)
+    const entries = store(ctx)
+    const where: Filter[] = [...filters, PENDING]
+    const total = await entries.count(where)
+    const page: ListedEntry[] = []
+    let skip = offset
+    let below: number | null = null
+    while (page.length < limit && offset < total) {
+      const under: Filter[] =
+        below === null ? [] : [{ field: 'referralCount', operator: 'lt', value: below }]
+      const [top] = await entries.findMany({
+        where: [...where, ...under],
+        sortBy: { field: 'referralCount', direction: 'desc' },
+        limit: 1,
+      })
+      if (!top) break
+      const level = top.referralCount ?? 0
+      const levelWhere: Filter[] = [...where, { field: 'referralCount', value: level }]
+      const size = await entries.count(levelWhere)
+      if (skip < size) {
+        const rows = await entries.findMany({
+          where: levelWhere,
+          sortBy: { field: 'position', direction: 'asc' },
+          offset: skip,
+          limit: limit - page.length,
+        })
+        const more = await countAbove(ctx, level)
+        const earlier = filters.length
+          ? await Promise.all(rows.map((row) => countEarlier(ctx, level, row.position)))
+          : await earlierFromOffset(ctx, level, rows, skip)
+        rows.forEach((row, i) => {
+          page.push({ ...withoutReferralCode(row), referralRank: more + earlier[i]! + 1 })
+        })
+        skip = 0
+      } else {
+        skip -= size
+      }
+      below = level
+    }
+    return { entries: page, total, limit, offset }
+  }
+
   /**
    * Adds the email to the list. Idempotent per normalized email, and the
    * answer is the same for a new email, a known one and a bot, so join cannot
@@ -226,6 +442,9 @@ export function createWaitlistService<Ctx>({
       sortBy: { field: 'position', direction: 'desc' },
       limit: 1,
     })
+    // Only the join that creates the entry is attributed: a later one with a
+    // code must not claim someone already on the list.
+    const referrer = referrals ? await referrerOf(ctx, input.referral) : null
     let entry: AnyEntry
     try {
       entry = await entries.create({
@@ -239,6 +458,14 @@ export function createWaitlistService<Ctx>({
         createdAt: new Date(),
         decidedAt: null,
         ...EMPTY_HOOK_STATE,
+        ...(referrals
+          ? {
+              referralCode: newReferralCode(),
+              referrerId: referrer?.id ?? null,
+              referralCount: 0,
+              referralCreditedAt: null,
+            }
+          : {}),
       })
     } catch (error) {
       // A concurrent join with the same email won the unique index: join is idempotent.
@@ -281,7 +508,12 @@ export function createWaitlistService<Ctx>({
     if (!entry) {
       throw new KitError('NOT_FOUND', 'NOT_ON_WAITLIST', 'This email is not on the waitlist')
     }
-    return { email: entry.email, status: entry.status, position: entry.position }
+    return {
+      email: entry.email,
+      status: entry.status,
+      position: entry.position,
+      ...(referrals ? { referral: await referralStatus(ctx, entry) } : {}),
+    }
   }
 
   async function list(ctx: Ctx, query: ListQuery) {
@@ -295,6 +527,13 @@ export function createWaitlistService<Ctx>({
     }
     const limit = Math.min(query.limit ?? DEFAULT_LIMIT, MAX_LIMIT)
     const offset = query.offset ?? 0
+    if (referrals && query.sortBy === 'rank') {
+      if (query.status && query.status !== 'pending') {
+        throw new KitError('BAD_REQUEST', 'RANK_IS_PENDING_ONLY', 'Only pending entries are ranked')
+      }
+      const narrowing = where.filter((filter) => filter.field !== 'status')
+      return ranking(ctx, narrowing, limit, offset)
+    }
     const entries = store(ctx)
     const [items, total] = await Promise.all([
       entries.findMany({
@@ -305,7 +544,9 @@ export function createWaitlistService<Ctx>({
       }),
       entries.count(where),
     ])
-    return { entries: items, total, limit, offset }
+    // Also with referrals off: the column, and its codes, may still be there.
+    const rows: ListedEntry[] = items.map(withoutReferralCode)
+    return { entries: rows, total, limit, offset }
   }
 
   // One COUNT per status, run in parallel: Better Auth's adapter has no grouped query,
@@ -361,9 +602,10 @@ export function createWaitlistService<Ctx>({
       const rowChanged =
         outcome !== null || (await dropUnretryableFailure(entries, entry, RETRYABLE_IN))
       // Re-read when the row changed again: the caller sees the hook outcome and any ctx.patch() writes.
-      result.updated.push(
-        rowChanged ? ((await entries.findOne([{ field: 'id', value: id }])) ?? entry) : entry,
-      )
+      const latest = rowChanged
+        ? ((await entries.findOne([{ field: 'id', value: id }])) ?? entry)
+        : entry
+      result.updated.push(withoutReferralCode(latest))
     }
     return result
   }
@@ -380,6 +622,16 @@ export function createWaitlistService<Ctx>({
     const entries = store(ctx)
     const entry = await entries.findOne([{ field: 'email', value: normalizeEmail(user.email) }])
     if (!entry) return
+
+    // Before the transitions, so approval plays no part. A failure here must not
+    // stop them; the next account update runs it again.
+    if (referrals) {
+      try {
+        await creditReferrer(ctx, entry, user)
+      } catch (error) {
+        host.logger(ctx).error('admin-kit: crediting the referral failed', error)
+      }
+    }
 
     const { from, to } = TRANSITIONS.complete
     if ((from as readonly string[]).includes(entry.status)) {

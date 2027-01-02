@@ -129,6 +129,16 @@ const en = {
   'waitlist.toast.rejected': '{count} rejected',
   'waitlist.toast.actionOk': '{action}: {count} done',
   'waitlist.toast.actionFailed': '{action} failed for {count}',
+  'waitlist.view': 'Waitlist view',
+  'waitlist.view.queue': 'Queue',
+  'waitlist.view.ranking': 'Referral rank',
+  'waitlist.ranking.hint':
+    'Pending people only: most verified referrals first, then original position.',
+  'waitlist.ranking.empty.title': 'No one is waiting',
+  'waitlist.ranking.empty.body': 'Pending people show here, ranked by verified referrals.',
+  'waitlist.col.rank': 'Rank',
+  'waitlist.col.referrals': 'Verified referrals',
+  'waitlist.col.originalPosition': 'Original #',
 
   'earlyAccess.title': 'Early access',
   'earlyAccess.meta': '{features} features, {people} people with access',
@@ -532,6 +542,13 @@ const en = {
   'form.optional': 'Optional',
   'form.captchaRequired': 'Complete the verification first.',
 
+  'referral.share': 'Share your link',
+  'referral.verified': 'Verified referrals',
+  'referral.rank': 'Referral rank',
+  'referral.unranked': 'Not in the queue',
+  'referral.hint': 'Verified referrals count toward your rank.',
+  'referral.failed': 'We could not load your referral link. Check your status link and try again.',
+
   'earlyAccess.request': 'Request early access',
   'earlyAccess.requesting': 'Requesting…',
   'earlyAccess.pending': 'Request sent',
@@ -836,6 +853,17 @@ const es: Record<MessageKey, string> = {
   'waitlist.toast.rejected': '{count} rechazados',
   'waitlist.toast.actionOk': '{action}: {count} listos',
   'waitlist.toast.actionFailed': '{action} falló en {count}',
+  'waitlist.view': 'Vista de la lista de espera',
+  'waitlist.view.queue': 'Cola',
+  'waitlist.view.ranking': 'Puesto por referidos',
+  'waitlist.ranking.hint':
+    'Solo personas pendientes: primero más referidos verificados, luego la posición original.',
+  'waitlist.ranking.empty.title': 'Nadie está esperando',
+  'waitlist.ranking.empty.body':
+    'Aquí aparecen las personas pendientes, ordenadas por referidos verificados.',
+  'waitlist.col.rank': 'Puesto',
+  'waitlist.col.referrals': 'Referidos verificados',
+  'waitlist.col.originalPosition': '# original',
 
   'earlyAccess.title': 'Acceso anticipado',
   'earlyAccess.meta': '{features} funciones, {people} personas con acceso',
@@ -1240,6 +1268,14 @@ const es: Record<MessageKey, string> = {
   'form.failed': 'No pudimos registrarte. Inténtalo de nuevo en un momento.',
   'form.optional': 'Opcional',
   'form.captchaRequired': 'Completa la verificación primero.',
+
+  'referral.share': 'Comparte tu enlace',
+  'referral.verified': 'Referidos verificados',
+  'referral.rank': 'Puesto por referidos',
+  'referral.unranked': 'Fuera de la cola',
+  'referral.hint': 'Los referidos verificados cuentan para tu puesto.',
+  'referral.failed':
+    'No pudimos cargar tu enlace de referidos. Revisa tu enlace de estado e inténtalo de nuevo.',
 
   'earlyAccess.request': 'Solicitar acceso anticipado',
   'earlyAccess.requesting': 'Solicitando…',

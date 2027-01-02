@@ -60,6 +60,12 @@ export type WaitlistFormProps = {
   /** Stored with the entry, e.g. `landing` or `pricing`. */
   source?: string
   /**
+   * The share code the visitor arrived with, e.g. from `?ref=`. Used by a
+   * backend with `referrals`; the server ignores a code it does not know and
+   * answers the same either way. @experimental
+   */
+  referral?: string
+  /**
    * The hidden bot-trap field. Match the backend's `honeypotField` if you
    * renamed it; the server does not publish it. Default: `website`.
    */
@@ -107,6 +113,7 @@ function toPayload(field: FieldDescriptor, value: string | boolean | undefined) 
 export function WaitlistForm({
   client: clientProp,
   source,
+  referral,
   honeypotField = 'website',
   onJoined,
   captchaToken,
@@ -174,6 +181,7 @@ export function WaitlistForm({
       [honeypotField]: String(values[honeypotField] ?? ''),
     }
     if (source) body.source = source
+    if (referral) body.referral = referral
     for (const field of schema.fields) {
       const payload = toPayload(field, values[field.name])
       if (payload !== undefined) body[field.name] = payload

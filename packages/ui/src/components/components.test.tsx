@@ -10,6 +10,7 @@ import { createUseEarlyAccess, useEarlyAccess } from '../use-early-access'
 import { EarlyAccessButton } from './early-access-button'
 import { FeedbackWidget } from './feedback-widget'
 import { WaitlistForm } from './waitlist-form'
+import { WaitlistReferral } from './waitlist-referral'
 
 afterEach(cleanup)
 
@@ -205,6 +206,68 @@ describe('WaitlistForm', () => {
 })
 
 // The button only calls `status` and `request`, so the double implements just those.
+describe('referrals', () => {
+  it('sends the referral code the visitor arrived with', async () => {
+    const waitlist = waitlistApi({ fields: vi.fn(() => ok({ fields: [] })) })
+    render(<WaitlistForm client={{ waitlist }} referral="AAAAAAAAAAAAAAAA" />)
+    await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com{Enter}')
+    await waitFor(() =>
+      expect(waitlist.join).toHaveBeenCalledWith(
+        expect.objectContaining({ referral: 'AAAAAAAAAAAAAAAA' }),
+      ),
+    )
+  })
+
+  const share = (status: unknown) => (
+    <WaitlistReferral
+      client={{ waitlist: waitlistApi({ status }) }}
+      token="status-token"
+      shareUrl={(code) => `https://example.com/join?ref=${code}`}
+    />
+  )
+  const entry = { email: 'ada@example.com', status: 'pending', position: 2 }
+
+  it('shows the share link, the credits and the rank from the status proof', async () => {
+    const status = vi.fn(() =>
+      ok({ ...entry, referral: { code: 'abc', verifiedReferrals: 3, rank: 1 } }),
+    )
+    render(share(status))
+    expect(((await screen.findByLabelText('Share your link')) as HTMLInputElement).value).toBe(
+      'https://example.com/join?ref=abc',
+    )
+    expect(screen.getByText('Verified referrals').nextSibling?.textContent).toBe('3')
+    expect(screen.getByText('Referral rank').nextSibling?.textContent).toBe('#1')
+    expect(screen.getByText('Verified referrals count toward your rank.')).toBeTruthy()
+    expect(status).toHaveBeenCalledWith({ token: 'status-token' })
+  })
+
+  it('says why it failed and retries from the keyboard', async () => {
+    const status = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { status: 400, message: 'expired' } })
+      .mockResolvedValue({
+        data: { ...entry, referral: { code: 'abc', verifiedReferrals: 0, rank: null } },
+        error: null,
+      })
+    render(share(status))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not load/)
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByText('Not in the queue')).toBeTruthy()
+  })
+
+  it('renders nothing when the server has no referrals', async () => {
+    const status = vi.fn(() => ok(entry))
+    const { container } = render(share(status))
+    // The loading skeleton has no text either, so wait for it to go away.
+    await waitFor(() => {
+      expect(status).toHaveBeenCalled()
+      expect(container.querySelector('[aria-busy]')).toBeNull()
+    })
+    expect(container.innerHTML).toBe('')
+  })
+})
+
 function earlyAccessApi(status: 'none' | 'pending' | 'approved' | 'rejected' | 'revoked') {
   return {
     status: vi.fn(() => ok({ status })),

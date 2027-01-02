@@ -24,6 +24,7 @@ export function getApp() {
         baseURL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3000',
         secret: secret(),
         adminToken: process.env.ADMIN_KIT_TOKEN,
+        waitlistReferrals: process.env.WAITLIST_REFERRALS !== 'off',
       }),
     ),
   )

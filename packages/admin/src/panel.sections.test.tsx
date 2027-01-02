@@ -615,3 +615,51 @@ describe('the toolbar offset', () => {
     expect(shift('alone')).toBe('')
   })
 })
+
+describe('waitlist referral ranking', () => {
+  const ranked = {
+    id: '1',
+    email: 'ada@example.com',
+    status: 'pending',
+    position: 2,
+    referralCount: 1,
+    referralRank: 1,
+    createdAt: new Date().toISOString(),
+    decidedAt: null,
+  }
+
+  it('is a view of its own, reached by keyboard, when the server has referrals', async () => {
+    const list = vi.fn(() => ok({ entries: [ranked], total: 1, limit: 25, offset: 0 }))
+    const client = withWaitlist({ config: vi.fn(() => ok({ ...config, referrals: true })), list })
+    render(<AdminPanel client={client} />)
+    const queue = await screen.findByRole('tab', { name: 'Queue' })
+    act(() => queue.focus())
+    await userEvent.keyboard('{ArrowRight}{Enter}')
+
+    const table = await screen.findByRole('table', { name: 'Referral rank' })
+    await within(table).findByText('ada@example.com')
+    expect(within(table).getByText('#1')).toBeTruthy()
+    expect(within(table).getByText('#2')).toBeTruthy()
+    expect(list).toHaveBeenCalledWith({ sortBy: 'rank', limit: 25, offset: 0 })
+    expect(screen.queryByRole('button', { name: /Export CSV/ })).toBeNull()
+  })
+
+  it('shows the failure and offers a retry', async () => {
+    const list = vi.fn((query: { sortBy?: string }) =>
+      query.sortBy === 'rank'
+        ? failure(500, 'Database is down')
+        : ok({ entries: [], total: 0, limit: 25, offset: 0 }),
+    )
+    const client = withWaitlist({ config: vi.fn(() => ok({ ...config, referrals: true })), list })
+    render(<AdminPanel client={client} />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Referral rank' }))
+    expect(await screen.findByText('Database is down')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  })
+
+  it('has no view switch without referrals', async () => {
+    render(<AdminPanel client={withWaitlist()} />)
+    await screen.findByRole('button', { name: /Export CSV/ })
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+})

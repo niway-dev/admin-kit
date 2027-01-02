@@ -28,11 +28,15 @@ const nextHarnessIp = () => {
  */
 export async function createHarness<const P extends ReturnType<typeof waitlist<any>>>(
   plugin: P,
-  authOptions: Omit<BetterAuthOptions, 'plugins' | 'database'> = {},
+  authOptions: Omit<BetterAuthOptions, 'plugins' | 'database'> & {
+    /** An existing database, to install the plugin over rows another harness wrote. */
+    database?: InstanceType<typeof DatabaseSync>
+  } = {},
   adminOptions: Parameters<typeof admin>[0] = {},
 ) {
   const harnessIp = nextHarnessIp()
-  const sqlite = new DatabaseSync(':memory:')
+  const { database, ...hostOptions } = authOptions
+  const sqlite = database ?? new DatabaseSync(':memory:')
   const options = {
     baseURL: ORIGIN,
     secret: 'test-secret-test-secret-test-secret-123',
@@ -49,7 +53,7 @@ export async function createHarness<const P extends ReturnType<typeof waitlist<a
     rateLimit: { enabled: false },
     logger: { disabled: true },
     plugins: [admin(adminOptions), plugin],
-    ...authOptions,
+    ...hostOptions,
   }
   const { runMigrations } = await getMigrations(options)
   await runMigrations()

@@ -70,35 +70,35 @@ const identity = composeIdentity([
 
 ## Entry points
 
-| Import                                       | What it is                                                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `niway-admin-kit`                            | Core: ports, host adapter, lifecycle, hooks. Loads without Better Auth installed           |
-| `niway-admin-kit/waitlist`                   | Waitlist add-on (Better Auth plugin)                                                       |
-| `niway-admin-kit/waitlist/definition`        | Waitlist without Better Auth (experimental): definition, model and service for other hosts |
-| `niway-admin-kit/early-access`               | Early-access add-on                                                                        |
-| `niway-admin-kit/early-access/definition`    | Early access without Better Auth (experimental)                                            |
-| `niway-admin-kit/features`                   | Features add-on: typed flags and Labs opt-in                                               |
-| `niway-admin-kit/features/definition`        | Features without Better Auth (experimental)                                                |
-| `niway-admin-kit/people`                     | People add-on (experimental): accounts, optional invitations, host slots                   |
-| `niway-admin-kit/people/definition`          | People without Better Auth (experimental)                                                  |
-| `niway-admin-kit/banners`                    | Banners add-on (experimental): in-app announcements with drafts, schedules and audiences   |
-| `niway-admin-kit/banners/definition`         | Banners without Better Auth (experimental)                                                 |
-| `niway-admin-kit/feedback`                   | Feedback add-on: moderated inbox and votes                                                 |
-| `niway-admin-kit/feedback/definition`        | Feedback without Better Auth (experimental)                                                |
-| `niway-admin-kit/client`                     | Browser client and Better Auth client plugin                                               |
-| `niway-admin-kit/adapters/better-auth`       | Better Auth host: `betterAuthHost`, `toApiError`, `toBetterAuthPlugin` and the ports       |
-| `niway-admin-kit/adapters/cloudflare-access` | Cloudflare Access identity (experimental): verifies the Access token with Web Crypto       |
-| `niway-admin-kit/adapters/convex`            | Convex schema, store and HTTP routes (experimental), no `convex` import                    |
-| `niway-admin-kit/adapters/drizzle`           | Drizzle SQLite/D1 store and schema (experimental), needs `drizzle-orm`                     |
-| `niway-admin-kit/adapters/hono`              | Hono transport and rate limiters (experimental), needs `hono`                              |
-| `niway-admin-kit/adapters/token`             | Named bearer tokens for machines (experimental): `tokenIdentity`, read-only tokens         |
-| `niway-admin-kit/providers/captcha`          | Captcha providers (experimental): Turnstile, Better Auth passthrough, test                 |
-| `niway-admin-kit/providers/email`            | Email providers (experimental): Resend, Cloudflare, SMTP, memory                           |
-| `niway-admin-kit/react`                      | Provider, `WaitlistForm`, `EarlyAccessButton`, `FeedbackWidget`, `useFeature`              |
-| `niway-admin-kit/admin`                      | Admin panel `AdminPanel`, which also takes your own sections                               |
-| `niway-admin-kit/ui`                         | Table, form controls, dialogs and layout for those sections (experimental)                 |
-| `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                               |
-| `admin-kit` (bin)                            | CLI                                                                                        |
+| Import                                       | What it is                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `niway-admin-kit`                            | Core: ports, host adapter, lifecycle, hooks. Loads without Better Auth installed                  |
+| `niway-admin-kit/waitlist`                   | Waitlist add-on (Better Auth plugin)                                                              |
+| `niway-admin-kit/waitlist/definition`        | Waitlist without Better Auth (experimental): definition, model and service for other hosts        |
+| `niway-admin-kit/early-access`               | Early-access add-on                                                                               |
+| `niway-admin-kit/early-access/definition`    | Early access without Better Auth (experimental)                                                   |
+| `niway-admin-kit/features`                   | Features add-on: typed flags and Labs opt-in                                                      |
+| `niway-admin-kit/features/definition`        | Features without Better Auth (experimental)                                                       |
+| `niway-admin-kit/people`                     | People add-on (experimental): accounts, optional invitations, host slots                          |
+| `niway-admin-kit/people/definition`          | People without Better Auth (experimental)                                                         |
+| `niway-admin-kit/banners`                    | Banners add-on (experimental): in-app announcements with drafts, schedules and audiences          |
+| `niway-admin-kit/banners/definition`         | Banners without Better Auth (experimental)                                                        |
+| `niway-admin-kit/feedback`                   | Feedback add-on: moderated inbox and votes                                                        |
+| `niway-admin-kit/feedback/definition`        | Feedback without Better Auth (experimental)                                                       |
+| `niway-admin-kit/client`                     | Browser client and Better Auth client plugin                                                      |
+| `niway-admin-kit/adapters/better-auth`       | Better Auth host: `betterAuthHost`, `toApiError`, `toBetterAuthPlugin` and the ports              |
+| `niway-admin-kit/adapters/cloudflare-access` | Cloudflare Access identity (experimental): verifies the Access token with Web Crypto              |
+| `niway-admin-kit/adapters/convex`            | Convex schema, store and HTTP routes (experimental), no `convex` import                           |
+| `niway-admin-kit/adapters/drizzle`           | Drizzle SQLite/D1 store and schema (experimental), needs `drizzle-orm`                            |
+| `niway-admin-kit/adapters/hono`              | Hono transport and rate limiters (experimental), needs `hono`                                     |
+| `niway-admin-kit/adapters/token`             | Named bearer tokens for machines (experimental): `tokenIdentity`, read-only tokens                |
+| `niway-admin-kit/providers/captcha`          | Captcha providers (experimental): Turnstile, Better Auth passthrough, test                        |
+| `niway-admin-kit/providers/email`            | Email providers (experimental): Resend, Cloudflare, SMTP, memory                                  |
+| `niway-admin-kit/react`                      | Provider, `WaitlistForm`, `WaitlistReferral`, `EarlyAccessButton`, `FeedbackWidget`, `useFeature` |
+| `niway-admin-kit/admin`                      | Admin panel `AdminPanel`, which also takes your own sections                                      |
+| `niway-admin-kit/ui`                         | Table, form controls, dialogs and layout for those sections (experimental)                        |
+| `niway-admin-kit/admin.css`                  | Precompiled panel stylesheet                                                                      |
+| `admin-kit` (bin)                            | CLI                                                                                               |
 
 Every peer dependency is optional. Install Better Auth for the add-on plugins (`/waitlist`, `/early-access`, `/features`, `/people`, `/banners`, `/feedback`) and `/adapters/better-auth`; `hono` for `/adapters/hono`; `drizzle-orm` for `/adapters/drizzle`; React for `/react`, `/admin` and `/ui`. Every other entry point loads without them. See the [waitlist guide](https://admin-kit.niway.dev/waitlist/), and [Providers](https://admin-kit.niway.dev/providers/) to run the add-ons without Better Auth.
 

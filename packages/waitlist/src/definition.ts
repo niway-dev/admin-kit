@@ -22,6 +22,7 @@ import * as z from 'zod'
 import {
   BASE_FIELDS,
   DEFAULT_RATE_LIMIT,
+  REFERRAL_FIELDS,
   WAITLIST_MODEL,
   buildModels,
   type WaitlistCoreOptions,
@@ -53,15 +54,17 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
 ) {
   const additionalFields = (options.additionalFields ?? {}) as AdditionalFields
   const actions = options.actions ?? []
-  assertNoReservedFields(additionalFields, BASE_FIELDS)
+  const referrals = options.referrals === true
+  // The names the kit owns, and `referral`, the join body key, with referrals on.
+  const reserved: readonly string[] = referrals
+    ? [...BASE_FIELDS, ...REFERRAL_FIELDS, 'referral']
+    : BASE_FIELDS
+  assertNoReservedFields(additionalFields, reserved)
   assertUntrustedInputCanFillRequired(additionalFields, 'the public /waitlist/join')
   assertValidActions(actions as never)
 
   const honeypotField = options.honeypotField ?? 'website'
-  if (
-    honeypotField in additionalFields ||
-    (BASE_FIELDS as readonly string[]).includes(honeypotField)
-  ) {
+  if (honeypotField in additionalFields || reserved.includes(honeypotField)) {
     throw new Error(`honeypotField "${honeypotField}" collides with a field of the model`)
   }
 
@@ -74,11 +77,23 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
     fields: additionalFields,
     requireVerifiedEmail: options.requireVerifiedEmail !== false,
     statusTokenExpiresIn: options.statusTokenExpiresIn,
+    referrals,
   })
 
-  const sortable = [...BASE_FIELDS, ...Object.keys(additionalFields)] as [string, ...string[]]
+  const sortable = [
+    ...BASE_FIELDS,
+    ...Object.keys(additionalFields),
+    // Never the share code. `rank` is the referral ranking of pending entries.
+    ...(referrals ? ['referralCount', 'referralCreditedAt', 'rank'] : []),
+  ] as [string, ...string[]]
   const maxBatchSize = resolveMaxBatchSize(options.maxBatchSize, 'waitlist')
   const idsSchema = z.array(z.string().min(1)).min(1).max(maxBatchSize)
+
+  // Added to the record, not spread beside it: a second spread would drop the
+  // index signature that types additionalFields in the join body.
+  const joinFields = untrustedFieldsShape(additionalFields)
+  // Any value is accepted: a bad code is ignored, never an error.
+  if (referrals) joinFields.referral = z.unknown().optional()
 
   const schemas = {
     join: z.object({
@@ -88,7 +103,7 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
       [honeypotField]: z.string().max(500).optional(),
       // Reference fields are refused: the kit cannot check that an anonymous
       // caller may point the entry at that organization or team.
-      ...untrustedFieldsShape(additionalFields),
+      ...joinFields,
     }),
     status: z.object({ token: z.string().min(1).max(2000).optional() }),
     list: z.object({
@@ -152,6 +167,7 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
           locale?: string
         }
         const honeypot = rest[honeypotField]
+        const referral = rest.referral
         const fields = Object.fromEntries(
           Object.keys(untrustedInputFields(additionalFields))
             .filter((name) => rest[name] !== undefined)
@@ -162,6 +178,7 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
           source,
           locale,
           honeypot: typeof honeypot === 'string' ? honeypot : undefined,
+          referral,
           fields,
         })
       },
@@ -178,6 +195,8 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
       auth: 'public',
       input: schemas.status,
       rateLimit: limits?.status ?? null,
+      // The caller's own entry, and with referrals their share code.
+      noStore: true,
       handler: async ({ ctx, input }) => {
         if (input.token) return service.status(ctx, { token: input.token })
         const user = await host.getUser(ctx)
@@ -216,6 +235,7 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
         fields: describeFields(additionalFields),
         actions: describeActions(permittedActions('waitlist', actions, can)),
         maxBatchSize,
+        ...(referrals ? { referrals: true } : {}),
         ...describeOperations('waitlist', can),
       }),
     }),
@@ -336,7 +356,7 @@ export function waitlistDefinition<const F extends AdditionalFields = {}, Ctx = 
   const definition = {
     id: 'waitlist' as const,
     api: { historyForUser },
-    models: buildModels(additionalFields),
+    models: buildModels(additionalFields, { referrals }),
     routes: Object.values(routes),
     triggers: {
       /** Links a new or newly verified user to the entry with the same email, and completes an approved one. */

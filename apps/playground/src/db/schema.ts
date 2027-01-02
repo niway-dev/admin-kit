@@ -81,6 +81,11 @@ export const waitlistEntry = sqliteTable(
     lastHookError: text('last_hook_error'),
     lastHookAt: integer('last_hook_at', { mode: 'timestamp_ms' }),
     lastHookAttempts: integer('last_hook_attempts').default(0).notNull(),
+    // `waitlist({ referrals: true })`.
+    referralCode: text('referral_code').unique(),
+    referrerId: text('referrer_id'),
+    referralCount: integer('referral_count').default(0),
+    referralCreditedAt: integer('referral_credited_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
     index('waitlistEntry_status_position_idx').on(table.status, table.position),
@@ -91,6 +96,12 @@ export const waitlistEntry = sqliteTable(
     index('waitlistEntry_createdAt_idx').on(table.createdAt),
     index('waitlistEntry_decidedAt_idx').on(table.decidedAt),
     index('waitlistEntry_lastHookStatus_idx').on(table.lastHookStatus),
+    index('waitlistEntry_referrerId_idx').on(table.referrerId),
+    index('waitlistEntry_status_referralCount_position_idx').on(
+      table.status,
+      table.referralCount,
+      table.position,
+    ),
   ],
 )
 
