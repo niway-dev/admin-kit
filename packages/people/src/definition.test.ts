@@ -512,7 +512,19 @@ describe('GET /people/profile', () => {
     expect(features).not.toHaveBeenCalled()
   })
 
-  it('asks historyAccess on top of the permissions', async () => {
+  it('lets historyAccess decide a sibling, not the permissions of People', async () => {
+    const waitlist = vi.fn(async () => [event('w', 1)])
+    // Each Better Auth plugin has its own map: People's never lists `waitlist.read`.
+    const { definition, call } = setup({ historyAccess: () => true }, { admin: ['people.read'] })
+    definition.wire(siblings({ waitlist }))
+
+    const { activity } = await call('peopleProfile', { userId: 'ada' })
+
+    expect(activity.events.map((e: any) => e.id)).toEqual(['w'])
+    expect(activity.restricted).toBe(false)
+  })
+
+  it('hides a sibling that historyAccess refuses', async () => {
     const waitlist = vi.fn(async () => [event('w', 1)])
     const { definition, call } = setup({ historyAccess: () => false })
     definition.wire(siblings({ waitlist }))
@@ -537,8 +549,8 @@ describe('GET /people/profile', () => {
     await call('peopleProfile', { userId: 'bob' })
 
     expect(activity.mock.calls.map((args: unknown[]) => args[1])).toEqual([
-      { userId: 'ada', email: 'ada@example.com' },
-      { userId: 'bob', email: null },
+      { userId: 'ada', email: 'ada@example.com', createdAt: new Date('2026-01-01') },
+      { userId: 'bob', email: null, createdAt: new Date('2026-01-01') },
     ])
   })
 })

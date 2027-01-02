@@ -45,9 +45,13 @@ export function PersonActivity({ api, userId }: { api: PeopleApi; userId: string
   useEffect(() => {
     let current = true
     setLoaded(null)
-    void api.profile(userId).then((result) => {
-      if (current) setLoaded({ profile: result.data ?? null })
-    })
+    const show = (profile: ListedProfile | null) => {
+      if (current) setLoaded({ profile })
+    }
+    void api.profile(userId).then(
+      (result) => show(result.data ?? null),
+      () => show(null),
+    )
     return () => {
       current = false
     }

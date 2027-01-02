@@ -549,9 +549,9 @@ describe('the profile of one person on Better Auth', () => {
 
   it('shows what each installed add-on and the host know, with the actor', async () => {
     const { auth, call, signUp, idOf, profile } = await install()
+    await signUp('ada@example.com', 'Ada')
     const joined = await call('/waitlist/join', { email: 'ada@example.com' })
     expect(joined.status).toBe(200)
-    await signUp('ada@example.com', 'Ada')
     await signUp('bob@example.com', 'Bob')
     const userId = idOf('ada@example.com')
     // The waitlist links an entry to the account only once the address is verified.
@@ -598,6 +598,24 @@ describe('the profile of one person on Better Auth', () => {
     const { body } = await profile('ada@example.com')
 
     expect(body.activity).toMatchObject({ events: [], restricted: true, unavailable: [] })
+  })
+
+  it('reads a sibling by that plugin’s own permission map', async () => {
+    const { auth, call, signUp, idOf, profile } = await install(
+      { waitlist: { permissions: { admin: ['waitlist.read'] } } },
+      { permissions: { admin: ['people.read'] } },
+    )
+    await signUp('ada@example.com', 'Ada')
+    await call('/waitlist/join', { email: 'ada@example.com' })
+    const context = await auth.$context
+    await context.internalAdapter.updateUser(idOf('ada@example.com'), { emailVerified: true })
+
+    const { body } = await profile('ada@example.com')
+
+    expect(body.activity.events.map((e: any) => `${e.source}:${e.event}`)).toEqual([
+      'waitlist:joined',
+    ])
+    expect(body.activity.restricted).toBe(false)
   })
 
   it('refuses a signed-in person who is not an admin, and an unknown id', async () => {

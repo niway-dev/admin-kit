@@ -90,11 +90,13 @@ export type UserHistoryEvent = {
 
 /**
  * Whose history is being read. `email` is set only when the host verified it:
- * never attach an event to a person by an email alone.
+ * never attach an event to a person by an email alone. `createdAt` is when the
+ * account was created: what was only matched to it by address and is older may
+ * belong to whoever had that address before.
  *
  * @experimental
  */
-export type UserHistorySubject = { userId: string; email: string | null }
+export type UserHistorySubject = { userId: string; email: string | null; createdAt: Date }
 
 /** An add-on's `api.historyForUser`: read-only, and matched by user id. @experimental */
 export type UserHistoryReader<Ctx> = (

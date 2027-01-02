@@ -31,9 +31,9 @@ export type PeopleDefinitionOptions<
   /** Where invitations live, who is calling, and the logger. */
   host: HostAdapter<Ctx>
   /**
-   * Whether the caller may read a sibling add-on's history, asked on top of the
-   * `<module>.read` permission. For a transport where each add-on has its own
-   * admin rules; Hono and Convex share one and need none.
+   * Whether the caller may read a sibling add-on's history, decided by that
+   * add-on's own admin and permission rules instead of People's. For a transport
+   * where each add-on has its own; without it, People's map needs `<module>.read`.
    */
   historyAccess?: (ctx: Ctx, module: HistoryModule) => boolean | Promise<boolean>
 }
@@ -147,8 +147,7 @@ export function peopleDefinition<
           id,
           read,
           allowed: async (current: Ctx) =>
-            (!can || can(`${id}.read`)) &&
-            (!options.historyAccess || (await options.historyAccess(current, id))),
+            options.historyAccess ? options.historyAccess(current, id) : !can || can(`${id}.read`),
         }))
         const profile = await service.profile(ctx, input.userId, sources)
         if (!can || can('people.status')) return profile

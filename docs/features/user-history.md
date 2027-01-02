@@ -30,8 +30,12 @@ where, and who did it when that was recorded. The kit stores no history of its o
 ## Contracts
 
 - A sibling's events need that module's `<module>.read`. On Better Auth the sibling plugin's own
-  admin and permission rules must also pass (`canRead` on the plugin); a plugin without it is hidden.
-- Events match the account id only. Sources get the email only when the account verified it.
+  admin and permission rules decide it (`canRead` on the plugin), not the People plugin's map; a
+  plugin without `canRead` is hidden.
+- Events match the account id only. Sources get the email only when the account verified it, and
+  the account's `createdAt`.
+- Waitlist events older than the account are left out. With `requireVerifiedEmail: false` the
+  account's verified email must also be the entry's.
 - Host events have no extra permission: whoever may read People reads them, so keep secrets out.
 
 ## Decisions
@@ -49,6 +53,11 @@ where, and who did it when that was recorded. The kit stores no history of its o
 - **A grant that takes over an opt-in is re-dated** to the grant. _Rejected:_ keeping the opt-in
   time, which dates the grant before it happened. Rows promoted earlier keep the old time. _Reopen
   when:_ grants gain their own decision time.
+- **No waitlist event from before the account existed.** The link is an address match that a
+  deleted account's successor also gets. The cost: joining or being approved before sign-up is not
+  shown. _Rejected:_ trusting the link, which shows the previous owner's history; a `linkedAt`
+  column, which needs a migration on every host and cannot tell old rows apart. _Reopen when:_
+  the waitlist records which account an entry was first linked to.
 - **A completed waitlist entry with no account is not relinked** to a new sign-up with that
   address: its account was deleted. _Rejected:_ adopting it. _Reopen when:_ the host can say the
   person is the same.
@@ -59,4 +68,6 @@ where, and who did it when that was recorded. The kit stores no history of its o
 
 - A waitlist entry is linked to an account at sign-up. With `requireVerifiedEmail` (the default)
   an unverified account shows no waitlist events.
+- Someone who joins the waitlist and then signs up, the usual order, shows only what happened to
+  the entry after the account was created.
 - The playground keeps its status changes in memory; restarting it empties them.

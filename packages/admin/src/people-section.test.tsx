@@ -511,6 +511,20 @@ describe('People section: activity', () => {
     expect(await drawer.findByText('No activity recorded yet.')).toBeDefined()
   })
 
+  it('offers Retry when the request itself fails', async () => {
+    let fail = true
+    await renderPanel(
+      withProfile(() => (fail ? Promise.reject(new TypeError('Failed to fetch')) : ok(profile()))),
+    )
+    const drawer = await openPerson('Ada')
+    await showActivity(drawer)
+    expect(await drawer.findByText('Couldn’t load activity')).toBeDefined()
+
+    fail = false
+    await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+    expect(await drawer.findByText('No activity recorded yet.')).toBeDefined()
+  })
+
   it('tells an incomplete or restricted history from an empty one', async () => {
     await renderPanel(
       withProfile(() =>

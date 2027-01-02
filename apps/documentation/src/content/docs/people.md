@@ -202,10 +202,14 @@ people({
 - The second argument has the account's `email` only when it is verified, and `null` otherwise.
   Look records up by `userId`.
 - An add-on's events show only to a caller who may read that add-on (`waitlist.read`,
-  `early-access.read`, `features.read`). On Better Auth that plugin's own admin rules apply too.
+  `early-access.read`, `features.read`). On Better Auth that plugin's own admin rules and
+  `permissions` decide, not the ones of `people()`.
 - A source that fails or takes more than 3 seconds is listed as not loaded; the others still show.
 - A verified-email waitlist (the default) links an entry to an account only once the address is
-  verified, so an unverified account shows no waitlist events.
+  verified, so an unverified account shows no waitlist events. With `requireVerifiedEmail: false`,
+  the account's verified address must also be the entry's.
+- Waitlist events from before the account was created are not shown, the join included: a deleted
+  account's entry passes to the next account with the same address.
 - A missing actor shows as "Actor unknown". The waitlist and early access do not record one, and a
   revoked feature grant leaves no event.
 

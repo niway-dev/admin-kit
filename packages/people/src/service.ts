@@ -275,6 +275,7 @@ export function createPeopleService<Ctx, Extra extends Record<string, unknown>>(
     const subject = {
       userId: account.id,
       email: account.emailVerified === true ? normalizeEmail(account.email) : null,
+      createdAt: account.createdAt,
     }
     const sources: ActivitySource<Ctx>[] = hostActivity
       ? [...siblings, { id: 'host', read: hostActivity }]
